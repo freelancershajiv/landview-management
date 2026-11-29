@@ -7,6 +7,7 @@ import ThemeSwitch from "@/components/theme-switch";
 const nav = [
   { href: "/#home", label: "Home" },
   { href: "/#about", label: "About Us" },
+  { href: "/accreditations", label: "Credentials" },
   { href: "/services", label: "Services" },
   { href: "/projects", label: "Projects" },
   { href: "/projects/map", label: "Map" },

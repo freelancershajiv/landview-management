@@ -6,6 +6,7 @@ const AUDIENCE = "https://supabase.landview.internal";
 const TEAM_ISSUER = `https://oidc.vercel.com/${TEAM_SLUG}`;
 const GLOBAL_ISSUER = "https://oidc.vercel.com";
 const ALLOWED_TABLES = new Set([
+  "compliance_credentials","compliance_history","compliance_public_credentials",
   "clients","employees","projects","project_employees","invoices","payments","site_visits","documents",
   "bills","billing_discount_log","billing_writeoff_log","accounts","transfers","transactions","expenses","tasks","attendance","leave_requests","approvals",
   "app_users","app_permissions","prospective_clients","proposals","proposal_items","proposal_activity",

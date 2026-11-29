@@ -125,7 +125,7 @@ export function proxy(request: NextRequest) {
   if (billingRewrite) return billingRewrite;
 
   // Public content has one production URL; keep workspaces on the app host.
-  if (host === "app.landview.com.bd" && (path === "/services" || path.startsWith("/services/") || path === "/projects" || path.startsWith("/projects/") || path === "/team" || path === "/contact")) {
+  if (host === "app.landview.com.bd" && (path === "/services" || path.startsWith("/services/") || path === "/projects" || path.startsWith("/projects/") || path === "/team" || path === "/contact" || path === "/accreditations")) {
     return NextResponse.redirect(new URL(path + request.nextUrl.search, "https://www.landview.com.bd"), 308);
   }
 
