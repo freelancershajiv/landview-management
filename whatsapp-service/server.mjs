@@ -1,4 +1,4 @@
-import { sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
+import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
 import P from 'pino'
@@ -814,6 +814,17 @@ async function processClientOutboxOnce() {
 
     const jid = String(row.to_jid)
     const media = queuedClientMedia(row.media_json)
+    const isSiteVisit = row.source === 'site-visit' || String(row.dedupe_key || '').startsWith('client-site-visit:')
+    if (isSiteVisit) {
+      if (Array.isArray(row.media_json) && row.media_json.length !== media.length) {
+        throw new Error('Site Visit photo data is invalid or incomplete; notification was not sent.')
+      }
+      const sent = await sendCaptionedPhotos(sock.sendMessage.bind(sock), jid, String(row.message || '').slice(0, 4000), media, 'client-site-visit:' + row.id)
+      if (!sent.messageIds.length) throw new Error('Site Visit notification returned no message ID.')
+      await store('clientOutboxSent', { id: row.id, messageId: sent.messageIds[0] })
+      logger.info({ outboxId: row.id, messageId: sent.messageIds[0], mediaCount: media.length }, 'Client Site Visit WhatsApp message sent')
+      return true
+    }
     const sentIds = []
 
     for (const item of media) {
@@ -897,6 +908,11 @@ function pairHtml(session, key, title) {
 
 const app = express()
 app.disable('x-powered-by')
+// Only authenticated media-send routes need a larger body (two 4 MB images encoded as base64).
+app.use(['/admin/send-employee-group', '/admin/send-group'], (req, res, next) => {
+  if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  next()
+}, express.json({ limit: '12mb' }))
 app.use(express.json({ limit: '64kb' }))
 
 // Public liveness must never expose linked-device state, phone numbers or pairing QR codes.

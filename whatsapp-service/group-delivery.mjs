@@ -58,10 +58,15 @@ function directImageMedia(value) {
 }
 
 export async function sendDirectGroupPayload(sendMessage, jid, message, mediaValue, idempotencyKey = '') {
-  const media = directImageMedia(mediaValue)
+  return sendCaptionedPhotos(sendMessage, jid, message, directImageMedia(mediaValue), idempotencyKey)
+}
+
+// A visit with photos is one captioned photo plus any additional evidence photos.
+// Retain stable message IDs for retries and never send a standalone duplicate text.
+export async function sendCaptionedPhotos(sendMessage, jid, message, media, idempotencyKey = '') {
   const messageIds = []
   const baseKey = String(idempotencyKey || '').trim()
-  if (message) {
+  if (message && !media.length) {
     const messageId = baseKey ? await stableWhatsAppMessageId('text:' + baseKey) : ''
     const sent = await sendMessage(jid, { text: message }, messageId ? { messageId } : undefined)
     const id = String(sent?.key?.id || messageId || '')
@@ -70,7 +75,7 @@ export async function sendDirectGroupPayload(sendMessage, jid, message, mediaVal
   for (let index = 0; index < media.length; index += 1) {
     const item = media[index]
     const messageId = baseKey ? await stableWhatsAppMessageId('media:' + index + ':' + baseKey) : ''
-    const sent = await sendMessage(jid, { image: item.image, caption: item.caption }, messageId ? { messageId } : undefined)
+    const sent = await sendMessage(jid, { image: item.image, ...(item.mimeType ? { mimetype: item.mimeType } : {}), caption: index === 0 && message ? message : item.caption }, messageId ? { messageId } : undefined)
     const id = String(sent?.key?.id || messageId || '')
     if (id) messageIds.push(id)
   }

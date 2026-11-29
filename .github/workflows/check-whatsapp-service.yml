@@ -21,4 +21,5 @@ jobs:
           node --check whatsapp-service/gateway.mjs
           node --check whatsapp-service/startup.mjs
           node --check whatsapp-service/bootstrap.mjs
-          node --test tests/whatsapp-hardening.test.cjs
+          node --check whatsapp-service/group-delivery.mjs
+          node --test tests/whatsapp-hardening.test.cjs tests/site-visit-caption.test.cjs

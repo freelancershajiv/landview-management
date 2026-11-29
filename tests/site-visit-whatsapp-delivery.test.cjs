@@ -27,10 +27,12 @@ test("a verified linked device sends the visit text and photos with stable retry
   const original = await sendDirectGroupPayload(send, "test-group", "Visit", [photo, photo], "visit-1");
   const retry = await sendDirectGroupPayload(send, "test-group", "Visit", [photo, photo], "visit-1");
   assert.equal(original.mediaCount, 2);
-  assert.equal(new Set(original.messageIds).size, 3);
+  assert.equal(new Set(original.messageIds).size, 2);
   assert.deepEqual(original.messageIds, retry.messageIds);
-  assert.equal(messages[0].content.text, "Visit");
+  assert.equal(messages[0].content.caption, "Visit");
+  assert.ok(Buffer.isBuffer(messages[0].content.image));
   assert.ok(Buffer.isBuffer(messages[1].content.image));
+  assert.ok(messages.every(({ content }) => !("text" in content)));
 });
 
 test("a different number, a LID, a missing number and a disconnected socket all block sending", async () => {
@@ -54,7 +56,7 @@ test("a replacement device during group lookup blocks the entire send", async ()
   await assert.rejects(sendDirectGroupPayload(send, "test-group", "Visit", [photo], "visit-2"), { status: 409 });
 });
 
-test("a change of identity between the text and the photo stops media delivery", async () => {
+test("a change of identity between photos stops further media delivery", async () => {
   const { verifiedEmployeeGroupSender, sendDirectGroupPayload } = await delivery;
   const messages = [];
   const socket = linkedSocket(phone + "@s.whatsapp.net", async (_jid, content) => {
@@ -63,8 +65,10 @@ test("a change of identity between the text and the photo stops media delivery",
     return { key: { id: "first" } };
   });
   const send = verifiedEmployeeGroupSender({ connection: "open", sock: socket }, phone);
-  await assert.rejects(sendDirectGroupPayload(send, "test-group", "Visit", [photo], "visit-3"), { status: 409 });
-  assert.deepEqual(messages, [{ text: "Visit" }]);
+  await assert.rejects(sendDirectGroupPayload(send, "test-group", "Visit", [photo, photo], "visit-3"), { status: 409 });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].caption, "Visit");
+  assert.ok(Buffer.isBuffer(messages[0].image));
 });
 
 function publisherWithStatuses(statuses, sendStatuses, clientOptedIn = true) {
