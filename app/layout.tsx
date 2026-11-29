@@ -35,6 +35,7 @@ import "./brand-palette-original.css";
 // Final foreground authority prevents route-specific button label contrast regressions.
 import "./button-contrast-authority.css";
 import "./developer-credit.css";
+import "./public-site-palette.css";
 
 import { siteUrl, businessSchema, jsonLd } from "@/lib/site-info";
 

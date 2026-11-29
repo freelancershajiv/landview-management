@@ -257,8 +257,8 @@
 }
 
 /* LAND VIEW editorial refresh: public homepage only. */
-.public-home-v2 { --ph-bg:#faf8f4; --ph-bg-2:#f1efea; --ph-panel:#fff; --ph-panel-2:#eaeef2; --ph-line:#d8dce1; --ph-soft:#526070; --ph-copy:#31435a; --ph-ink:#0b203d; --ph-accent:#b90016; --ph-accent-hover:#950013; --ph-accent-text:#b90016; --ph-band:#0b203d; background:var(--ph-bg); color:var(--ph-ink); overflow:clip; font-family:Arial,Helvetica,sans-serif; }
-html[data-theme="dark"] .public-home-v2 { --ph-bg:#0b1524; --ph-bg-2:#101d2e; --ph-panel:#162438; --ph-panel-2:#1c3046; --ph-line:#35475c; --ph-soft:#b7c3d1; --ph-copy:#d5deea; --ph-ink:#f2f5f9; --ph-accent:#c90021; --ph-accent-hover:#a7001c; --ph-accent-text:#ff8188; --ph-band:#07111e; }
+.public-home-v2 { --ph-bg:var(--public-site-bg); --ph-bg-2:var(--public-site-bg-2); --ph-panel:var(--public-site-panel); --ph-panel-2:var(--public-site-panel-2); --ph-line:var(--public-site-line); --ph-soft:var(--public-site-soft); --ph-copy:var(--public-site-copy); --ph-ink:var(--public-site-ink); --ph-accent:var(--public-site-accent); --ph-accent-hover:var(--public-site-accent-hover); --ph-accent-text:var(--public-site-accent-text); --ph-band:var(--public-site-band); background:var(--ph-bg); color:var(--ph-ink); overflow:clip; font-family:Arial,Helvetica,sans-serif; }
+
 .public-home-v2 .ph-container { width:min(100% - 72px,1460px); }
 .public-home-v2 .ph-section { padding:64px 0; }
 .public-home-v2 :is(.ph-heading h2,.ph-hero h1,.ph-why-copy h2,.ph-portal h2,.ph-contact h2,.ph-faq-intro h2,.ph-map-band h3,.ph-service-group-head h3,.ph-service-item h4,.ph-process h3,.ph-why-item h3,.ph-team-card h3,.ph-portal-card h3,.ph-project-content h3,.ph-faq-list summary,.ph-featured-badge strong,.ph-stat strong,.ph-footer-brand strong) { font-family:Arial,Helvetica,sans-serif !important; font-weight:800 !important; letter-spacing:-.035em; }

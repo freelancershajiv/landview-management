@@ -1,5 +1,5 @@
 /* Public profile: editorial two-column hero and theme-consistent content. */
-.shajiv-public-profile{--sh-surface:var(--lv-surface-panel,#fff);--sh-text:var(--lv-text-primary,#162630);--sh-muted:var(--lv-text-secondary,#637481);--sh-line:var(--lv-border-default,#d8e0e5);--sh-red:var(--lv-brand-primary,#d61f26);background:var(--lv-surface-page,#f5f7f8);color:var(--sh-text);min-height:100vh}
+.shajiv-public-profile{--sh-surface:var(--public-site-panel);--sh-text:var(--public-site-ink);--sh-muted:var(--public-site-soft);--sh-line:var(--public-site-line);--sh-red:var(--public-site-accent);background:var(--public-site-bg);color:var(--sh-text);min-height:100vh}
 .shajiv-profile-container{max-width:1180px;width:calc(100% - 48px);margin:0 auto;padding:22px 0 92px}
 .shajiv-breadcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--sh-muted);font-size:12px;padding:17px 0 30px}
 .shajiv-breadcrumb a{color:inherit;text-decoration:none}.shajiv-breadcrumb a:hover{text-decoration:underline;color:var(--sh-red)}
