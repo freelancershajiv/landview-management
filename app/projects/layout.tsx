@@ -1,3 +1,4 @@
+import PublicSectionLayout from "@/components/public-section-layout";
 import type { Metadata } from "next";
 import "./portfolio.css";
 
@@ -55,7 +56,7 @@ export default function ProjectsLayout({ children }: { children: React.ReactNode
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(portfolioSchema) }}
       />
-      {children}
+      <PublicSectionLayout>{children}</PublicSectionLayout>
     </>
   );
 }

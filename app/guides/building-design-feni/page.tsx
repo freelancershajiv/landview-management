@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PublicHeader from "@/components/public-header";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";
 import styles from "./page.module.css";
 
@@ -105,8 +104,8 @@ export default function BuildingDesignFeniGuide() {
 
   return (
     <div className={styles.page}>
-      <PublicHeader />
-      <main id="main-content" className={styles.main}>
+
+      <div className={styles.main}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pageSchema) }} />
         <div className={styles.wrap}>
           <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
@@ -169,7 +168,7 @@ export default function BuildingDesignFeniGuide() {
             </div>
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

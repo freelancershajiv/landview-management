@@ -10,6 +10,4 @@ export const metadata: Metadata = {
   twitter: { title: "Meet the LAND VIEW Team", description: "The people behind LAND VIEW Engineers & Architects." },
 };
 
-export default function TeamLayout({ children }: { children: React.ReactNode }) {
-  return children;
-}
+export { default } from "@/components/public-section-layout";

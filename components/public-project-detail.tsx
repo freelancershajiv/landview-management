@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import PublicHeader from "@/components/public-header";
 import { publicServices } from "@/lib/public-services";
 
 type PublicProject = {
@@ -103,8 +102,8 @@ export default function PublicProjectDetailPage({ initialProject, relatedProject
     };
   }, [fullImage]);
 
-  if (loading) return <main className="project-detail-v2"><PublicHeader /><section className="pv2-content"><div className="pv2-wrap"><div className="pv2-empty"><div><strong>Loading project…</strong><span>Retrieving the public LAND VIEW project record.</span></div></div></div></section></main>;
-  if (!project) return <main className="project-detail-v2"><PublicHeader /><section className="pv2-content"><div className="pv2-wrap"><div className="pv2-empty"><div><strong>Project not available.</strong><span>This project was not found or is not approved for public display.</span><div style={{ marginTop: 18 }}><Link className="pv2-btn" href="/projects">← Back to Projects</Link></div></div></div></div></section></main>;
+  if (loading) return <div className="project-detail-v2"><section className="pv2-content"><div className="pv2-wrap"><div className="pv2-empty"><div><strong>Loading project…</strong><span>Retrieving the public LAND VIEW project record.</span></div></div></div></section></div>;
+  if (!project) return <div className="project-detail-v2"><section className="pv2-content"><div className="pv2-wrap"><div className="pv2-empty"><div><strong>Project not available.</strong><span>This project was not found or is not approved for public display.</span><div style={{ marginTop: 18 }}><Link className="pv2-btn" href="/projects">← Back to Projects</Link></div></div></div></div></section></div>;
 
   const cover = imageUrl(project.coverImageUrl);
   const gallery = Array.from(new Set((project.galleryImages || []).map((item) => imageUrl(item)).filter(Boolean))).filter((src) => src !== cover);
@@ -114,8 +113,8 @@ export default function PublicProjectDetailPage({ initialProject, relatedProject
   const whatsappUrl = `https://wa.me/8801902500400?text=${encodeURIComponent(whatsappMessage)}`;
 
   return (
-    <main className="project-detail-v2">
-      <PublicHeader />
+    <div className="project-detail-v2">
+
 
       <section className="pdv2-hero">
         <div className="pv2-wrap">
@@ -185,6 +184,6 @@ export default function PublicProjectDetailPage({ initialProject, relatedProject
       <section className="pdv2-cta"><div className="pv2-wrap"><div className="pdv2-cta-card"><div><span className="pv2-kicker">PLANNING YOUR OWN PROJECT?</span><h2>Use the portfolio as a starting point, not a template.</h2><p>Every site and building brief needs its own architecture and engineering decisions. Share your location, intended use, approximate floor count and required services so LAND VIEW can define an appropriate consultancy scope.</p></div><div className="pdv2-cta-actions"><a className="pv2-btn pv2-btn-primary" href={whatsappUrl} target="_blank" rel="noopener noreferrer">WhatsApp 01902 500 400 →</a><Link className="pv2-btn" href="/contact">Contact Details</Link></div></div></div></section>
 
       {fullImage ? <div className="pdv2-modal" role="dialog" aria-modal="true" aria-label="Full screen project image" onClick={() => setFullImage(null)}><img src={fullImage.src} alt={fullImage.alt} /></div> : null}
-    </main>
+    </div>
   );
 }

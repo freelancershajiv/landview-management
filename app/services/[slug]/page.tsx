@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import PublicHeader from "@/components/public-header";
 import PublicServiceRelatedProjects from "@/components/public-service-related-projects";
 import { getPublicService, publicServices } from "@/lib/public-services";
 import { servicePlanning } from "@/lib/service-planning";
@@ -47,11 +46,11 @@ export default async function ServicePage({ params }: PageProps) {
   const faqSchema = planning.questions.length ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: planning.questions.map((item) => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })) } : null;
 
   return (
-    <main className="sv2-page">
+    <div className="sv2-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
       {faqSchema ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} /> : null}
-      <PublicHeader />
+
 
       <section className="sv2-detail-hero">
         <div className="sv2-wrap">
@@ -103,6 +102,6 @@ export default async function ServicePage({ params }: PageProps) {
           <section className="sv2-wide sv2-detail-cta"><div className="sv2-detail-cta-grid"><div><span className="sv2-kicker">START THE CONVERSATION</span><h2>Tell LAND VIEW what you are planning.</h2><p>For the fastest first discussion, send the project location, intended use, proposed floors, available drawings or site information and the service you need. WhatsApp enquiries go to 01902 500 400.</p></div><div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">WhatsApp 01902 500 400</a><Link className="sv2-btn sv2-btn-outline" href="/services">All Services</Link></div></div></section>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

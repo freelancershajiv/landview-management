@@ -4,17 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import ThemeSwitch from "@/components/theme-switch";
 
-const nav = [
-  { href: "/#home", label: "Home" },
-  { href: "/#about", label: "About Us" },
-  { href: "/accreditations", label: "Credentials" },
-  { href: "/services", label: "Services" },
-  { href: "/projects", label: "Projects" },
-  { href: "/projects/map", label: "Map" },
-  { href: "/team", label: "Team" },
-  { href: "/feni", label: "Feni Office" },
-  { href: "/contact", label: "Contact" },
-];
+import { publicHref, publicNavigation } from "@/lib/public-navigation";
 
 const headerCss = `
   .public-header {
@@ -391,7 +381,6 @@ const headerCss = `
 
 export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
   const bangla=locale==="bn"; const homePath=bangla?"/bn":"/";
-  const labels:Record<string,string>={"Home":"হোম","About Us":"আমাদের সম্পর্কে","Services":"সেবাসমূহ","Projects":"প্রকল্প","Map":"মানচিত্র","Team":"টিম","Feni Office":"ফেনি অফিস","Contact":"যোগাযোগ"};
   const [open, setOpen] = useState(false);
 
   return (
@@ -405,8 +394,8 @@ export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
               <div className="public-brand-copy"><strong>LAND <em>VIEW</em></strong><span>ENGINEERS &amp; ARCHITECTS</span></div>
             </Link>
             <nav aria-label="Primary navigation" id="public-navigation" className={`public-nav ${open ? "open" : ""}`}>
-              {nav.map((item) => <Link key={item.href} href={item.href.startsWith("/#")?`${homePath}${item.href.slice(1)}`:item.href} onClick={() => setOpen(false)}>{bangla?labels[item.label]||item.label:item.label}</Link>)}
-              
+              {publicNavigation.map((item) => <Link key={item.href} href={publicHref(item.href, locale)} onClick={() => setOpen(false)}>{item[locale]}</Link>)}
+
               <Link className="public-mobile-cta" href="/client" onClick={() => setOpen(false)}>{bangla?"ক্লায়েন্ট লগইন":"Client Login"}</Link>
               <Link className="public-mobile-cta" href={`${homePath}#contact`} onClick={() => setOpen(false)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</Link>
             </nav>

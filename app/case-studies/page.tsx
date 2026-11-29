@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PublicHeader from "@/components/public-header";
 import { getPublicCaseStudies } from "@/lib/public-case-studies-server";
 import { getPublicTestimonials } from "@/lib/public-testimonials-server";
 import { getWebsiteContent } from "@/lib/website-content-server";
@@ -54,8 +53,8 @@ export default async function CaseStudiesPage() {
     },
   };
 
-  return <main className={styles.page}>
-    <PublicHeader />
+  return <div className={styles.page}>
+
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
 
     <section className={styles.hero}>
@@ -127,5 +126,5 @@ export default async function CaseStudiesPage() {
         <div className={styles.ctaActions}><a className={styles.button} href={whatsappUrl} target="_blank" rel="noopener noreferrer">Discuss on WhatsApp</a><Link className={`${styles.button} ${styles.secondary}`} href="/contact">Project Enquiry</Link><Link className={`${styles.button} ${styles.secondary}`} href="/projects">All Projects</Link></div>
       </div>
     </section>
-  </main>;
+  </div>;
 }

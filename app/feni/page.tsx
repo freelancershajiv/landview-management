@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PublicHeader from "@/components/public-header";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";
 
 export const metadata: Metadata = {
@@ -57,10 +56,10 @@ export default function FeniOfficePage() {
     ],
   };
 
-  return <main className="feni-page">
+  return <div className="feni-page">
     <style dangerouslySetInnerHTML={{ __html: css }} />
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pageSchema) }} />
-    <PublicHeader />
+
     <section className="feni-hero"><div className="feni-wrap">
       <span className="feni-kicker">FENI SADAR · BANGLADESH</span>
       <h1>Architectural design &amp; structural engineering in Feni.</h1>
@@ -105,5 +104,5 @@ export default function FeniOfficePage() {
         <details><summary>Can I see work completed or under way in Feni?</summary><p>Visit our published projects and case studies for examples with location, building category, consultancy scope and project stage where available.</p></details>
       </div>
     </div></section>
-  </main>;
+  </div>;
 }

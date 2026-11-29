@@ -12,8 +12,8 @@ test("Feni planning guide is indexable, self-canonical, and avoids unsupported p
   assert.match(page,/responsible local authority/);
   assert.match(page,/Soil investigation coordination/);
   assert.match(page,/"@type": "BreadcrumbList"/);
-  assert.match(page,/<PublicHeader \/>/);
-  assert.match(page,/<main id="main-content"/);
+  assert.match(read("app/guides/layout.tsx"), /public-section-layout/);
+  assert.match(read("components/public-site-shell.tsx"), /<main id="main-content"/);
   for(const service of ["architectural-design","structural-design","soil-test","plan-approval"])
     assert.ok(page.includes('href: "/services/'+service+'"'),"missing contextual link: "+service);
   assert.doesNotMatch(page,/guaranteed rank|guaranteed approval/gi);
@@ -32,6 +32,6 @@ test("guide is discoverable from Feni office and services", () => {
   assert.match(read("app/services/page.tsx"),/href="\/guides\/building-design-feni"/);
 });
 test("no changes to private caching or V6.2 homepage landmarks",()=>{
-  assert.match(read("components/public-home.tsx"),/Skip to main content/);
+  assert.match(read("components/public-site-shell.tsx"),/Skip to main content/);
   assert.match(read("next.config.ts"),/Cache-Control", value: "private, no-store, max-age=0"/);
 });
