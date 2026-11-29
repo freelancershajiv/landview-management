@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import PublicHeader from "@/components/public-header";
 
 type PublicProject = {
   projectId?: string;
@@ -116,8 +115,8 @@ export default function PublicProjectListPaginated({ initialProjects }: Props) {
   }
 
   return (
-    <main className="projects-v2-page">
-      <PublicHeader />
+    <div className="projects-v2-page">
+
 
       <section className="pv2-hero">
         <div className="pv2-wrap pv2-hero-grid">
@@ -195,6 +194,6 @@ export default function PublicProjectListPaginated({ initialProjects }: Props) {
       <section className="pv2-footer-band">
         <div className="pv2-wrap"><div className="pv2-footer-card"><div><span className="pv2-kicker">PLAN A PROJECT WITH LAND VIEW</span><h2>See something relevant to your building?</h2><p>Send the location, intended use, approximate number of floors and the services you need. LAND VIEW can help define the appropriate architecture and engineering consultancy scope.</p></div><div className="pv2-hero-actions"><Link href="/contact" className="pv2-btn pv2-btn-primary">Contact LAND VIEW →</Link><Link href="/services" className="pv2-btn">Services</Link></div></div></div>
       </section>
-    </main>
+    </div>
   );
 }

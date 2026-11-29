@@ -1,0 +1,36 @@
+:root {
+  --public-site-bg: #faf8f4;
+  --public-site-bg-2: #f1efea;
+  --public-site-panel: #fff;
+  --public-site-panel-2: #eaeef2;
+  --public-site-line: #d8dce1;
+  --public-site-soft: #526070;
+  --public-site-copy: #31435a;
+  --public-site-ink: #0b203d;
+  --public-site-accent: #b90016;
+  --public-site-accent-hover: #950013;
+  --public-site-accent-text: #b90016;
+  --public-site-band: #0b203d;
+}
+
+html[data-theme="dark"] {
+  --public-site-bg: #0b1524;
+  --public-site-bg-2: #101d2e;
+  --public-site-panel: #162438;
+  --public-site-panel-2: #1c3046;
+  --public-site-line: #35475c;
+  --public-site-soft: #b7c3d1;
+  --public-site-copy: #d5deea;
+  --public-site-ink: #f2f5f9;
+  --public-site-accent: #c90021;
+  --public-site-accent-hover: #a7001c;
+  --public-site-accent-text: #ff8188;
+  --public-site-band: #07111e;
+}
+
+@media screen {
+  html body :is(.public-site.credentials-page, .public-site.team-v2, .public-site.shajiv-public-profile, .public-site.project-map-page, .public-site.contact-page) {
+    background: var(--public-site-bg) !important;
+    color: var(--public-site-ink) !important;
+  }
+}

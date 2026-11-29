@@ -3,7 +3,6 @@
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useMemo, useRef, useState } from "react";
-import PublicHeader from "@/components/public-header";
 import { officeLocations, type OfficeLocation } from "@/lib/office-locations";
 import type { PublicProjectSeo } from "@/lib/public-projects-server";
 
@@ -376,10 +375,10 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   const previewServices = selected?.services?.filter(Boolean).slice(0, 3) || [];
 
   return (
-    <main className="public-site project-map-page">
+    <div className="public-site project-map-page">
       <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
       <Script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" strategy="afterInteractive" onLoad={() => setScriptReady(true)} />
-      <PublicHeader />
+
 
       <section className="project-map-hero">
         <div className="project-map-wrap project-map-hero-grid">
@@ -490,6 +489,6 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

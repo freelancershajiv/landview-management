@@ -1,0 +1,25 @@
+export type PublicLocale = "en" | "bn";
+
+const home = { href: "/#home", en: "Home", bn: "হোম" };
+const services = { href: "/services", en: "Services", bn: "সেবাসমূহ" };
+const projects = { href: "/projects", en: "Projects", bn: "প্রকল্প" };
+const about = { href: "/#about", en: "About Us", bn: "আমাদের সম্পর্কে" };
+const contact = { href: "/contact", en: "Contact", bn: "যোগাযোগ" };
+
+export const publicNavigation = [home, services, projects, about, contact];
+export const footerGroups = [
+  { en: "The Firm", bn: "প্রতিষ্ঠান", links: [
+    about,
+    { href: "/team", en: "Our Team", bn: "আমাদের টিম" },
+    { href: "/accreditations", en: "Licenses & Credentials", bn: "লাইসেন্স ও স্বীকৃতি" },
+  ] },
+  { en: "Our Work", bn: "আমাদের কাজ", links: [
+    services, projects,
+    { href: "/case-studies", en: "Case Studies", bn: "প্রকল্প পর্যালোচনা" },
+    { href: "/projects/map", en: "Project Map", bn: "প্রকল্পের মানচিত্র" },
+  ] },
+];
+
+export function publicHref(href: string, locale: PublicLocale) {
+  return locale === "bn" && href.startsWith("/#") ? "/bn" + href.slice(1) : href;
+}

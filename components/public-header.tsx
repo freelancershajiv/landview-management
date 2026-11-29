@@ -4,17 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import ThemeSwitch from "@/components/theme-switch";
 
-const nav = [
-  { href: "/#home", label: "Home" },
-  { href: "/#about", label: "About Us" },
-  { href: "/accreditations", label: "Credentials" },
-  { href: "/services", label: "Services" },
-  { href: "/projects", label: "Projects" },
-  { href: "/projects/map", label: "Map" },
-  { href: "/team", label: "Team" },
-  { href: "/feni", label: "Feni Office" },
-  { href: "/contact", label: "Contact" },
-];
+import { publicHref, publicNavigation } from "@/lib/public-navigation";
 
 const headerCss = `
   .public-header {
@@ -343,7 +333,8 @@ const headerCss = `
   html body .public-header .public-nav .public-mobile-cta { display:none; }
   @media(max-width:767px) {
     html body .public-header .public-nav { display:none !important; position:absolute; inset:72px 0 auto; grid-template-columns:repeat(2,minmax(0,1fr)); background:var(--pub-bg) !important; border-bottom:1px solid var(--pub-line); max-height:calc(100dvh - 72px); overflow-y:auto; box-shadow:0 12px 24px #0002; }
-    html body .public-header .public-nav.open { display:grid !important; }
+    html body .public-header .public-nav.open { display:grid !important; grid-template-columns:1fr; }
+    html body .public-header :is(.public-header-client,.public-header-cta) { display:none !important; }
     html body .public-header .public-nav a { min-height:48px !important; padding:0 24px !important; border-bottom:1px solid var(--pub-line) !important; }
     html body .public-header .public-menu-button { display:block !important; }
     html body .public-header .public-nav .public-mobile-cta { display:flex; color:var(--pub-red) !important; }
@@ -370,7 +361,7 @@ const headerCss = `
     html body .public-header .public-nav .public-mobile-cta { display:none !important; }
     html body .public-header .public-header-cta { display:inline-flex !important; }
   }
-  @media(min-width:768px) and (max-width:1399px) {
+  @media(min-width:768px) and (max-width:1099px) {
     html body .public-header .public-nav-inner { display:grid !important; grid-template-columns:minmax(0,1fr) auto; gap:0 12px; padding-top:9px; min-height:0 !important; }
     html body .public-header .public-brand { grid-column:1; grid-row:1; }
     html body .public-header .public-header-actions { grid-column:2; grid-row:1; justify-self:end; }
@@ -391,7 +382,6 @@ const headerCss = `
 
 export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
   const bangla=locale==="bn"; const homePath=bangla?"/bn":"/";
-  const labels:Record<string,string>={"Home":"হোম","About Us":"আমাদের সম্পর্কে","Services":"সেবাসমূহ","Projects":"প্রকল্প","Map":"মানচিত্র","Team":"টিম","Feni Office":"ফেনি অফিস","Contact":"যোগাযোগ"};
   const [open, setOpen] = useState(false);
 
   return (
@@ -405,15 +395,14 @@ export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
               <div className="public-brand-copy"><strong>LAND <em>VIEW</em></strong><span>ENGINEERS &amp; ARCHITECTS</span></div>
             </Link>
             <nav aria-label="Primary navigation" id="public-navigation" className={`public-nav ${open ? "open" : ""}`}>
-              {nav.map((item) => <Link key={item.href} href={item.href.startsWith("/#")?`${homePath}${item.href.slice(1)}`:item.href} onClick={() => setOpen(false)}>{bangla?labels[item.label]||item.label:item.label}</Link>)}
-              
+              {publicNavigation.map((item) => <Link key={item.href} href={publicHref(item.href, locale)} onClick={() => setOpen(false)}>{item[locale]}</Link>)}
+
               <Link className="public-mobile-cta" href="/client" onClick={() => setOpen(false)}>{bangla?"ক্লায়েন্ট লগইন":"Client Login"}</Link>
-              <Link className="public-mobile-cta" href={`${homePath}#contact`} onClick={() => setOpen(false)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</Link>
+              <Link className="public-mobile-cta" href="/contact#project-enquiry" onClick={() => setOpen(false)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</Link>
             </nav>
             <div className="public-header-actions">
-              <a className="public-header-login" aria-label="Sign in to LAND VIEW" href="https://app.landview.com.bd/login" onClick={() => setOpen(false)}><b>↪</b><span>{bangla?"লগইন":"Login"}</span></a>
               <Link className="public-header-client" href="/client" onClick={() => setOpen(false)}>{bangla?"ক্লায়েন্ট লগইন":"Client Login"}</Link>
-              <a className="public-header-cta" href={`${homePath}#contact`}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</a>
+              <a className="public-header-cta" href="/contact#project-enquiry">{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</a>
               <Link className="public-language-toggle" href={bangla?"/":"/bn"} lang={bangla?"en":"bn"} hrefLang={bangla?"en-BD":"bn-BD"} aria-label={bangla?"Switch to English":"বাংলা ভাষায় দেখুন"} onClick={()=>setOpen(false)}>{bangla?"English":"বাংলা"}</Link>
               <ThemeSwitch />
               <button type="button" className="public-menu-button" aria-controls="public-navigation" aria-label="Toggle website navigation" aria-expanded={open} onClick={() => setOpen((value) => !value)}><span /><span /><span /></button>

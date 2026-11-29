@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PublicHeader from "@/components/public-header";
 import { publicServices, type PublicService } from "@/lib/public-services";
 import "./services-v2.css";
 
@@ -56,10 +55,10 @@ export default function ServicesPage() {
   const businessSchema = { "@context": "https://schema.org", "@type": "ProfessionalService", "@id": "https://www.landview.com.bd/#organization", name: "LAND VIEW Engineers & Architects", url: "https://www.landview.com.bd", email: "landviewcivil@gmail.com", telephone: "+8801408080400", address: { "@type": "PostalAddress", streetAddress: "F. Rahman AC Market (2nd Floor), S.S.K Road", addressLocality: "Feni Sadar", addressRegion: "Feni", postalCode: "3900", addressCountry: "BD" }, areaServed: [{ "@type": "City", name: "Feni" }, { "@type": "Country", name: "Bangladesh" }] };
 
   return (
-    <main className="sv2-page">
+    <div className="sv2-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(businessSchema) }} />
-      <PublicHeader />
+
 
       <section className="sv2-hero">
         <div className="sv2-wrap sv2-hero-grid">
@@ -107,6 +106,6 @@ export default function ServicesPage() {
       <section className="sv2-cta-band">
         <div className="sv2-wrap sv2-cta-grid"><div><span className="sv2-kicker">PLANNING A BUILDING?</span><h2>Send your project details directly to LAND VIEW.</h2><p>Include the project location, land or site information, intended use, proposed floors and the services you are considering. WhatsApp enquiries go to 01902 500 400.</p></div><div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">WhatsApp 01902 500 400</a><Link className="sv2-btn sv2-btn-outline" href="/contact">Full Contact Details</Link><Link className="sv2-btn sv2-btn-outline" href="/guides/building-design-feni">Building planning checklist</Link></div></div>
       </section>
-    </main>
+    </div>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import PublicHeader from "@/components/public-header";
 import PublicTeamV2 from "@/components/public-team-v2";
 import { getPublicTeamForSeo, normalizePublicTeamImageUrl } from "@/lib/public-team-server";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";
@@ -62,13 +61,13 @@ export default async function TeamPage() {
     itemListElement: people.map((person, index) => ({ "@type": "ListItem", position: index + 1, item: person })),
   };
 
-  return <main className="team-v2 public-site">
+  return <div className="team-v2 public-site">
     {people.length ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} /> : null}
-    <PublicHeader />
+
     <section className="tv2-hero"><div className="tv2-container tv2-hero-grid">
       <div><span className="tv2-kicker">LAND VIEW TEAM · FENI, BANGLADESH</span><h1>Design, engineering and delivery—working as one team.</h1></div>
       <p>Meet the publicly listed LAND VIEW professionals behind architectural planning, structural engineering, building services, project coordination and site supervision. Roles, qualifications and specialities shown here come directly from LAND VIEW’s maintained team records.</p>
     </div></section>
     {team.length ? <PublicTeamV2 members={team} /> : <section className="tv2-directory"><div className="tv2-container"><div className="tv2-empty">No team members are currently enabled for public display.</div></div></section>}
-  </main>;
+  </div>;
 }

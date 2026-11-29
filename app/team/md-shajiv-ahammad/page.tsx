@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PublicHeader from "@/components/public-header";
 import { getPublicTeamForSeo, normalizePublicTeamImageUrl } from "@/lib/public-team-server";
 import { DEVELOPER_NAME, DEVELOPER_PROFILE_PATH, DEVELOPER_PROFILE_URL } from "@/lib/developer-credit";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";
@@ -46,9 +45,9 @@ export default async function ShajivProfessionalPage() {
     sameAs: person?.linkedInUrl ? [person.linkedInUrl] : undefined,
   };
 
-  return <main className="shajiv-public-profile public-site" id="main-content">
+  return <div className="shajiv-public-profile public-site">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(personSchema) }} />
-    <PublicHeader />
+
     <div className="shajiv-profile-container">
       <nav className="shajiv-breadcrumb" aria-label="Breadcrumb"><Link href="/">LAND VIEW</Link><span>/</span><Link href="/team">Team</Link><span>/</span><span aria-current="page">Md Shajiv Ahammad</span></nav>
       <section className="shajiv-profile-hero" aria-labelledby="shajiv-title">
@@ -114,5 +113,5 @@ export default async function ShajivProfessionalPage() {
         <div className="shajiv-cta-links"><Link href="/contact">Contact the Office</Link><Link href="/projects">Explore LAND VIEW Projects</Link>{person?.linkedInUrl ? <a href={person.linkedInUrl} rel="noopener noreferrer" target="_blank">Professional LinkedIn</a> : null}</div>
       </section>
     </div>
-  </main>;
+  </div>;
 }
