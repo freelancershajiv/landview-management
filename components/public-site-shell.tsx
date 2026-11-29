@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import PublicHeader from "@/components/public-header";
-import { publicHref, publicNavigation, type PublicLocale } from "@/lib/public-navigation";
+import { publicHref, footerGroups, type PublicLocale } from "@/lib/public-navigation";
 import { banglaPublicCopy } from "@/lib/public-home-bangla";
 import type { WebsiteContentSettings } from "@/lib/website-content";
 import "./public-site-shell.css";
@@ -25,16 +25,34 @@ export default function PublicSiteShell({ children, content, locale = "en" }: Pr
             <img src="/land-view-logo.svg" width="48" height="48" alt="" />
             <span><strong>{content.general.alternateName}</strong><small>{bn ? "ইঞ্জিনিয়ার্স অ্যান্ড আর্কিটেক্টস" : "ENGINEERS & ARCHITECTS"}</small></span>
           </Link>
-          <nav aria-label={bn ? "ফুটার নেভিগেশন" : "Footer navigation"}>
-            {publicNavigation.map(item => <Link key={item.href} href={publicHref(item.href, locale)}>{item[locale]}</Link>)}
-            <Link href="/case-studies">{bn ? "প্রকল্প পর্যালোচনা" : "Case Studies"}</Link>
+          <nav className="public-footer-directory" aria-label={bn ? "ফুটার নেভিগেশন" : "Footer navigation"}>
+            {footerGroups.map(group => (
+              <div key={group.en}>
+                <h2>{group[locale]}</h2>
+                {group.links.map(item => <Link key={item.href} href={publicHref(item.href, locale)}>{item[locale]}</Link>)}
+              </div>
+            ))}
           </nav>
+          <div className="public-footer-office">
+            <h2>{bn ? "যোগাযোগ" : "Contact"}</h2>
+            <Link href="/feni">{bn ? "ফেনি অফিস" : "Feni Office"}</Link>
+            <a href={`mailto:${content.general.email}`}>{content.general.email}</a>
+            <Link href="/contact">{bn ? "প্রকল্পের বিষয়ে যোগাযোগ" : "Project Enquiries"}</Link>
+          </div>
+        </div>
+        <div className="public-footer-base">
           <div className="public-footer-info">
             <span>{content.footer.copyright}</span>
             <small>{bn ? banglaPublicCopy[content.footer.blurb] || content.footer.blurb : content.footer.blurb}</small>
+          </div>
+          <div className="public-footer-social">
             {Object.entries(content.social).filter(([, url]) => /^https?:\/\//i.test(url)).map(([name, url]) => (
               <a key={name} href={url} target="_blank" rel="noopener noreferrer">{name}</a>
             ))}
+          </div>
+          <div className="public-footer-access">
+            <Link href="/client">{bn ? "ক্লায়েন্ট লগইন" : "Client Login"}</Link>
+            <a href="https://app.landview.com.bd/login">{bn ? "স্টাফ লগইন" : "Staff Login"}</a>
           </div>
         </div>
       </footer>

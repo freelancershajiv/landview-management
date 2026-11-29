@@ -21,10 +21,11 @@ test("keyboard users can skip the shared navigation and focus main", () => {
   assert.match(read("components/public-site-shell.css"), /a\.public-skip:focus \{ transform: none/);
 });
 
-test("primary and footer navigations have distinct labels and share link order", () => {
+test("primary navigation and grouped footer directory have distinct labels", () => {
   assert.match(header, /aria-label="Primary navigation"/);
   assert.match(shell, /aria-label=\{bn \? "ফুটার নেভিগেশন" : "Footer navigation"\}/);
-  for (const component of [header, shell]) assert.match(component, /publicNavigation\.map\(/);
+  assert.match(header, /publicNavigation\.map\(/);
+  assert.match(shell, /footerGroups\.map\(/);
 });
 
 test("V6.1 image optimizations and private cache protections survive",()=>{

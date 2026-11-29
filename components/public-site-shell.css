@@ -26,8 +26,8 @@
   width: min(calc(100% - 48px), 1560px);
   margin: auto;
   display: grid;
-  grid-template-columns: minmax(170px, 1fr) minmax(300px, 2fr) minmax(160px, 1fr);
-  align-items: center;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  align-items: start;
   gap: 24px;
 }
 .public-footer-brand { display: inline-flex; align-items: center; gap: 12px; justify-self: start; }
@@ -36,14 +36,22 @@
 .public-footer-brand strong, .public-footer-brand small, .public-footer-info small { display: block; }
 .public-footer-brand strong { font-size: 19px; font-weight: 800; }
 .public-footer-brand small { font-size: 10px; letter-spacing: .08em; }
-.public-footer-inner nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; }
-.public-footer-inner nav a { padding: 7px 0; font-size: 13px; font-weight: 700; }
-.public-footer-info { text-align: end; color: var(--public-site-soft); font-size: 13px; }
-.public-footer-info a { display: inline-block; padding: 5px; text-transform: capitalize; }
-@media (max-width: 800px) {
-  .public-footer-inner { grid-template-columns: 1fr; gap: 16px; }
-  .public-footer-inner nav { justify-content: start; }
-  .public-footer-info { text-align: start; }
+.public-footer-directory { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
+.public-site-footer h2 { margin: 0 0 10px; line-height: 1.3; font-family: inherit; font-size: 16px; font-weight: 750; }
+.public-footer-directory a, .public-footer-office a { display: block; width: fit-content; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
+.public-footer-base {
+  width: min(calc(100% - 48px),1560px); margin: 24px auto 0; padding-top: 16px;
+  border-top: 1px solid var(--public-site-line); display: flex; align-items: center;
+  gap: 12px 24px; flex-wrap: wrap; font-size: 13px; color: var(--public-site-soft);
+}
+.public-footer-info { margin-inline-end: auto; }
+.public-footer-info small { margin-top: 3px; }
+.public-footer-access, .public-footer-social { display: flex; flex-wrap: wrap; gap: 14px; }
+.public-footer-social a { text-transform: capitalize; }
+.public-footer-social:empty { display: none; }
+@media (max-width: 760px) {
+  .public-footer-inner { grid-template-columns: 1fr; gap: 24px; }
+  .public-footer-base { align-items: start; flex-direction: column; }
 }
 @media screen {
   body:has(.public-site-shell) > .lv-developer-credit {
