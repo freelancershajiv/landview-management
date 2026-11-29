@@ -576,7 +576,11 @@ app.post('/employee/reset', employeeJson, async (req, res) => {
   }
 })
 
-app.post(['/employee/send-verified', '/employee/send'], employeeJson, async (req, res) => {
+const employeePhotoJson = express.json({ limit: '12mb' })
+app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
+  if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  next()
+}, employeePhotoJson, async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
     const employeeId = normalizedEmployeeId(req.body?.employeeId)
