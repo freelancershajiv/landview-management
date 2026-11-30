@@ -609,7 +609,7 @@
     max-width: 100% !important;
   }
 
-  .portal-admin.portal-admin .pc :is(button,.btn,input,select,textarea) {
+  .portal-admin.portal-admin .pc :is(button,.btn,input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea) {
     min-height: 44px !important;
   }
 
@@ -853,7 +853,7 @@
     touch-action: manipulation;
   }
 
-  .portal-admin.portal-admin .b2-shell :is(input,select),
+  .portal-admin.portal-admin .b2-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select),
   .portal-admin.portal-admin .bm-page :is(.bm-input,.bm-select,.bm-textarea) {
     max-width: 100% !important;
     min-width: 0 !important;
@@ -1102,4 +1102,23 @@
 @media (prefers-reduced-motion:reduce) and (max-width:900px) {
   .portal-admin.portal-admin .primary-nav {transition:none !important}
   .portal-admin.portal-admin .lv-nav-chevron {transition:none !important}
+}
+
+/* Keep floating actions away from focused text fields and open billing dialogs. */
+@media screen and (max-width:900px) {
+  body:has(.portal-admin :is(textarea, input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="tel"], input[type="password"], input[type="url"]):focus) :is(.lv-mobile-dock,.lv-theme-switch,.lv-account-shortcut) {
+    visibility:hidden !important;
+    pointer-events:none !important;
+  }
+  body:has(.portal-admin :is(.bm-modal,.pm-modal):not([hidden])) :is(.lv-mobile-dock,.lv-theme-switch) {
+    visibility:hidden !important;
+    pointer-events:none !important;
+  }
+  .portal-admin.portal-admin :is(input[type="checkbox"],input[type="radio"]),
+  .pf-redesign :is(input[type="checkbox"],input[type="radio"]) {
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+  }
 }

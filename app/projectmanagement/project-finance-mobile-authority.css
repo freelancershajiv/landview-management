@@ -177,20 +177,20 @@
     white-space: nowrap !important;
   }
 
-  .pf-redesign table input,
+  .pf-redesign table input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
   .pf-redesign table select {
     min-height: 42px !important;
     font-size: 15px !important;
   }
 
-  .pf-redesign :where(input, select, textarea) {
+  .pf-redesign :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]), select, textarea) {
     max-width: 100% !important;
     min-height: 46px !important;
     font-size: 16px !important;
   }
 
-  .pf-redesign :where([role="dialog"], dialog, [class*="modal" i]) {
-    width: min(100% - 18px, 720px) !important;
+  .pf-redesign :where([role="dialog"], dialog[open], .pm-modal, .modal) {
+    width: min(calc(100% - 18px), 720px) !important;
     max-width: calc(100vw - 18px) !important;
     max-height: calc(100dvh - 18px) !important;
     overflow: auto !important;

@@ -45,3 +45,16 @@ test("Finance tables swipe inside cards and summary adapts at phone widths", () 
   assert.match(finance, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/);
   assert.match(finance, /@media screen and \(max-width: 370px\)/);
 });
+
+
+test("Mobile form geometry excludes native toggles and modal descendants", () => {
+  const authority = read("app/admin/admin-mobile-authority.css");
+  const privateTheme = read("app/private-theme.css");
+  assert.ok(authority.includes('input:not([type="checkbox"]):not([type="radio"])'));
+  assert.ok(finance.includes('input:not([type="checkbox"]):not([type="radio"])'));
+  assert.ok(!authority.includes('[class*="modal" i]'));
+  assert.ok(!finance.includes('[class*="modal" i]'));
+  assert.ok(authority.includes('padding-bottom: 0 !important;'));
+  assert.ok(mobile.includes('visibility:hidden !important;'));
+  assert.ok(privateTheme.includes('font-size:16px !important;'));
+});
