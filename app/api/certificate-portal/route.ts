@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
     const action = clean(input?.action, 30).toLowerCase();
 
     if (action === "request") {
-      if (roleOf(user) === "client") throw new Error("Clients cannot request certificates. Certificates are issued by LAND VIEW administration.");
+      if (roleOf(user) === "client") return NextResponse.json({ success: false, error: "Clients cannot request certificates. Certificates are issued by LAND VIEW administration." }, { status: 403, headers });
       const category = clean(input?.category, 40).toLowerCase();
       if (!supportedCategories.includes(category)) return NextResponse.json({ success: false, error: "This certificate category is not supported." }, { status: 400 });
       const projectId = normalizeProjectCode(input?.projectId);
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "review") {
-      if (!await permission(user, "certificates.process") && !await permission(user, "requests.view")) throw new Error("Permission required: certificates.process");
+      if (!await permission(user, "certificates.process")) throw new Error("Permission required: certificates.process");
       const requestId = clean(input?.requestId, 80), decision = clean(input?.decision, 20) || "Reviewed";
       if (!requestId) throw new Error("Request ID is required.");
       const rows = await updateRows("certificate_requests", { request_code: requestId }, { status: decision, reviewed_at: new Date().toISOString(), reviewed_by: userIdOf(user), admin_note: clean(input?.note, 400) || null });

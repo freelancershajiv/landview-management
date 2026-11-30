@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const COOKIE_NAME = "landview_session_v2";
-const PROTECTED = ["/admin", "/employee", "/client"];
+const PROTECTED = ["/admin", "/employee", "/client", "/account", "/projectmanagement"];
+const PUBLIC_PATHS = ["/services", "/projects", "/team", "/contact", "/accreditations", "/bn", "/feni", "/guides", "/case-studies"];
 
 const RATE_LIMITED_POSTS: Record<string, { limit: number; windowMs: number }> = {
   "/api/login-fast": { limit: 12, windowMs: 5 * 60_000 },
@@ -125,7 +126,7 @@ export function proxy(request: NextRequest) {
   if (billingRewrite) return billingRewrite;
 
   // Public content has one production URL; keep workspaces on the app host.
-  if (host === "app.landview.com.bd" && (path === "/services" || path.startsWith("/services/") || path === "/projects" || path.startsWith("/projects/") || path === "/team" || path === "/contact" || path === "/accreditations")) {
+  if (host === "app.landview.com.bd" && PUBLIC_PATHS.some(prefix => path === prefix || path.startsWith(prefix + "/"))) {
     return NextResponse.redirect(new URL(path + request.nextUrl.search, "https://www.landview.com.bd"), 308);
   }
 
@@ -147,7 +148,9 @@ export function proxy(request: NextRequest) {
     if (!request.cookies.get(COOKIE_NAME)?.value) {
       const login = new URL("/login", request.url);
       login.searchParams.set("next", path);
-      return NextResponse.redirect(login);
+      const redirect = NextResponse.redirect(login);
+      redirect.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return redirect;
     }
   }
 

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
-const source = fs.readFileSync('app/api/project-management/route.ts', 'utf8');
+const source = fs.readFileSync('app/api/project-management/legacy.ts', 'utf8');
 const helpers = source.slice(source.indexOf('function isSattapur('), source.indexOf('async function projectSummaryFor('));
 const code = ts.transpile(helpers, { target: ts.ScriptTarget.ES2020 });
 const calculate = new Function('num', 'clean', code + ';return calculate;')(v=>Number(v||0), (v,max)=>String(v??'').trim().slice(0,max));
@@ -31,4 +31,12 @@ test('same-day ordering is deterministic and fractional expenses retain two deci
   const entries=calculate([row('b','2026-01-01',0,.2),row('a','2026-01-01',.3,0)]);
   assert.deepEqual(entries.map(r=>r.id),['a','b']);
   assert.equal(entries.at(-1).available_cash_balance,.1);
+});
+
+test('LV-157 ledger-only calculation excludes held cheques and retains decimal precision',()=>{
+ const current=fs.readFileSync('app/api/project-management/route.ts','utf8');
+ const block=current.slice(current.indexOf('function sortLedgerRows('),current.indexOf('function categoriesFrom('));
+ const fn=new Function('num','clean',ts.transpile(block,{target:ts.ScriptTarget.ES2020})+';return cleanLv157Entries;')(v=>Number(v||0),(v,max)=>String(v??'').trim().slice(0,max));
+ const entries=fn([row('a','2026-01-01',100.3,0),row('b','2026-01-01',50,0,{cheque_status:'on_hold'}),row('c','2026-01-02',0,.2)]);
+ assert.equal(entries.at(-1).available_cash_balance,100.1);assert.equal(entries.at(-1).supplier_allocation,0);
 });

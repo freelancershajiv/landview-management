@@ -7,7 +7,7 @@ const {NextRequest}=require('next/server');
 const moduleProxy={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require,URL,process:{env:{}}});
 function route(path,host='www.landview.com.bd',token=''){
- return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`landview_session=${token}`}:{})}}));
+ return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`landview_session_v2=${token}`}:{})}}));
 }
 test('app public service URLs redirect to canonical website while sessions stay on app',()=>{
  const publicPage=route('/services/structural-design?from=app','app.landview.com.bd');
@@ -17,7 +17,7 @@ test('app public service URLs redirect to canonical website while sessions stay 
  assert.match(route('/client','app.landview.com.bd').headers.get('location'),/\/login\?next=%2Fclient$/);
 });
 test('portals and verification records are noindex but marketing pages remain indexable',()=>{
- for(const path of ['/client','/admin','/employee','/login','/certificate/verify/abc','/verify/abc']) {
+ for(const path of ['/client','/admin','/employee','/account','/projectmanagement','/login','/certificate/verify/abc','/verify/abc']) {
   assert.equal(route(path,'app.landview.com.bd','test').headers.get('x-robots-tag'),'noindex, nofollow');
  }
  for(const path of ['/','/services','/contact','/projects','/team']) assert.equal(route(path).headers.get('x-robots-tag'),null);
@@ -48,4 +48,14 @@ test('published portfolio records render in initial HTML without a browser fetch
   assert.match(html,/Published Feni residence/);
   assert.doesNotMatch(html,/Loading project/);
  }
+});
+
+test('account and project finance stay on app host; public routes remain canonical',()=>{
+ for(const path of ['/account','/projectmanagement/income?projectId=LV-157']){
+  assert.equal(route(path).headers.get('location'),'https://app.landview.com.bd'+path);
+  const loggedOut=route(path,'app.landview.com.bd');
+  assert.equal(loggedOut.headers.get('x-robots-tag'),'noindex, nofollow');
+  assert.match(loggedOut.headers.get('location'),/\/login\?next=/);
+ }
+ for(const path of ['/bn','/feni','/guides/building-design-feni','/case-studies','/team/md-shajiv-ahammad']) assert.equal(route(path,'app.landview.com.bd').headers.get('location'),'https://www.landview.com.bd'+path);
 });
