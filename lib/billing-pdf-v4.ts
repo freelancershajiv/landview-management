@@ -158,15 +158,20 @@ function jpegDimensions(bytes: Uint8Array) {
   if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("PDF export requires JPEG pages.");
   let i = 2;
   while (i < bytes.length) {
-    if (bytes[i] !== 255) { i++; continue; }
-    while (bytes[i] === 255) i++;
+    if (bytes[i] !== 255) break;
+    while (i < bytes.length && bytes[i] === 255) i++;
     const marker = bytes[i++];
     if (marker === 216 || marker === 1 || (marker >= 208 && marker <= 215)) continue;
-    if (marker === 217 || marker === 218) break;
+    if (marker === 217 || marker === 218 || i + 1 >= bytes.length) break;
     const length = (bytes[i] << 8) | bytes[i + 1];
-    if (length < 2) break;
+    if (length < 2 || i + length > bytes.length) break;
     if ([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)) {
-      return { height: (bytes[i + 3] << 8) | bytes[i + 4], width: (bytes[i + 5] << 8) | bytes[i + 6] };
+      if (length < 8) break;
+      const height = (bytes[i + 3] << 8) | bytes[i + 4];
+      const width = (bytes[i + 5] << 8) | bytes[i + 6];
+      const components = bytes[i + 7];
+      if (!height || !width || length !== 8 + 3 * components) break;
+      return { height, width };
     }
     i += length;
   }

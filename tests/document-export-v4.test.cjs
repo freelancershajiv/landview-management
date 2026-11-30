@@ -28,12 +28,13 @@ function pdfWriter() {
   return module.exports.createA4Pdf;
 }
 
-// Valid baseline 1x1 JPEG for exercising native PDF stream and cross-reference output.
-const jpeg = Uint8Array.from(Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==", "base64"));
+// Actual 16x24 RGB baseline and progressive JPEG fixtures, generated with Pillow.
+const jpeg = Uint8Array.from(Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAAYABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAP/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCugFUgAH//2Q==", "base64"));
+const progressiveJpeg = Uint8Array.from(Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wgARCAAYABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAVAQEBAAAAAAAAAAAAAAAAAAAAAv/aAAwDAQACEAMQAAABroqAP//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEAAQUCX//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQMBAT8BP//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQIBAT8BP//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEABj8CX//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEAAT8hX//aAAwDAQACAAMAAAAQDD//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAEDAQE/ED//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/ED//xAAUEAEAAAAAAAAAAAAAAAAAAAAg/9oACAEBAAE/EF//2Q==", "base64"));
 
 test("V4 writes a structurally paginated A4 PDF without a new dependency", async () => {
   const makePdf = pdfWriter();
-  const pdf = makePdf([jpeg, jpeg]);
+  const pdf = makePdf([jpeg, progressiveJpeg]);
   assert.equal(pdf.type, "application/pdf");
   const data = Buffer.from(await pdf.arrayBuffer()).toString("latin1");
   assert.match(data, /^%PDF-1\.4/);
@@ -43,6 +44,10 @@ test("V4 writes a structurally paginated A4 PDF without a new dependency", async
   assert.match(data, /startxref\n\d+\n%%EOF/);
   const offset = Number(data.match(/startxref\n(\d+)\n%%EOF/)[1]);
   assert.equal(data.slice(offset, offset + 4), "xref");
+  assert.equal((data.match(/\/Width 16 \/Height 24\b/g) || []).length, 2);
+  for (const entry of data.slice(offset).split("\n").filter(line => /^\d{10} 00000 n $/.test(line))) {
+    assert.match(data.slice(Number(entry.slice(0, 10))), /^\d+ 0 obj\n/);
+  }
 });
 
 test("V4 invoice export uses one measured print collection and preserves financial source", () => {
@@ -66,4 +71,16 @@ test("V4 verified receipts reuse the issued read-only token validation", () => {
   assert.match(receiptPrint, /text\(payment\.receipt_url\) !== path/);
   assert.match(read("lib/receipt-pdf-v4.ts"), /receipt-print\?token=/);
   assert.doesNotMatch(read("lib/receipt-pdf-v4.ts"), /insertRows|updateRows|deleteRows/);
+});
+
+test("PDF generator rejects missing, truncated and zero-dimension JPEG headers", () => {
+  const makePdf = pdfWriter();
+  assert.throws(() => makePdf([]), /no pages/i);
+  assert.throws(() => makePdf([Uint8Array.from([0, 1, 2])]), /requires JPEG/i);
+  assert.throws(() => makePdf([Uint8Array.from([255,216,255,192,0,17,8,0,24,0,16])]), /Invalid JPEG image dimensions/);
+  const invalid = jpeg.slice();
+  const sof = invalid.findIndex((v,i) => v === 255 && invalid[i+1] === 192);
+  assert.ok(sof >= 0);
+  invalid[sof+5] = 0; invalid[sof+6] = 0;
+  assert.throws(() => makePdf([invalid]), /Invalid JPEG image dimensions/);
 });
