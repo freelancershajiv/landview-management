@@ -16,7 +16,6 @@ export default function WebsiteLeadNotifier() {
       return;
     }
     let active = true;
-    let timer: number | undefined;
 
     async function load() {
       try {
@@ -33,7 +32,7 @@ export default function WebsiteLeadNotifier() {
     }
 
     void load();
-    timer = window.setInterval(load, 60_000);
+    const timer = window.setInterval(load, 60_000);
     return () => {
       active = false;
       if (timer) window.clearInterval(timer);

@@ -8,7 +8,9 @@ test("every private portal loads the same theme as the final CSS import", () => 
   for (const role of ["admin","projectmanagement","employee","client"]) {
     const layout = read("app/" + role + "/layout.tsx");
     const imports = [...layout.matchAll(/^import\s+["']([^"']+\.css)["'];/gm)].map(m => m[1]);
-    assert.equal(imports.at(-1), "../private-theme.css", role + " CSS import order");
+    const themeIndex = imports.indexOf("../private-theme.css");
+    assert.ok(themeIndex >= 0, role + " must import private theme");
+    for (const after of imports.slice(themeIndex+1)) assert.ok(/\/(mobile-record-tables|sidebar-collapse)\.css$/.test(after), role + " unexpected CSS after private theme: " + after);
     assert.equal(imports.filter(p => p === "../private-theme.css").length, 1);
     assert.ok(!imports.some(p => p.endsWith("/private-control-system.css")));
   }

@@ -39,12 +39,13 @@ test("finance ledger posts to Transactions and never recreates the old accountin
 
 test("accounts page renders the canonical cashbook and does not request retired accounting worksheets", () => {
   const layout = read("app/admin/accounts/layout.tsx");
-  const page = read("app/admin/accounts/page.tsx");
+  const page = read("components/accounts-bank-statement-page.tsx");
+  assert.match(read("app/admin/accounts/page.tsx"), /AccountsEffectiveLedgerWrapper/);
   assert.equal(layout.includes("ReconciledLedgerPanel"), false);
-  assert.equal(/getFinanceSheet\s*\(/.test(page), false);
-  assert.match(page, /landViewApi\.getPayments\(\)/);
+  assert.match(page, /landViewApi\.getFinanceSheet\("Transactions"\)/);
+  assert.doesNotMatch(page, /getFinanceSheet\("(Summary|Accounting Expenses)"\)/);
   assert.match(page, /landViewApi\.getErpRecords\("expenses"\)/);
-  assert.match(page, /Running balance/);
+  assert.match(page, /Running balance/i);
   assert.match(page, /debit/);
   assert.match(page, /credit/);
 });
@@ -57,7 +58,7 @@ test("owner bearer link is retired and admin layout excludes employees", () => {
   assert.equal(ownerSource.includes("_ownerMagic"), false);
   assert.equal(magicSource.includes("function loginUser"), false);
   assert.match(ownerSource, /owner-link-retired/);
-  assert.match(adminLayout, /requirePortalSession\(\["admin", "manager", "accounts"\]\)/);
+  assert.match(adminLayout, /requirePortalSession\(\["admin", "manager"\]\)/);
 });
 
 test("invoice API never falls back to deleted finance worksheets", () => {
@@ -65,13 +66,15 @@ test("invoice API never falls back to deleted finance worksheets", () => {
   assert.match(route, /getProjectBilling/);
   assert.match(route, /getProject/);
   assert.equal(route.includes('action: "getFinanceSheet"'), false);
-  assert.match(route, /canonical-api-aggregate/);
+  assert.match(route, /canonical-receivable-authority/);
+  assert.match(route, /loadReceivableAuthority/);
 });
 
 test("billing money writes use a one-attempt dedicated gateway", () => {
   const gateway = read("app/api/billing/write/route.ts");
-  const page = read("app/admin/finance/page.tsx");
-  assert.match(gateway, /Intentionally one backend request only/);
+  const page = read("app/admin/finance/service-payments/page.tsx");
+  assert.equal((gateway.match(/await handleLandviewDataAction\(action,/g)||[]).length, 1);
+  assert.match(gateway, /billing_request_fingerprint/);
   assert.equal(gateway.includes("for (let attempt"), false);
   assert.match(gateway, /Idempotency_Key/);
   assert.match(page, /\/api\/billing\/write/);

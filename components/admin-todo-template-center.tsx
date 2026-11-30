@@ -133,7 +133,7 @@ export default function AdminTodoTemplateCenter() {
     finally { setBusy(""); }
   }
 
-  async function useNow() {
+  async function createTaskNow() {
     if (!selectedTemplate || busy) return;
     setBusy("use"); setError(""); setNotice("");
     try {
@@ -205,7 +205,7 @@ export default function AdminTodoTemplateCenter() {
         </div>
 
         {selectedTemplate ? <div className="tt-status"><strong>{selectedTemplate.template_code}</strong> · {recurrenceLabel(selectedTemplate)} · Next run: <strong>{selectedTemplate.next_run_date ? formatDate(selectedTemplate.next_run_date) : "None"}</strong>{selectedTemplate.last_run_at ? ` · Last generated ${formatDate(selectedTemplate.last_run_at)}` : ""}{selectedTemplate.last_error ? ` · Last error: ${selectedTemplate.last_error}` : ""}</div> : null}
-        <div className="tt-actions"><button className="tt-btn primary" type="submit" disabled={Boolean(busy) || !draft.name.trim() || !draft.title.trim()}>{busy === "save" ? "Saving…" : draft.id ? "Update template" : "Create template"}</button>{selectedTemplate ? <button className="tt-btn danger" type="button" onClick={() => void remove()} disabled={Boolean(busy)}>Delete</button> : null}{selectedTemplate ? <div className="tt-use"><input type="date" value={useDate} onChange={(e) => setUseDate(e.target.value)} /><button className="tt-btn" type="button" onClick={() => void useNow()} disabled={Boolean(busy)}>{busy === "use" ? "Creating…" : "Use template now"}</button></div> : null}</div>
+        <div className="tt-actions"><button className="tt-btn primary" type="submit" disabled={Boolean(busy) || !draft.name.trim() || !draft.title.trim()}>{busy === "save" ? "Saving…" : draft.id ? "Update template" : "Create template"}</button>{selectedTemplate ? <button className="tt-btn danger" type="button" onClick={() => void remove()} disabled={Boolean(busy)}>Delete</button> : null}{selectedTemplate ? <div className="tt-use"><input type="date" value={useDate} onChange={(e) => setUseDate(e.target.value)} /><button className="tt-btn" type="button" onClick={() => void createTaskNow()} disabled={Boolean(busy)}>{busy === "use" ? "Creating…" : "Use template now"}</button></div> : null}</div>
       </form>
     </div>
   </section>;

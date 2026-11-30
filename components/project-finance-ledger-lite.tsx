@@ -88,7 +88,7 @@ export default function ProjectFinanceLedgerLite({mode}:{mode:Mode}){
   function switchProject(code:string){if(!code)return;window.location.assign(`${pathname}?projectId=${encodeURIComponent(code)}`)}
   function resetFilters(){setSearch("");setCategory("all");setParty("all");setDateFrom("");setDateTo("");setEntryFocus("");}
   // Calendar boundaries are computed in the viewer's local timezone.
-  function useDatePreset(period:"current"|"previous"|"all"){
+  function applyDatePreset(period:"current"|"previous"|"all"){
     if(period==="all"){setDateFrom("");setDateTo("");return;}
     const now=new Date();
     const year=now.getFullYear();
@@ -155,9 +155,9 @@ export default function ProjectFinanceLedgerLite({mode}:{mode:Mode}){
         <div className="pmx-ledger-tools" aria-label="Quick date filters">
           <div className="pmx-ledger-preset-buttons">
             <span>QUICK PERIOD</span>
-            <button type="button" onClick={()=>useDatePreset("current")}>This month</button>
-            <button type="button" onClick={()=>useDatePreset("previous")}>Last month</button>
-            <button type="button" onClick={()=>useDatePreset("all")}>All dates</button>
+            <button type="button" onClick={()=>applyDatePreset("current")}>This month</button>
+            <button type="button" onClick={()=>applyDatePreset("previous")}>Last month</button>
+            <button type="button" onClick={()=>applyDatePreset("all")}>All dates</button>
           </div>
           <p><strong>{filtered.length.toLocaleString("en-BD")}</strong> matching {filtered.length===1?"transaction":"transactions"} · filters apply before CSV export</p>
         </div>
