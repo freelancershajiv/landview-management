@@ -1229,3 +1229,41 @@
     font-size:16px !important;
   }
 }
+
+@media screen {
+  #workspace-content .des-shell :is(.des-btn.red, .de-btn.red, .de-step.active) {
+    background-color: var(--lv-brand-primary) !important;
+    color: #fff !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  #workspace-content :is(.des-source-head, .wl-health article, .sc-section-head) {
+    background: var(--lv-surface-panel) !important;
+    color: var(--lv-text-primary) !important;
+  }
+
+  #workspace-content :is(.wl-page, .ppm-page) {
+    background: var(--lv-surface-page) !important;
+    color: var(--lv-text-primary) !important;
+  }
+
+  #workspace-content :is(.certShell .field > label, .des-source-head small, .wl-health small, .sc-section-head p) {
+    color: var(--lv-text-secondary) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  #workspace-content :is(.sc-section-head h2, .wl-head h1, .ppm-head h1, .wl-health strong, .des-source-head strong) {
+    color: var(--lv-text-strong) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+}
+
+@media screen and (min-width: 901px) {
+  .pf-redesign .pmx-topbar .pmx-nav {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
