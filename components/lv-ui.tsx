@@ -143,7 +143,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     void normalizeLocationTag(value);
   }, [isProjectLocationTag, locationTagElement?.props.value]);
 
-  function useCurrentLocation() {
+  function captureCurrentLocation() {
     if (locating) return;
     setLocationMessage("");
 
@@ -229,7 +229,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <span>{displayLabel}</span>
     {renderedChildren}
     {isProjectLocationTag && <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginTop:7}}>
-      <button type="button" className="btn btn-small" onClick={event=>{event.preventDefault();event.stopPropagation();useCurrentLocation();}} disabled={locating || normalizingTag}>
+      <button type="button" className="btn btn-small" onClick={event=>{event.preventDefault();event.stopPropagation();captureCurrentLocation();}} disabled={locating || normalizingTag}>
         {locating ? "Getting current location..." : normalizingTag ? "Resolving Location Tag..." : "Use Current Location"}
       </button>
       {locationMessage && <small style={{margin:0,flex:"1 1 180px"}}>{locationMessage}</small>}

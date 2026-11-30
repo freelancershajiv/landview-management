@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf, userIdOf } from "@/lib/local-session";
 import { recordAuditEvent } from "@/lib/audit-log";
-import { deleteTodoTemplate, listTodoTemplates, saveTodoTemplate, useTodoTemplate } from "@/lib/todo-templates";
+import { deleteTodoTemplate, listTodoTemplates, saveTodoTemplate, useTodoTemplate as createFromTodoTemplate } from "@/lib/todo-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       const id = text(input.id, 80);
       if (!id) throw new Error("Template ID is required.");
       const scheduledDate = text(input.scheduledDate, 20) || null;
-      const todo = await useTodoTemplate(id, scheduledDate, `Template · ${who}`);
+      const todo = await createFromTodoTemplate(id, scheduledDate, `Template · ${who}`);
       const template = (await listTodoTemplates()).find((row) => row.id === id);
       await recordAuditEvent({
         user,

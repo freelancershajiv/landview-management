@@ -315,10 +315,10 @@ export default function EmployeesPage() {
 
     <div className="toolbar">
       <div className="search-box"><span>⌕</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search employees..." /></div>
-      <div className="tabs employee-status-tabs" role="tablist" aria-label="Employee status">
-        <button type="button" className={statusFilter === "Active" ? "active" : ""} aria-selected={statusFilter === "Active"} onClick={() => setStatusFilter("Active")}>Active ({activeCount})</button>
-        <button type="button" className={statusFilter === "Former" ? "active" : ""} aria-selected={statusFilter === "Former"} onClick={() => setStatusFilter("Former")}>Former ({formerCount})</button>
-        <button type="button" className={statusFilter === "All" ? "active" : ""} aria-selected={statusFilter === "All"} onClick={() => setStatusFilter("All")}>All ({rows.length})</button>
+      <div className="tabs employee-status-tabs" role="group" aria-label="Employee status">
+        <button type="button" className={statusFilter === "Active" ? "active" : ""} aria-pressed={statusFilter === "Active"} onClick={() => setStatusFilter("Active")}>Active ({activeCount})</button>
+        <button type="button" className={statusFilter === "Former" ? "active" : ""} aria-pressed={statusFilter === "Former"} onClick={() => setStatusFilter("Former")}>Former ({formerCount})</button>
+        <button type="button" className={statusFilter === "All" ? "active" : ""} aria-pressed={statusFilter === "All"} onClick={() => setStatusFilter("All")}>All ({rows.length})</button>
       </div>
       <div className="toolbar-count">{filtered.length} people</div>
     </div>

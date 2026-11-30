@@ -140,7 +140,7 @@ async function validateTemplate(input: Row, existing?: Row | null) {
     if (!proposals.length) throw new Error("Selected proposal was not found.");
   }
 
-  let employeeId = text(input.assignedEmployeeId ?? input.assigned_employee_id, 80) || null;
+  const employeeId = text(input.assignedEmployeeId ?? input.assigned_employee_id, 80) || null;
   let assignedTo: string | null = null;
   if (employeeId) {
     const employees = await selectRows("employees", { filters: { id: employeeId }, limit: 1 });
