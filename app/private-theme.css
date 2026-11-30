@@ -1267,3 +1267,17 @@
     overflow: visible !important;
   }
 }
+
+@media screen {
+  #workspace-content .certShell .actions .btn:not(.primary):not(.danger):not([type="submit"]) {
+    background: var(--lv-control-bg) !important;
+    color: var(--lv-text-primary) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  /* The on-screen certificate uses white paper in both portal themes. */
+  #workspace-content .lv-cert :is(.lv-cert-brandwords, .lv-cert-slogan) small {
+    color: #475467 !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+}
