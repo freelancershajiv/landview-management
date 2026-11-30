@@ -1122,3 +1122,14 @@
     flex: 0 0 auto !important;
   }
 }
+
+/* Management dashboard and fieldwork: retain compact geometry without clipping. */
+@media screen and (max-width:650px){
+  .portal-admin.portal-admin .pc :is(.page-hero-copy,.pc-row,.pc-row>*,.pc-actions,.pc-panel-head>*){min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .portal-admin.portal-admin .pc .pc-tabs{overflow-x:auto !important;overflow-y:hidden !important;scroll-snap-type:x proximity}
+  .portal-admin.portal-admin .pc .pc-tabs :is(button,.pc-tab-link){flex-shrink:0;scroll-snap-align:start}
+  .portal-admin.portal-admin .site-visits-page .ase-bar small{font-size:12px !important;line-height:1.5 !important}
+  .portal-admin.portal-admin .site-visits-page .ase-toggle{min-height:44px !important;font-size:13px !important;white-space:normal !important;height:auto !important}
+  .portal-admin.portal-admin .site-visits-page input.ase-file-input{position:absolute !important;width:1px !important;min-width:0 !important;height:1px !important;min-height:0 !important;padding:0 !important;opacity:0;pointer-events:none}
+  .portal-admin.portal-admin .site-visits-page .ase-photo-item span{min-width:0;overflow-wrap:anywhere;white-space:normal !important}
+}

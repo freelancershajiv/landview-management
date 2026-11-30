@@ -58,3 +58,15 @@ test("Mobile form geometry excludes native toggles and modal descendants", () =>
   assert.ok(mobile.includes('visibility:hidden !important;'));
   assert.ok(privateTheme.includes('font-size:16px !important;'));
 });
+
+
+test("Phone discipline board, site visit uploads and narrow records stay usable", () => {
+  const board = read("components/admin-todo-discipline-progress.module.css");
+  const records = read("app/admin/mobile-record-tables.css");
+  const foundation = read("app/mobile-foundation.css");
+  assert.ok(board.includes("max-height:none"));
+  assert.ok(board.includes("overflow:visible;overscroll-behavior:auto"));
+  assert.ok(records.includes("max-width:380px"));
+  assert.ok(mobile.includes("input.ase-file-input"));
+  assert.ok(foundation.includes("max-width:980px"));
+});
