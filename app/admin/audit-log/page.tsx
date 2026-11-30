@@ -89,7 +89,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Sea
     </form>
 
     <section className={styles.tableWrap}>
-      <table className={styles.table}>
+      <table className={styles.table} data-mobile-table="audit">
         <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Outcome</th><th>Request</th><th>Details</th></tr></thead>
         <tbody>
           {filtered.map((row: Row) => {
@@ -100,16 +100,16 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Sea
               details: row.details ?? {},
             };
             return <tr key={String(row.id)}>
-              <td><strong>{dhakaDate(row.created_at)}</strong></td>
-              <td>
+              <td data-mobile-label="Time"><strong>{dhakaDate(row.created_at)}</strong></td>
+              <td data-mobile-label="Actor">
                 <strong>{text(row.actor_name) || text(row.actor_user_key) || "System"}</strong><br />
                 <span className={styles.muted}>{[text(row.actor_user_key), text(row.actor_role)].filter(Boolean).join(" · ") || "—"}</span>
               </td>
-              <td className={styles.action}>{text(row.action) || "—"}</td>
-              <td><span className={styles.entity}>{[text(row.entity_type), text(row.entity_id || row.target)].filter(Boolean).join(" · ") || "—"}</span></td>
-              <td className={styles[outcome as keyof typeof styles] || ""}>{outcome || "—"}</td>
-              <td><span className={styles.entity}>{text(row.request_path) || "—"}</span><br /><span className={styles.muted}>{text(row.request_id) || text(row.source) || "—"}</span></td>
-              <td>
+              <td data-mobile-label="Action" className={styles.action}>{text(row.action) || "—"}</td>
+              <td data-mobile-label="Entity"><span className={styles.entity}>{[text(row.entity_type), text(row.entity_id || row.target)].filter(Boolean).join(" · ") || "—"}</span></td>
+              <td data-mobile-label="Outcome" className={styles[outcome as keyof typeof styles] || ""}>{outcome || "—"}</td>
+              <td data-mobile-label="Request"><span className={styles.entity}>{text(row.request_path) || "—"}</span><br /><span className={styles.muted}>{text(row.request_id) || text(row.source) || "—"}</span></td>
+              <td data-mobile-label="Details">
                 <details className={styles.details}>
                   <summary>Inspect</summary>
                   <pre>{pretty(payload)}</pre>

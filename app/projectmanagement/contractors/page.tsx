@@ -345,18 +345,18 @@ export default function ContractorBillsPage(){
                     <tr key={c.id} className={isExpanded?"cb-expanded-row":""}>
                       <td colSpan={12} className="cb-contractor-cell">
                         <div className="cb-row-main">
-                          <div className="cb-contractor-name"><strong>{c.contractor_name}</strong><small>{c.contractConfigured ? "" : "Contract quantity/rate not set · "}{c.paymentCount||0} matched ledger payment{(c.paymentCount||0)===1?"":"s"}</small></div>
-                          <div><span className="cb-tag">{c.category}</span></div>
-                          <div className="cb-center">{c.billing_unit}</div>
-                          <div className="num">{num(c.contract_quantity).toLocaleString("en-BD",{maximumFractionDigits:3})}</div>
-                          <div className="num">{money(c.agreed_rate)}</div>
-                          <div className="num cb-strong">{moneyOrUnset(c.contractValue,c.contractConfigured)}</div>
-                          <div className="num">{money(c.certifiedAmount)}</div>
-                          <div className="num cb-paid">{money(c.paidAmount)}</div>
-                          <div className="num cb-advance">{money(c.advance)}</div>
-                          <div className="num cb-balance">{money(c.balancePayable)}</div>
-                          <div className="num">{moneyOrUnset(c.remainingContract,c.contractConfigured)}</div>
-                          <div className="cb-actions">
+                          <div data-mobile-label="Contractor / Supplier" className="cb-contractor-name"><strong>{c.contractor_name}</strong><small>{c.contractConfigured ? "" : "Contract quantity/rate not set · "}{c.paymentCount||0} matched ledger payment{(c.paymentCount||0)===1?"":"s"}</small></div>
+                          <div data-mobile-label="Category"><span className="cb-tag">{c.category}</span></div>
+                          <div data-mobile-label="Unit" className="cb-center">{c.billing_unit}</div>
+                          <div data-mobile-label="Contract qty" className="num">{num(c.contract_quantity).toLocaleString("en-BD",{maximumFractionDigits:3})}</div>
+                          <div data-mobile-label="Rate" className="num">{money(c.agreed_rate)}</div>
+                          <div data-mobile-label="Contract value" className="num cb-strong">{moneyOrUnset(c.contractValue,c.contractConfigured)}</div>
+                          <div data-mobile-label="Certified" className="num">{money(c.certifiedAmount)}</div>
+                          <div data-mobile-label="Paid" className="num cb-paid">{money(c.paidAmount)}</div>
+                          <div data-mobile-label="Advance" className="num cb-advance">{money(c.advance)}</div>
+                          <div data-mobile-label="Balance" className="num cb-balance">{money(c.balancePayable)}</div>
+                          <div data-mobile-label="Remaining" className="num">{moneyOrUnset(c.remainingContract,c.contractConfigured)}</div>
+                          <div data-mobile-label="Actions" className="cb-actions">
                             {admin && <button className="cb-icon" title="Edit contract" onClick={()=>openEditContract(c)}>✎</button>}
                             {admin && <button className="cb-icon" title="New bill" onClick={()=>openNewBill(c)}>＋</button>}
                             <button className="cb-icon" title="Statement" onClick={()=>setExpanded(isExpanded?"":c.id)}>{isExpanded?"−":"▤"}</button>
@@ -434,7 +434,7 @@ export default function ContractorBillsPage(){
               : <>Showing <strong>{displayedBills.length}</strong> of <strong>{filteredBills.length}</strong> bills for <strong>{selectedBillContract?.contractor_name || "selected party"}</strong>.</>}
           </div>
           <div className="cb-table-wrap">
-            <table className="cb-table cb-bills-table">
+            <table className="cb-table cb-bills-table" data-mobile-table="bills">
               <thead>
                 <tr>
                   <th>Bill</th><th>Date</th><th>Contractor</th><th>Description</th>
@@ -445,17 +445,17 @@ export default function ContractorBillsPage(){
                 {displayedBills.map((b:any)=>{
                   const c=contractMap.get(String(b.contract_id));
                   return <tr key={b.id}>
-                    <td><strong>{b.bill_code}</strong></td>
-                    <td>{dateText(b.bill_date)}</td>
-                    <td><strong>{c?.contractor_name||"—"}</strong><small className="cb-sub">{c?.category||""}</small></td>
-                    <td><div className="cb-description">{b.description}</div><small>{b.notes||""}</small></td>
-                    <td className="num">{num(b.quantity).toLocaleString("en-BD",{maximumFractionDigits:3})}</td>
-                    <td className="num">{money(b.rate)}</td>
-                    <td className="num">{money(b.gross_amount)}</td>
-                    <td className="num">{money(b.deduction)}</td>
-                    <td className="num cb-strong">{money(b.net_amount)}</td>
-                    <td><span className={"cb-status "+String(b.status||"").toLowerCase()}>{b.status}</span></td>
-                    <td className="cb-actions">
+                    <td data-mobile-label="Bill"><strong>{b.bill_code}</strong></td>
+                    <td data-mobile-label="Date">{dateText(b.bill_date)}</td>
+                    <td data-mobile-label="Contractor"><strong>{c?.contractor_name||"—"}</strong><small className="cb-sub">{c?.category||""}</small></td>
+                    <td data-mobile-label="Description"><div className="cb-description">{b.description}</div><small>{b.notes||""}</small></td>
+                    <td data-mobile-label="Qty" className="num">{num(b.quantity).toLocaleString("en-BD",{maximumFractionDigits:3})}</td>
+                    <td data-mobile-label="Rate" className="num">{money(b.rate)}</td>
+                    <td data-mobile-label="Gross" className="num">{money(b.gross_amount)}</td>
+                    <td data-mobile-label="Deduction" className="num">{money(b.deduction)}</td>
+                    <td data-mobile-label="Net" className="num cb-strong">{money(b.net_amount)}</td>
+                    <td data-mobile-label="Status"><span className={"cb-status "+String(b.status||"").toLowerCase()}>{b.status}</span></td>
+                    <td data-mobile-label="Actions" className="cb-actions">
                       {admin && <button className="cb-icon" title="Edit bill" onClick={()=>openEditBill(b)}>✎</button>}
                       {admin && <button className="cb-icon cb-danger" title="Delete bill" onClick={()=>void deleteBill(b.id)}>⌫</button>}
                     </td>

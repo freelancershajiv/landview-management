@@ -14,11 +14,11 @@ export default function CertificateTemplatesPage(){
   return <main style={shell}>
     <header style={{marginBottom:16}}><h1 style={{margin:0,fontSize:27}}>Certificate Templates</h1><p style={muted}>Manage the default title, role and wording used by the Issue Certificate screen. Existing issued certificates are never rewritten.</p></header>
     {error&&<div style={errorBox}>{error}</div>}{notice&&<div style={successBox}>{notice}</div>}
-    <div style={layout}>
+    <div className="certificate-template-layout" style={layout}>
       <aside style={card}><h2 style={h2}>Templates</h2>{loading?<p style={muted}>Loading…</p>:(["project","employee","intern"] as const).map(group=><section key={group} style={{marginBottom:15}}><strong style={groupTitle}>{group==="project"?"Project / Client":group==="employee"?"Employee":"Intern Student"}</strong>{grouped[group].map(t=><button key={t.key} onClick={()=>choose(t.key)} style={{...templateButton,...(selected===t.key?activeButton:{})}}>{t.label}<small style={{display:"block",opacity:.65,marginTop:2}}>{t.subject}</small></button>)}</section>)}</aside>
       <section style={card}>{!draft?<p style={muted}>Select a template.</p>:<>
         <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}><div><h2 style={h2}>{draft.label}</h2><span style={pill}>{draft.type.toUpperCase()}</span></div><label style={{fontSize:12,fontWeight:800}}><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/> Active for new certificates</label></div>
-        <div style={grid}>
+        <div className="certificate-template-fields" style={grid}>
           <Field label="Template Label"><input style={input} value={draft.label} onChange={e=>setDraft({...draft,label:e.target.value})}/></Field>
           <Field label="Default Designation / Role"><input style={input} value={draft.position} onChange={e=>setDraft({...draft,position:e.target.value})}/></Field>
           <Field label="Certificate Subject" full><input style={input} value={draft.subject} onChange={e=>setDraft({...draft,subject:e.target.value})}/></Field>

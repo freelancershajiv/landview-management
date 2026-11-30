@@ -161,18 +161,18 @@ function InvoiceCenter() {
           <label className="ic-check"><input type="checkbox" checked={onlyProjectDue} onChange={(e) => setOnlyProjectDue(e.target.checked)}/> Project due only</label>
         </div>
         <div className="ic-filter-summary"><strong>{visible.length} invoices</strong> shown · Net {money(filtered.net)} · Allocated {money(filtered.allocated)} <span>Project due is shown per file; do not sum repeated project balances across invoice rows.</span></div>
-        <div className="ic-table"><table>
+        <div className="ic-table"><table data-mobile-table="invoices">
           <thead><tr><th>File / Client</th><th>Invoice / Bill</th><th>Service</th><th>Issue date</th><th>Net</th><th>Allocated</th><th>Invoice balance*</th><th>Project due</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{visible.map((row) => <tr key={row.invoiceCode || row.billCode}>
-            <td><strong>{row.projectCode}</strong><small>{row.clientName || row.projectName || "—"}</small></td>
-            <td><strong>{row.invoiceCode || "—"}</strong><small>{row.billCode || "—"}</small></td>
-            <td>{row.service || row.category}<small>{row.category}</small></td>
-            <td>{row.issueDate.slice(0, 10) || "—"}{row.dueDate && <small>Due {row.dueDate.slice(0, 10)}</small>}</td>
-            <td>{money(row.amount)}</td><td>{money(row.allocated)}</td>
-            <td>{money(row.invoiceUnallocatedBalance)}</td>
-            <td className={row.projectCollectibleDue > 0.009 ? "ic-due" : "ic-paid"}>{money(row.projectCollectibleDue)}</td>
-            <td><span className={"ic-status is-" + row.status}>{statusNames[row.status]}</span></td>
-            <td><div className="ic-row-actions">
+            <td data-mobile-label="File / Client"><strong>{row.projectCode}</strong><small>{row.clientName || row.projectName || "—"}</small></td>
+            <td data-mobile-label="Invoice / Bill"><strong>{row.invoiceCode || "—"}</strong><small>{row.billCode || "—"}</small></td>
+            <td data-mobile-label="Service">{row.service || row.category}<small>{row.category}</small></td>
+            <td data-mobile-label="Issue date">{row.issueDate.slice(0, 10) || "—"}{row.dueDate && <small>Due {row.dueDate.slice(0, 10)}</small>}</td>
+            <td data-mobile-label="Net">{money(row.amount)}</td><td data-mobile-label="Allocated">{money(row.allocated)}</td>
+            <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
+            <td data-mobile-label="Project due" className={row.projectCollectibleDue > 0.009 ? "ic-due" : "ic-paid"}>{money(row.projectCollectibleDue)}</td>
+            <td data-mobile-label="Status"><span className={"ic-status is-" + row.status}>{statusNames[row.status]}</span></td>
+            <td data-mobile-label="Actions"><div className="ic-row-actions">
               <Link href={"/admin/finance/invoices?fileId=" + encodeURIComponent(row.projectCode)}>Invoice / PDF</Link>
               <Link href={"/admin/finance/service-payments?fileId=" + encodeURIComponent(row.projectCode)}>Payment</Link>
               {report.remindersEnabled && row.reminderEligible && <button type="button" disabled={Boolean(sending) || notified.includes(row.projectCode)}

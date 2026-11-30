@@ -305,9 +305,9 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   }, [pathname]);
 
   const activeGroup = useMemo(() => {
-    const group = SIDEBAR.find((entry) => entry.kind === "group" && entry.items.some((item) => currentMatches(pathname, item.href)));
+    const group = SIDEBAR.find((entry) => entry.kind === "group" && entry.items.some((item) => item.href === activeItem?.href));
     return group?.kind === "group" ? group.label : "";
-  }, [pathname]);
+  }, [activeItem]);
 
   const routeAllowed = !activeItem || (activeItem.adminOnly ? isAdmin : (all || Boolean(activeItem.permission && permissions[activeItem.permission])));
   const daysLeft = trustedUntil ? Math.max(1, Math.ceil((trustedUntil - Date.now()) / 86400000)) : 0;
@@ -336,8 +336,17 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 901px)");
     const closeOnDesktop = () => { if (desktop.matches) { setMobileOpen(false); setMobileFindOpen(false); } };
+    const closeOnHistory = () => {
+      setMobileOpen(false);
+      setMobileFindOpen(false);
+      setPageQuery("");
+    };
     desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
+    window.addEventListener("popstate", closeOnHistory);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      window.removeEventListener("popstate", closeOnHistory);
+    };
   }, []);
 
   useEffect(() => {
@@ -541,11 +550,11 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
           <div className="lv-nav-stack">
             {visibleSidebar.map((entry) => {
               if (entry.kind === "link") {
-                const active = currentMatches(pathname, entry.item.href);
+                const active = entry.item.href === activeItem?.href;
                 return <Link key={entry.item.href} href={entry.item.href} aria-current={active ? "page" : undefined} className={`lv-nav-direct ${active ? "active" : ""}`} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true">{entry.item.icon}</span><span>{entry.item.label}</span></Link>;
               }
 
-              const groupActive = entry.items.some((item) => currentMatches(pathname, item.href));
+              const groupActive = activeGroup === entry.label;
               const open = expandedSection === entry.label;
               return <section key={entry.label} className={`lv-nav-group ${open ? "open" : ""}`} aria-label={entry.label}>
                 <button type="button" className={`lv-nav-group-button ${groupActive ? "active" : ""}`} aria-expanded={open} onClick={() => setExpandedSection((value) => value === entry.label ? "" : entry.label)}>
@@ -553,7 +562,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
                 </button>
                 {open && <div className="lv-nav-children">
                   {entry.items.map((item) => {
-                    const active = currentMatches(pathname, item.href);
+                    const active = item.href === activeItem?.href;
                     return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={active ? "active" : ""} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></Link>;
                   })}
                 </div>}
