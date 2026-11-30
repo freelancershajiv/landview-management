@@ -45,3 +45,28 @@ test("Finance tables swipe inside cards and summary adapts at phone widths", () 
   assert.match(finance, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/);
   assert.match(finance, /@media screen and \(max-width: 370px\)/);
 });
+
+
+test("Mobile form geometry excludes native toggles and modal descendants", () => {
+  const authority = read("app/admin/admin-mobile-authority.css");
+  const privateTheme = read("app/private-theme.css");
+  assert.ok(authority.includes('input:not([type="checkbox"]):not([type="radio"])'));
+  assert.ok(finance.includes('input:not([type="checkbox"]):not([type="radio"])'));
+  assert.ok(!authority.includes('[class*="modal" i]'));
+  assert.ok(!finance.includes('[class*="modal" i]'));
+  assert.ok(authority.includes('padding-bottom: 0 !important;'));
+  assert.ok(mobile.includes('visibility:hidden !important;'));
+  assert.ok(privateTheme.includes('font-size:16px !important;'));
+});
+
+
+test("Phone discipline board, site visit uploads and narrow records stay usable", () => {
+  const board = read("components/admin-todo-discipline-progress.module.css");
+  const records = read("app/admin/mobile-record-tables.css");
+  const foundation = read("app/mobile-foundation.css");
+  assert.ok(board.includes("max-height:none"));
+  assert.ok(board.includes("overflow:visible;overscroll-behavior:auto"));
+  assert.ok(records.includes("max-width:380px"));
+  assert.ok(mobile.includes("input.ase-file-input"));
+  assert.ok(foundation.includes("max-width:980px"));
+});

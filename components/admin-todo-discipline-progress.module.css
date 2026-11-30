@@ -100,3 +100,19 @@
 .fileMeta{font-size:9px}
 .stepDisclosure summary{font-size:10px}
 }
+
+/* Phone board: each discipline remains a swipeable column, with page-level
+   vertical scrolling instead of a nested, height-limited task scroller. */
+@media screen and (max-width:650px){
+  .tdp{margin:12px 4px 18px;max-width:100%}
+  .controls{align-items:stretch}
+  .controls label{min-width:0;flex:1 1 100%}
+  .controls select,.controls button{min-height:44px;font-size:16px;max-width:100%}
+  .grid{align-items:flex-start;scrollbar-gutter:auto;max-width:100%;padding-bottom:12px}
+  .card{box-sizing:border-box;flex-basis:min(86vw,100%);width:min(86vw,100%);max-height:none}
+  .projectScroller{flex:none;min-height:0;overflow:visible;overscroll-behavior:auto}
+  .task,.stepButton{min-height:44px}
+  .stepDisclosure summary,.project details summary{min-height:44px;display:flex;align-items:center;gap:6px}
+  .fileMeta,.fileFootnote,.stepContent small,.fileUpdated{font-size:12px}
+  .stepContent strong,.fileWorkflow,.fileCurrent{font-size:13px}
+}

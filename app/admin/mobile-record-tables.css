@@ -84,3 +84,13 @@
     min-height: 44px;
   }
 }
+
+/* Extra-small screens: prevent long financial/contact values from squeezing
+   adjacent fields; keep every original cell and action reachable. */
+@media screen and (max-width:380px){
+  .portal-admin.portal-admin [data-mobile-table] > tbody > tr{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:640px){
+  .portal-admin.portal-admin [data-mobile-table] :is(.b2-row-actions,.bm-row-actions,.wa-controls) > *{max-width:100%;min-width:0}
+  .portal-admin.portal-admin [data-mobile-table] td[data-mobile-label]::before{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+}

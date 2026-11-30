@@ -9,7 +9,8 @@
     width: 100% !important;
     max-width: 100% !important;
     min-height: 100dvh !important;
-    padding-bottom: calc(var(--lv-mobile-dock) + 18px + env(safe-area-inset-bottom)) !important;
+    /* The content wrapper owns dock clearance; do not reserve it twice. */
+    padding-bottom: 0 !important;
     overflow-x: clip !important;
   }
 
@@ -132,7 +133,7 @@
   }
 
   /* Standard mobile form geometry. */
-  .portal-admin.portal-admin :where(input, select, textarea) {
+  .portal-admin.portal-admin :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]), select, textarea) {
     width: 100%;
     max-width: 100% !important;
     min-width: 0 !important;
@@ -249,9 +250,9 @@
   }
 
   /* Dialogs must sit above the dock and never exceed the dynamic viewport. */
-  .portal-admin.portal-admin :where(dialog,[role="dialog"],[class*="modal" i]) {
+  .portal-admin.portal-admin :where(dialog[open],[role="dialog"],.bm-modal,.pm-modal,.modal) {
     z-index: 600 !important;
-    width: min(100% - 20px, 720px) !important;
+    width: min(calc(100% - 20px), 720px) !important;
     max-width: calc(100vw - 20px) !important;
     max-height: calc(100dvh - 20px) !important;
     overflow: auto !important;
