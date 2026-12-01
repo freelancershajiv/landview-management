@@ -157,3 +157,12 @@ test('shared Admin reset reports progress, cancels stale status, and negotiates 
   assert.match(server, /state\.resetPromise = operation\.then/);
   assert.match(server, /Admin WhatsApp pairing reset completed/);
 });
+
+test('temporary version lookup failures preserve the last known usable version in both WhatsApp processes', () => {
+  for (const name of ['whatsapp-service/server.mjs', 'whatsapp-service/gateway.mjs']) {
+    const code = source(name);
+    assert.match(code, /fetchLatestWaWebVersion\(\{ signal: AbortSignal\.timeout\(8000\) \}\)\.catch\(\(\) => null\)/);
+    assert.match(code, /pairingVersion = pairingVersion \|\| \[2, 3000, 1056715197\]/);
+    assert.match(code, /pairingVersionUntil = Date\.now\(\) \+ 5 \* 60_000/);
+  }
+});
