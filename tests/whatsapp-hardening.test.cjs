@@ -96,3 +96,16 @@ test('startup delivery markers match the current service source exactly once', (
     assert.equal(source('whatsapp-service/' + file).split(marker).length, 2, name + ' startup marker must match once');
   }
 });
+
+test('employee pairing remains responsive and QR status refreshes quickly', () => {
+  const gateway = source('whatsapp-service/gateway.mjs');
+  const ui = source('components/employee-whatsapp-connect.tsx');
+  const api = source('app/api/employee-whatsapp/route.ts');
+  assert.match(gateway, /Employee WhatsApp QR generation timed out/);
+  assert.match(gateway, /Employee WhatsApp pairing QR ready/);
+  assert.match(gateway, /void session\.connect\(\)\.catch/);
+  assert.match(gateway, /state\.qrVersion !== version/);
+  assert.match(ui, /requestInFlight\.current\?\.abort\(\)/);
+  assert.match(ui, /serverDelay > 0 \? Math\.max\(3_000, Math\.min\(60_000, serverDelay\)\) : 3_000/);
+  assert.match(api, /data\.paired \? 5_000 : 1_000/);
+});
