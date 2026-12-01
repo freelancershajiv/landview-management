@@ -21,10 +21,14 @@ const chequeStatus=(r:any)=>/^CHEQUE_STATUS:ON_HOLD/i.test(String(r?.memo||""))?
 const userMemo=(r:any)=>String(r?.memo||"").replace(/^CHEQUE_STATUS:(?:ON_HOLD|CASHED)\r?\n?/i,"").trim();
 const blank=(kind:EntryKind)=>({entryDate:localDate(),receivedFrom:kind==="income"?"Mr. Mahi Bhai":"",paidTo:"Eng Shajiv",details:"",sft:"",rate:"",amount:"",category:kind==="income"?"Cash":"Other Expenses",chequeStatus:"Cashed",memo:""});
 
-export default function ProjectFinanceLedgerLite({mode}:{mode:Mode}){
-  const params=useSearchParams();
-  const pathname=usePathname();
-  const projectId=String(params.get("projectId")||"").trim();
+export default function ProjectFinanceLedgerLite({mode}:{mode:Mode}) {
+  const projectId = (useSearchParams().get("projectId") || "").trim();
+  return <ProjectLedger key={projectId} projectId={projectId} mode={mode} />;
+}
+
+function ProjectLedger({projectId, mode}: {projectId: string; mode: Mode}) {
+  const params = useSearchParams();
+  const pathname = usePathname();
   const selectedEntryId=String(params.get("entryId")||"").trim();
   const [entryFocus,setEntryFocus]=useState(selectedEntryId);
   const [data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
@@ -141,14 +145,15 @@ export default function ProjectFinanceLedgerLite({mode}:{mode:Mode}){
   const title=mode==="income"?"Income Ledger":mode==="expense"?"Expense Ledger":"Combined Ledger";
   const note=mode==="income"?"Project receipts and deposits.":mode==="expense"?"Project cash outflow and supplier / contractor payments.":"Income and expenses together in the same clean row style as the individual ledgers.";
 
-  if(loading&&!data)return <><ProjectFinanceLiteStyles/><section className="pfl-page"><div className="pfl-head"><div><span className="pfl-eyebrow">PROJECT FINANCE</span><h2>{title}</h2><p>Loading project ledger…</p></div></div></section></>;
+  if (error && !data) return <><ProjectFinanceLiteStyles/><section className="pfl-page"><div className="pfl-head"><div><h2>{title}</h2><p role="alert">{error}</p></div><button className="pfl-btn" onClick={() => void load()}>Retry</button></div></section></>;
+  if(loading&&!data)return <><ProjectFinanceLiteStyles/><section className="pfl-page"><div className="pfl-head"><div><span className="pfl-eyebrow">PROJECT FINANCE</span><h2>{title}</h2><p role="status">Loading project ledger…</p></div></div></section></>;
 
   return <>
     <ProjectFinanceLiteStyles/>
     <section className="pfl-page">
-      <div className="pfl-head"><div><span className="pfl-eyebrow">PROJECT FINANCE · {mode.toUpperCase()}</span><h2>{title}</h2><p>{note} Only the selected number of rows are mounted at once for better performance on lower-end computers.</p></div><div className="pfl-head-actions"><button className="pfl-btn" onClick={()=>void load(data?.selectedProject?.projectCode||projectId)}>↻ Refresh</button>{data?.selectedProject&&<button className="pfl-btn" onClick={exportCsv}>Export CSV</button>}{admin&&(mode==="income"||mode==="all")&&<button className="pfl-btn pfl-btn-dark" onClick={()=>openNew("income")}>＋ Add Income</button>}{admin&&(mode==="expense"||mode==="all")&&<button className="pfl-btn pfl-btn-primary" onClick={()=>openNew("expense")}>＋ Add Expense</button>}</div></div>
+      <div className="pfl-head"><div><span className="pfl-eyebrow">PROJECT FINANCE · {mode.toUpperCase()}</span><h2>{title}</h2><p>{note} Only the selected number of rows are mounted at once for better performance on lower-end computers.</p></div><div className="pfl-head-actions"><button className="pfl-btn" onClick={()=>void load(data?.selectedProject?.projectCode||projectId)} disabled={loading}>{loading ? "Refreshing…" : "↻ Refresh"}</button>{data?.selectedProject&&<button className="pfl-btn" onClick={exportCsv}>Export CSV</button>}{admin&&(mode==="income"||mode==="all")&&<button className="pfl-btn pfl-btn-dark" onClick={()=>openNew("income")}>＋ Add Income</button>}{admin&&(mode==="expense"||mode==="all")&&<button className="pfl-btn pfl-btn-primary" onClick={()=>openNew("expense")}>＋ Add Expense</button>}</div></div>
       <div className="pfl-project-bar"><span>ACTIVE PROJECT</span><select value={data?.selectedProject?.projectCode||""} onChange={e=>switchProject(e.target.value)}><option value="">Select project</option>{(data?.projects||[]).map((p:any)=><option key={p.id||p.projectCode} value={p.projectCode}>{p.projectCode} · {p.projectName}</option>)}</select></div>
-      {error&&<div className="pfl-alert error">{error}</div>}{message&&<div className="pfl-alert ok">{message}</div>}
+      {error&&<div role="alert" className="pfl-alert error">{error}</div>}{message&&<div className="pfl-alert ok">{message}</div>}
       {data?.selectedProject&&<>
         <div className="pfl-summary"><div><span>Matching Records</span><strong>{filtered.length.toLocaleString("en-BD")}</strong><small>After current filters</small></div><div><span>{primaryTotalLabel}</span><strong>{money(primaryTotal)}</strong><small>{primaryTotalNote}</small></div><div><span>Current Available Cash</span><strong>{money(latestCash)}</strong><small>Latest ledger running cash balance</small></div></div>
         {entryFocus&&<div className="pmx-entry-focus"><span><strong>Selected reconciliation entry</strong> · Showing the exact expense ledger row for review.</span><button type="button" className="pfl-btn" onClick={()=>setEntryFocus("")}>Show all entries</button></div>}

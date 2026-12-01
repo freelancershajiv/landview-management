@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -54,7 +53,10 @@ export default function ProjectFinanceAdminModule() {
   const linkTo = (href: string) => activeCode ? href + "?projectId=" + encodeURIComponent(activeCode) : href;
   const selectProject = (code: string) => {
     if (!code) return;
-    const destination = pathname + "?projectId=" + encodeURIComponent(code);
+    const next = new URLSearchParams(params.toString());
+    next.set("projectId", code);
+    next.delete("entryId");
+    const destination = pathname + "?" + next.toString();
     router.push(destination);
   };
 
@@ -92,16 +94,16 @@ export default function ProjectFinanceAdminModule() {
         {sections.map(section => {
           const active = !classic && pathname === section.href;
           return (
-            <Link href={linkTo(section.href)} key={section.href} className={"pmx-nav-link" + (active ? " is-active" : "")}
+            <a href={linkTo(section.href)} key={section.href} className={"pmx-nav-link" + (active ? " is-active" : "")}
               aria-current={active ? "page" : undefined} title={section.hint}>
               <span className="pmx-nav-symbol" aria-hidden="true">{section.symbol}</span>
               {section.label}
-            </Link>
+            </a>
           );
         })}
-        <Link className={"pmx-nav-link pmx-classic-link" + (classic ? " is-active" : "")}
+        <a className={"pmx-nav-link pmx-classic-link" + (classic ? " is-active" : "")}
           href={activeCode ? "/projectmanagement?classic=1&projectId=" + encodeURIComponent(activeCode) : "/projectmanagement?classic=1"}
-          aria-current={classic ? "page" : undefined}>Classic view</Link>
+          aria-current={classic ? "page" : undefined}>Classic view</a>
       </nav>
     </header>
   );
