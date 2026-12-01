@@ -109,3 +109,14 @@ test('employee pairing remains responsive and QR status refreshes quickly', () =
   assert.match(ui, /serverDelay > 0 \? Math\.max\(3_000, Math\.min\(60_000, serverDelay\)\) : 3_000/);
   assert.match(api, /data\.paired \? 5_000 : 1_000/);
 });
+
+test('employee pairing resolves current web version and backs off rejected handshakes', () => {
+  const gateway = source('whatsapp-service/gateway.mjs');
+  assert.match(gateway, /fetchLatestWaWebVersion\(\{ signal: AbortSignal\.timeout\(8000\) \}\)/);
+  assert.match(gateway, /!result\?\.isLatest/);
+  assert.match(gateway, /pairingVersionUntil = Date\.now\(\) \+ 15 \* 60_000/);
+  assert.match(gateway, /version: protocolVersion/);
+  assert.match(gateway, /const versionRejected = code === 405/);
+  assert.match(gateway, /invalidatePairingVersion\(protocolVersion\)/);
+  assert.match(gateway, /const delay = conflict \|\| versionRejected/);
+});
