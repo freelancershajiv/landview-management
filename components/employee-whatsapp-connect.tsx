@@ -29,14 +29,15 @@ export default function EmployeeWhatsAppConnect() {
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState("");
-  const requestInFlight = useRef(false);
+  const requestInFlight = useRef<AbortController | null>(null);
   const resetInFlight = useRef(false);
   const statusGeneration = useRef(0);
 
   const load = useCallback(async (silent = false) => {
     if (requestInFlight.current || resetInFlight.current) return;
     const generation = statusGeneration.current;
-    requestInFlight.current = true;
+    const controller = new AbortController();
+    requestInFlight.current = controller;
     if (!silent) setLoading(true);
     if (!silent) setError("");
     try {
@@ -44,6 +45,7 @@ export default function EmployeeWhatsAppConnect() {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
+        signal: controller.signal,
       });
       const json = await result.json().catch(() => null);
       if (!result.ok || !json?.success) throw new Error(String(json?.error || "Could not load WhatsApp status."));
@@ -52,10 +54,12 @@ export default function EmployeeWhatsAppConnect() {
         setError("");
       }
     } catch (e: unknown) {
-      if (generation === statusGeneration.current) setError(e instanceof Error ? e.message : "Could not load WhatsApp status.");
+      if (!controller.signal.aborted && generation === statusGeneration.current) setError(e instanceof Error ? e.message : "Could not load WhatsApp status.");
     } finally {
-      requestInFlight.current = false;
-      if (!silent) setLoading(false);
+      if (requestInFlight.current === controller) {
+        requestInFlight.current = null;
+        if (!silent) setLoading(false);
+      }
     }
   }, []);
 
@@ -70,7 +74,8 @@ export default function EmployeeWhatsAppConnect() {
     let cancelled = false;
     const schedule = () => {
       const serverDelay = Number(status?.retryAfterMs) || 0;
-      const delay = status?.connection === "resetting" ? 3_000 : Math.max(30_000, Math.min(60_000, serverDelay || 30_000));
+      // Pairing codes rotate quickly; do not miss a fresh QR between 30s polls.
+      const delay = serverDelay > 0 ? Math.max(3_000, Math.min(60_000, serverDelay)) : 3_000;
       timer = window.setTimeout(async () => {
         if (!cancelled && document.visibilityState === "visible") await load(true);
         if (!cancelled) schedule();
@@ -87,6 +92,10 @@ export default function EmployeeWhatsAppConnect() {
     if (resetInFlight.current) return;
     resetInFlight.current = true;
     statusGeneration.current += 1;
+    requestInFlight.current?.abort();
+    requestInFlight.current = null;
+    setLoading(false);
+    setStatus(previous => ({ ...previous, connection: "resetting", paired: false, qrAvailable: false, qrDataUrl: null, lastError: null, retryAfterMs: 0 }));
     setResetting(true);
     setError("");
     try {
@@ -102,6 +111,8 @@ export default function EmployeeWhatsAppConnect() {
       window.setTimeout(() => void load(true), 1200);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not reset WhatsApp connection.");
+      setStatus(previous => ({ ...previous, connection: "reset_failed" }));
+      window.setTimeout(() => void load(true), 1200);
     } finally {
       resetInFlight.current = false;
       setResetting(false);
@@ -135,7 +146,7 @@ export default function EmployeeWhatsAppConnect() {
       <p className="employee-wa-copy">{sharedWithAdmin
         ? "Your employee account shares the LAND VIEW business connection. Your Site Visit group posts require your registered mobile number."
         : "Link the WhatsApp number on your employee record to send your Site Visit updates to the LAND VIEW group."}</p>
-      {loading ? <span className="employee-wa-loading">Checking WhatsApp connection…</span> : <span className="employee-wa-state">{connected ? <>{senderError ? "Device linked" : sharedWithAdmin ? "Central connection active" : "Connected"} {phone ? <>as <strong>{phone}</strong></> : null}</> : sharedWithAdmin ? "Switch back to Admin → WhatsApp to reconnect the central session" : connection === "pairing" ? "Waiting for QR scan" : connection === "connecting" || connection === "resetting" ? "Preparing secure connection…" : connection === "logged_out" ? "WhatsApp was disconnected" : "Not connected"}</span>}
+      {loading ? <span className="employee-wa-loading">Checking WhatsApp connection…</span> : <span className="employee-wa-state">{connected ? <>{senderError ? "Device linked" : sharedWithAdmin ? "Central connection active" : "Connected"} {phone ? <>as <strong>{phone}</strong></> : null}</> : sharedWithAdmin ? "Switch back to Admin → WhatsApp to reconnect the central session" : connection === "pairing" ? "Waiting for QR scan" : connection === "connecting" || connection === "resetting" ? "Preparing secure connection…" : connection === "logged_out" ? "WhatsApp was disconnected" : connection === "reset_failed" ? "Reset failed — try New QR again" : "Not connected"}</span>}
       {visibleError && <div className="employee-wa-error">{visibleError}</div>}
     </div>
 
