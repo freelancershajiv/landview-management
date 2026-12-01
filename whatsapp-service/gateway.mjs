@@ -91,7 +91,9 @@ function deserialize(value) {
 async function useSupabaseAuthState(sessionId) {
   // Serialize Baileys credential and Signal-key persistence per WhatsApp session.
   let persistenceQueue = Promise.resolve()
+  let acceptingWrites = true
   function persist(operation) {
+    if (!acceptingWrites) return Promise.resolve()
     const pending = persistenceQueue.then(operation)
     persistenceQueue = pending.catch(() => {})
     return pending
@@ -151,6 +153,7 @@ async function useSupabaseAuthState(sessionId) {
       },
     },
     saveCreds: () => writeData('creds', creds),
+    stopWrites: () => { acceptingWrites = false; return persistenceQueue },
   }
 }
 
@@ -176,6 +179,8 @@ function createEmployeeSession(employeeId) {
     lastError: '',
     reconnectTimer: null,
     connectingPromise: null,
+    resetPromise: null,
+    stopAuthWrites: null,
     reconnectAttempts: 0,
     backoffUntil: 0,
   }
@@ -185,10 +190,10 @@ function createEmployeeSession(employeeId) {
       ok: true,
       employeeId,
       sessionId,
-      connection: state.connection,
-      paired: state.connection === 'open',
-      qrAvailable: Boolean(state.qrDataUrl),
-      qrDataUrl: state.qrDataUrl || null,
+      connection: state.resetPromise ? 'resetting' : state.connection,
+      paired: !state.resetPromise && state.connection === 'open',
+      qrAvailable: !state.resetPromise && Boolean(state.qrDataUrl),
+      qrDataUrl: state.resetPromise ? null : state.qrDataUrl || null,
       phoneNumber: phoneFromUserId(state.sock?.user?.id) || null,
       lastError: state.lastError || null,
       retryAfterMs: Math.max(0, state.backoffUntil - Date.now()),
@@ -209,13 +214,15 @@ function createEmployeeSession(employeeId) {
   }
 
   async function connect() {
+    if (state.resetPromise || state.connection === 'reset_failed') return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
     state.connectingPromise = (async () => {
       state.connection = 'connecting'
       state.lastError = ''
-      const { state: authState, saveCreds } = await useSupabaseAuthState(sessionId)
+      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
+      state.stopAuthWrites = stopWrites
       const wa = makeWASocket({
         auth: {
           creds: authState.creds,
@@ -296,21 +303,51 @@ function createEmployeeSession(employeeId) {
     }
   }
 
-  async function reset() {
-    if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
-    state.reconnectTimer = null
-    // Detach first so late events from the old device cannot alter the new session.
-    const previousSocket = state.sock
-    state.sock = null
+  function reset() {
+    if (state.resetPromise) return state.resetPromise
+    state.connection = 'resetting'
     state.qrDataUrl = ''
     state.lastError = ''
-    state.connection = 'resetting'
-    state.reconnectAttempts = 0
-    state.backoffUntil = 0
-    employeeGroupCache.delete(employeeId)
-    try { await previousSocket?.logout() } catch {}
-    await store('authReset', { sessionId })
-    await connect()
+    const operation = (async () => {
+      // Serialize reset with any connection already loading saved credentials.
+      await state.connectingPromise?.catch(() => {})
+      if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
+      state.reconnectTimer = null
+      const previousSocket = state.sock
+      state.sock = null
+      state.connection = 'resetting'
+      state.reconnectAttempts = 0
+      state.backoffUntil = 0
+      employeeGroupCache.delete(employeeId)
+      // Prevent late writes from resurrecting the old credentials.
+      const drained = state.stopAuthWrites?.()
+      state.stopAuthWrites = null
+      if (previousSocket) {
+        let timer
+        try {
+          await Promise.race([
+            previousSocket.logout(),
+            new Promise(resolve => { timer = setTimeout(resolve, 3000) }),
+          ])
+        } catch {} finally {
+          clearTimeout(timer)
+          try { previousSocket.end(undefined) } catch {}
+        }
+      }
+      await drained
+      await store('authReset', { sessionId })
+    })()
+    state.resetPromise = operation.then(() => {
+      state.resetPromise = null
+      state.connection = 'idle'
+      scheduleReconnect(0)
+    }, error => {
+      state.resetPromise = null
+      state.connection = 'reset_failed'
+      state.lastError = String(error?.message || error)
+      logger.error({ employeeId, err: state.lastError }, 'Employee WhatsApp reset failed')
+    })
+    return state.resetPromise
   }
 
   return { employeeId, sessionId, state, status, connect, reset }
@@ -569,8 +606,9 @@ app.post('/employee/reset', employeeJson, async (req, res) => {
       return res.json(await sharedAdminStatus(employeeId).catch(() => ({ ok: true, employeeId, sharedWithAdmin: true, connection: 'resetting', paired: false })))
     }
     const session = employeeSessionFor(employeeId)
-    await session.reset()
-    return res.json(session.status())
+    // Acknowledge immediately; authenticated status polling reports completion or failure.
+    void session.reset()
+    return res.status(202).json(session.status())
   } catch (error) {
     return res.status(Number(error?.status) || 500).json({ ok: false, error: String(error?.message || error) })
   }
