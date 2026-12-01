@@ -3,6 +3,7 @@ import { requireLocalSession, roleOf } from "@/lib/local-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 90;
 
 type Row = Record<string, any>;
 
@@ -259,9 +260,6 @@ export async function POST(request: NextRequest) {
 
     if (action !== "reset") return deny("Unsupported action.", 400);
 
-    // Warm a sleeping Render instance before issuing the non-idempotent reset.
-    await pairingState().catch(() => null);
-
     const { base, token } = botConfig();
     const response = await fetch(`${base}/admin/reset`, {
       method: "POST",
@@ -271,7 +269,7 @@ export async function POST(request: NextRequest) {
       },
       body: "{}",
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(60_000),
     });
     const json = await response.json().catch(() => null) as any;
     if (!response.ok || !json?.ok) {
@@ -279,7 +277,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, data: { reset: true } },
+      { success: true, data: { connection: json.connection || "resetting", paired: false, qrAvailable: false, qrDataUrl: null, lastError: json.lastError || null, retryAfterMs: Number(json.retryAfterMs) || 0 } },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error: any) {
