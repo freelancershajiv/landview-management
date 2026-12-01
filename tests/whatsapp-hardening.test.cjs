@@ -120,3 +120,22 @@ test('employee pairing resolves current web version and backs off rejected hands
   assert.match(gateway, /invalidatePairingVersion\(protocolVersion\)/);
   assert.match(gateway, /const delay = conflict \|\| versionRejected/);
 });
+
+test('admin retry uses the recorded employee, not browser-supplied sender or client delivery', () => {
+  const route = source('app/api/admin/site-visits/retry-whatsapp/route.ts');
+  const list = source('app/api/site-visits/route.ts');
+  const ui = source('components/site-visits-admin.tsx');
+  assert.match(route, /roleOf\(user\) !== "admin"/);
+  assert.match(route, /new Set\(\["failed", "skipped"\]\)/);
+  assert.match(route, /visit\.whatsapp_sent_at \|\| visit\.whatsapp_message_id/);
+  assert.match(route, /filters: \{ id: visit\.employee_id \}/);
+  assert.match(route, /senderEmployeeId: employeeCode/);
+  assert.match(route, /updated_at: visit\.updated_at, whatsapp_publish_status: visit\.whatsapp_publish_status/);
+  assert.match(route, /const media = await originalPhotos\(visit\)/);
+  assert.match(route, /\{ groupOnly: true \}/);
+  assert.match(source('lib/whatsapp-site-visits.ts'), /result\.status === "sent" && !options\.groupOnly/);
+  assert.match(list, /WhatsApp_Publish_Status: row\.whatsapp_sent_at \|\| row\.whatsapp_message_id/);
+  assert.match(ui, /Needs retry · \{retryCount\}/);
+  assert.match(ui, /canRetry&&needsRetry\(visit\)/);
+  assert.doesNotMatch(route, /body\.senderEmployeeId/);
+});

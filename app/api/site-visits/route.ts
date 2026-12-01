@@ -174,6 +174,13 @@ async function loadVisits(user: Row, projectCode?: string) {
       Location_Distance_M: row.location_distance_m ?? "",
       Created_At: row.created_at || "",
       Updated_At: row.updated_at || "",
+      ...(roleOf(user) === "admin" || roleOf(user) === "manager" ? {
+        WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
+        WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
+        WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
+        WhatsApp_Sent_At: row.whatsapp_sent_at || "",
+        WhatsApp_Attempt_Count: Number(row.whatsapp_attempt_count || 0),
+      } : {}),
     };
   });
 }

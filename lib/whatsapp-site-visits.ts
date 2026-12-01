@@ -395,7 +395,7 @@ async function sendFromEmployeeWhatsApp(
   return { status: "failed", reason: lastReason };
 }
 
-export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPayload): Promise<SiteVisitWhatsAppResult> {
+export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPayload, options: { groupOnly?: boolean } = {}): Promise<SiteVisitWhatsAppResult> {
   const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
   const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
   if (!token) {
@@ -426,7 +426,7 @@ export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPaylo
     // Failed attempts stay on the Site Visit record with a Retry WhatsApp action.
     const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
     await recordSiteVisitWhatsAppResult(payload, result);
-    if (result.status === "sent") await queueClientSiteVisitUpdate(token, payload);
+    if (result.status === "sent" && !options.groupOnly) await queueClientSiteVisitUpdate(token, payload);
     return result;
   } catch (error: any) {
     const reason = text(error?.message || "Employee WhatsApp send failed unexpectedly.", 500);
