@@ -6,6 +6,7 @@ import makeWASocket, {
   BufferJSON,
   Browsers,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   initAuthCreds,
   makeCacheableSignalKeyStore,
   proto,
@@ -70,7 +71,9 @@ function deserialize(value) {
 async function useSupabaseAuthState(sessionId) {
   // Serialize Baileys credential and Signal-key persistence per WhatsApp session.
   let persistenceQueue = Promise.resolve()
+  let acceptingWrites = true
   function persist(operation) {
+    if (!acceptingWrites) return Promise.resolve()
     const pending = persistenceQueue.then(operation)
     persistenceQueue = pending.catch(() => {})
     return pending
@@ -130,11 +133,31 @@ async function useSupabaseAuthState(sessionId) {
       },
     },
     saveCreds: () => writeData('creds', creds),
+    stopWrites: () => { acceptingWrites = false; return persistenceQueue },
   }
 }
 
 function disconnectCode(error) {
   return Number(error?.output?.statusCode || error?.statusCode || error?.data?.statusCode || 0)
+}
+
+let pairingVersion = null
+let pairingVersionUntil = 0
+let pairingVersionRequest = null
+async function resolvePairingVersion() {
+  if (pairingVersion && pairingVersionUntil > Date.now()) return pairingVersion
+  if (pairingVersionRequest) return pairingVersionRequest
+  pairingVersionRequest = (async () => {
+    const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8000) })
+    if (!result?.isLatest || !Array.isArray(result.version) || result.version.length !== 3 || !result.version.every(Number.isSafeInteger)) {
+      throw new Error('Could not retrieve the current WhatsApp Web protocol version. Connection will retry.')
+    }
+    pairingVersion = result.version
+    pairingVersionUntil = Date.now() + 15 * 60_000
+    logger.info({ version: pairingVersion.join('.') }, 'Resolved Admin WhatsApp Web pairing version')
+    return pairingVersion
+  })().finally(() => { pairingVersionRequest = null })
+  return pairingVersionRequest
 }
 
 function createManagedSession({ sessionId, label, onOpen, onMessages }) {
@@ -145,6 +168,10 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     lastError: '',
     reconnectTimer: null,
     connectingPromise: null,
+    resetPromise: null,
+    stopAuthWrites: null,
+    pairingWatchdog: null,
+    qrVersion: 0,
     openedAt: 0,
     reconnectAttempts: 0,
     backoffUntil: 0,
@@ -155,10 +182,10 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       ok: true,
       label,
       sessionId,
-      connection: state.connection,
-      paired: state.connection === 'open',
-      qrAvailable: Boolean(state.qrDataUrl),
-      qrDataUrl: state.qrDataUrl || null,
+      connection: state.resetPromise ? 'resetting' : state.connection,
+      paired: !state.resetPromise && state.connection === 'open',
+      qrAvailable: !state.resetPromise && Boolean(state.qrDataUrl),
+      qrDataUrl: state.resetPromise ? null : state.qrDataUrl || null,
       phoneNumber: phoneFromPnJid(state.sock?.user?.id) || null,
       lastError: state.lastError || null,
       retryAfterMs: Math.max(0, state.backoffUntil - Date.now()),
@@ -179,14 +206,19 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
   }
 
   async function connect() {
+    if (state.resetPromise || state.connection === 'reset_failed') return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
     state.connectingPromise = (async () => {
       state.connection = 'connecting'
       state.lastError = ''
-      const { state: authState, saveCreds } = await useSupabaseAuthState(sessionId)
+      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
+      state.stopAuthWrites = stopWrites
+      const awaitingPairing = !authState.creds.registered
+      const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
       const wa = makeWASocket({
+        ...(protocolVersion ? { version: protocolVersion } : {}),
         auth: {
           creds: authState.creds,
           keys: makeCacheableSignalKeyStore(authState.keys, protocolLogger),
@@ -197,6 +229,18 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         syncFullHistory: false,
       })
       state.sock = wa
+      if (awaitingPairing) {
+        state.pairingWatchdog = setTimeout(() => {
+          if (state.sock !== wa || state.connection !== 'connecting') return
+          state.sock = null
+          state.connection = 'disconnected'
+          state.lastError = 'WhatsApp did not generate a pairing QR. Retrying connection.'
+          try { wa.end(undefined) } catch {}
+          logger.warn({ sessionId }, 'Admin WhatsApp QR generation timed out')
+          scheduleReconnect(10000)
+        }, 45000)
+        state.pairingWatchdog.unref?.()
+      }
 
       wa.ev.on('creds.update', () => {
         if (state.sock !== wa) return
@@ -220,14 +264,26 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         // Ignore late events from sockets replaced during reconnect or reset.
         if (state.sock !== wa) return
         if (qr) {
+          const version = ++state.qrVersion
           state.connection = 'pairing'
           const qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 360 }).catch(() => '')
-          if (state.sock !== wa) return
+          if (state.sock !== wa || state.qrVersion !== version || state.connection !== 'pairing') return
           state.qrDataUrl = qrDataUrl
-          logger.info({ sessionId }, `${label} pairing QR is available`)
+          if (qrDataUrl) {
+            clearTimeout(state.pairingWatchdog)
+            state.pairingWatchdog = null
+            state.lastError = ''
+            logger.info({ sessionId }, `${label} pairing QR is available`)
+          } else {
+            state.connection = 'connecting'
+            state.lastError = 'Could not render pairing QR. Retrying.'
+          }
         }
 
         if (connection === 'open') {
+          clearTimeout(state.pairingWatchdog)
+          state.pairingWatchdog = null
+          state.qrVersion += 1
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
@@ -251,8 +307,12 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         }
 
         if (connection === 'close') {
+          clearTimeout(state.pairingWatchdog)
+          state.pairingWatchdog = null
+          state.qrVersion += 1
           state.sock = null
           const code = disconnectCode(lastDisconnect?.error)
+          logger.info({ sessionId, code, protocolVersion: protocolVersion?.join('.') || 'bundled' }, 'Admin WhatsApp socket closed')
           state.lastError = String(lastDisconnect?.error?.message || `Disconnected (${code || 'unknown'})`)
           state.qrDataUrl = ''
           if (code === DisconnectReason.loggedOut) {
@@ -262,7 +322,12 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
           } else {
             state.reconnectAttempts += 1
             const conflict = code === 440 // WhatsApp connectionReplaced
-            const delay = conflict
+            const versionRejected = code === 405
+            if (versionRejected) {
+              pairingVersionUntil = 0
+              state.lastError = 'WhatsApp rejected the client connection (405). Updating connection version and retrying with a delay.'
+            }
+            const delay = conflict || versionRejected
               ? Math.min(180000, 30000 * 2 ** Math.min(3, state.reconnectAttempts - 1))
               : code === DisconnectReason.restartRequired ? 1000 : code === 429 ? 60000 : 5000
             state.connection = conflict ? 'conflict_backoff' : 'disconnected'
@@ -287,20 +352,53 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     }
   }
 
-  async function reset() {
-    // Detach before logout: the old socket may emit a delayed close/QR event.
-    if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
-    state.reconnectTimer = null
-    const previousSocket = state.sock
-    state.sock = null
+  function reset() {
+    if (state.resetPromise) return state.resetPromise
     state.connection = 'resetting'
-    state.reconnectAttempts = 0
-    state.backoffUntil = 0
     state.qrDataUrl = ''
     state.lastError = ''
-    try { await previousSocket?.logout() } catch {}
-    await store('authReset', { sessionId })
-    scheduleReconnect(500)
+    const operation = (async () => {
+      await state.connectingPromise?.catch(() => {})
+      if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
+      state.reconnectTimer = null
+      clearTimeout(state.pairingWatchdog)
+      state.pairingWatchdog = null
+      state.qrVersion += 1
+      const previousSocket = state.sock
+      state.sock = null
+      state.connection = 'resetting'
+      state.qrDataUrl = ''
+      state.reconnectAttempts = 0
+      state.backoffUntil = 0
+      const drained = state.stopAuthWrites?.()
+      state.stopAuthWrites = null
+      if (previousSocket) {
+        let timer
+        try {
+          await Promise.race([
+            previousSocket.logout(),
+            new Promise(resolve => { timer = setTimeout(resolve, 3000) }),
+          ])
+        } catch {} finally {
+          clearTimeout(timer)
+          try { previousSocket.end(undefined) } catch {}
+        }
+      }
+      await drained
+      await store('authReset', { sessionId })
+      logger.info({ sessionId }, 'Admin WhatsApp pairing reset completed')
+    })()
+    state.resetPromise = operation.then(() => {
+      state.resetPromise = null
+      state.connection = 'starting'
+      scheduleReconnect(0)
+    }, error => {
+      state.resetPromise = null
+      state.connection = 'reset_failed'
+      state.lastError = String(error?.message || error)
+      logger.error({ sessionId, err: state.lastError }, 'Admin WhatsApp reset failed')
+    })
+    return state.resetPromise
   }
 
   return { state, status, connect, reset, scheduleReconnect }
@@ -1017,8 +1115,8 @@ app.post('/admin/reset', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
     cachedGroup = { target: '', jid: '' }
-    await siteSession.reset()
-    return res.json({ ok: true })
+    void siteSession.reset()
+    return res.status(202).json(siteSession.status())
   } catch (error) {
     return res.status(500).json({ ok: false, error: String(error?.message || error) })
   }
@@ -1026,8 +1124,8 @@ app.post('/admin/reset', async (req, res) => {
 app.post('/client/admin/reset', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
-    await clientSession.reset()
-    return res.json({ ok: true })
+    void clientSession.reset()
+    return res.status(202).json(clientSession.status())
   } catch (error) {
     return res.status(500).json({ ok: false, error: String(error?.message || error) })
   }
