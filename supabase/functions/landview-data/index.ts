@@ -10,7 +10,7 @@ const ALLOWED_TABLES = new Set([
   "clients","employees","projects","project_employees","invoices","payments","site_visits","documents",
   "bills","billing_discount_log","billing_writeoff_log","accounts","transfers","transactions","expenses","tasks","attendance","leave_requests","approvals",
   "app_users","app_permissions","prospective_clients","proposals","proposal_items","proposal_activity",
-  "drawing_submissions","quotations","certificates","certificate_requests","certificate_audit","app_audit_log",
+  "drawing_submissions","quotations","certificates","certificate_requests","certificate_templates","certificate_audit","app_audit_log",
   "client_document_register","design_book_register","project_management_ledger","project_management_summary",
   "project_contractor_contracts","project_contractor_bills","project_contractor_progress_updates","project_supplier_accounts",
   "project_billing","project_ledger","project_lifecycle_transitions","employee_location_checks",
@@ -280,6 +280,9 @@ async function handleAction(action: string, input: Record<string, unknown>) {
   if (action === "moveProjectToProposal") return await db("rpc/move_project_to_proposal", { method: "POST", body: JSON.stringify({ p_project_code: String(input.projectCode || input.projectId || "").trim(), p_created_by: String(input.createdBy || "").trim() || null }) });
   if (action === "uploadSiteVisitMedia") return await uploadSiteVisitMedia(input);
   if (action === "getSiteVisitMediaUrl") return await signedSiteVisitMediaUrl(input);
+  if (String(input.table || "").trim() === "certificate_templates" && action !== "selectRows" && action !== "updateRows") {
+    throw new Error("Certificate templates support reading and updating existing records.");
+  }
   if (action === "selectRows") return await selectRowsPaged(input);
   if (action === "countRows") {
     const table = tableName(input.table);
