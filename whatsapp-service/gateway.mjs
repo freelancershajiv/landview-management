@@ -7,6 +7,7 @@ import makeWASocket, {
   BufferJSON,
   Browsers,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   initAuthCreds,
   makeCacheableSignalKeyStore,
   proto,
@@ -170,6 +171,31 @@ function normalizedEmployeeId(value) {
 const employeeSessions = new Map()
 const employeeGroupCache = new Map()
 
+// Fresh device links must negotiate a currently supported WhatsApp Web version.
+// Keep one bounded, shared lookup instead of requesting a version for every socket.
+let pairingVersion = null
+let pairingVersionUntil = 0
+let pairingVersionRequest = null
+async function resolvePairingVersion() {
+  if (pairingVersion && pairingVersionUntil > Date.now()) return pairingVersion
+  if (pairingVersionRequest) return pairingVersionRequest
+  pairingVersionRequest = (async () => {
+    const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8000) })
+    if (!result?.isLatest || !Array.isArray(result.version) || result.version.length !== 3 || !result.version.every(Number.isSafeInteger)) {
+      throw new Error('Could not retrieve the current WhatsApp Web protocol version. Connection will retry.')
+    }
+    pairingVersion = result.version
+    pairingVersionUntil = Date.now() + 15 * 60_000
+    logger.info({ version: pairingVersion.join('.') }, 'Resolved WhatsApp Web pairing version')
+    return pairingVersion
+  })().finally(() => { pairingVersionRequest = null })
+  return pairingVersionRequest
+}
+
+function invalidatePairingVersion(version) {
+  if (pairingVersion === version) pairingVersionUntil = 0
+}
+
 function createEmployeeSession(employeeId) {
   const sessionId = `land-view-employee-${employeeId.toLowerCase()}`
   const state = {
@@ -225,7 +251,10 @@ function createEmployeeSession(employeeId) {
       state.lastError = ''
       const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
       state.stopAuthWrites = stopWrites
+      const awaitingPairing = !authState.creds.registered
+      const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
       const wa = makeWASocket({
+        ...(protocolVersion ? { version: protocolVersion } : {}),
         auth: {
           creds: authState.creds,
           keys: makeCacheableSignalKeyStore(authState.keys, protocolLogger),
@@ -236,7 +265,6 @@ function createEmployeeSession(employeeId) {
         syncFullHistory: false,
       })
       state.sock = wa
-      const awaitingPairing = !authState.creds.registered
       if (awaitingPairing) {
         logger.info({ employeeId }, 'Employee WhatsApp fresh pairing started')
         state.pairingWatchdog = setTimeout(() => {
@@ -303,7 +331,7 @@ function createEmployeeSession(employeeId) {
           state.qrVersion += 1
           state.sock = null
           const code = disconnectCode(lastDisconnect?.error)
-          logger.info({ employeeId, code, awaitingPairing }, 'Employee WhatsApp socket closed')
+          logger.info({ employeeId, code, awaitingPairing, protocolVersion: protocolVersion?.join('.') || 'bundled' }, 'Employee WhatsApp socket closed')
           state.lastError = String(lastDisconnect?.error?.message || `Disconnected (${code || 'unknown'})`)
           state.qrDataUrl = ''
           if (code === DisconnectReason.loggedOut) {
@@ -312,7 +340,12 @@ function createEmployeeSession(employeeId) {
           } else {
             state.reconnectAttempts += 1
             const conflict = code === 440 // WhatsApp connectionReplaced: another socket has the session.
-            const delay = conflict
+            const versionRejected = code === 405
+            if (versionRejected) {
+              invalidatePairingVersion(protocolVersion)
+              state.lastError = 'WhatsApp rejected the client connection (405). Updating connection version and retrying with a delay.'
+            }
+            const delay = conflict || versionRejected
               ? Math.min(180000, 30000 * 2 ** Math.min(3, state.reconnectAttempts - 1))
               : code === DisconnectReason.restartRequired ? 1000 : code === 429 ? 60000 : 5000
             state.connection = conflict ? 'conflict_backoff' : 'disconnected'
