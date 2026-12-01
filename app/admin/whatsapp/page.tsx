@@ -35,6 +35,8 @@ function statusText(state: PairState | null, loading: boolean) {
   if (state.paired) return "Connected";
   if (state.qrAvailable) return "Waiting for QR scan";
   if (state.connection === "logged_out") return "Pairing reset required";
+  if (state.connection === "resetting") return "Resetting linked device…";
+  if (state.connection === "reset_failed") return "Reset failed — try again";
   if (state.connection === "service_waking") return "Server waking / temporarily unreachable";
   if (state.connection === "status_unavailable") return "Could not check connection";
   if (state.connection === "service_error") return "Service unavailable";
@@ -70,7 +72,7 @@ function BotCard({
   dedicated?: boolean;
 }) {
   const label = statusText(state, loading);
-  const offlineStates = ["service_error", "status_unavailable", "error"];
+  const offlineStates = ["service_error", "status_unavailable", "error", "reset_failed", "disconnected"];
   const badgeLabel = state?.paired ? "READY"
     : state?.qrAvailable ? "PAIR NOW"
     : state?.connection === "service_waking" ? "WAKING"
@@ -78,7 +80,7 @@ function BotCard({
     : state?.connection === "logged_out" ? "PAIRING"
     : offlineStates.includes(state?.connection || "") ? "OFFLINE" : "STARTING";
   const details = error || (!state?.paired && offlineStates.includes(state?.connection || "") ? String(state?.lastError || "").slice(0, 300) : "");
-  const canReset = Boolean(state?.paired || state?.qrAvailable || state?.connection === "logged_out");
+  const canReset = state?.connection !== "resetting";
   return (
     <section className="lv-wa-card lv-wa-bot-card" style={{ border: "1px solid var(--lv-border-default)", borderRadius: 16, background: "var(--lv-surface-panel)", padding: 22, boxShadow: "0 8px 30px rgba(15,23,42,.05)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
@@ -127,8 +129,8 @@ function BotCard({
       )}
 
       <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--lv-border-default)" }}>
-        <button className="lv-wa-btn lv-wa-btn-danger-soft" data-lv-button="danger" type="button" onClick={onReset} disabled={resetting || !canReset} title={!canReset ? "Reset is unavailable until the linked-device state is confirmed." : "Reset the linked WhatsApp device"} style={{ border: "1px solid #fecaca", color: "var(--lv-danger)", background: "var(--lv-surface-panel)", borderRadius: 9, padding: "9px 12px", cursor: "pointer", fontWeight: 700 }}>
-          {resetting ? "Resetting…" : "Reset Pairing"}
+        <button className="lv-wa-btn lv-wa-btn-danger-soft" data-lv-button="danger" type="button" onClick={onReset} disabled={resetting || !canReset} title={!canReset ? "A reset is already in progress." : "Reset the linked WhatsApp device"} style={{ border: "1px solid #fecaca", color: "var(--lv-danger)", background: "var(--lv-surface-panel)", borderRadius: 9, padding: "9px 12px", cursor: "pointer", fontWeight: 700 }}>
+          {resetting || state?.connection === "resetting" ? "Resetting…" : "Reset / New QR"}
         </button>
       </div>
     </section>
@@ -147,7 +149,10 @@ export default function WhatsAppPage() {
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [inboxError, setInboxError] = useState("");
-  const statusRequestInFlight = useRef(false);
+  const statusRequestInFlight = useRef<AbortController | null>(null);
+  const resetInFlight = useRef(false);
+  const statusGeneration = useRef(0);
+  const currentStatus = useRef<PairState | null>(null);
 
   const selected = useMemo(() => conversations.find((row) => row.id === selectedId) || null, [conversations, selectedId]);
   const unreadTotal = useMemo(() => conversations.reduce((sum, row) => sum + Number(row.unread_count || 0), 0), [conversations]);
@@ -155,21 +160,26 @@ export default function WhatsAppPage() {
   async function loadStatus() {
     // The status endpoint may need to wake a sleeping Render instance. Never
     // start another poll while the previous request is still in flight.
-    if (statusRequestInFlight.current) return;
-    statusRequestInFlight.current = true;
+    if (statusRequestInFlight.current || resetInFlight.current) return;
+    const generation = statusGeneration.current;
+    const controller = new AbortController();
+    statusRequestInFlight.current = controller;
 
     const requestStatus = async (url: string, label: string, setState: (value: PairState) => void, setError: (value: string) => void) => {
       try {
         const response = await fetch(url, {
           cache: "no-store",
           credentials: "same-origin",
-          signal: AbortSignal.timeout(55_000),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55_000)]),
         });
         const json = await response.json().catch(() => null);
         if (!response.ok || !json?.success) throw new Error(json?.error || `Could not load ${label}.`);
+        if (generation !== statusGeneration.current) return;
+        currentStatus.current = json.data;
         setState(json.data);
         setError("");
       } catch (err: any) {
+        if (controller.signal.aborted || generation !== statusGeneration.current) return;
         const message = String(err?.message || `Could not load ${label}.`);
         setState({ connection: "status_unavailable", paired: false, qrAvailable: false, lastError: message });
         setError(message);
@@ -181,7 +191,7 @@ export default function WhatsAppPage() {
       await requestStatus("/api/admin/whatsapp", "Admin bot", setSiteState, setSiteError);
     } finally {
       setLoading(false);
-      statusRequestInFlight.current = false;
+      if (statusRequestInFlight.current === controller) statusRequestInFlight.current = null;
     }
   }
 
@@ -214,17 +224,34 @@ export default function WhatsAppPage() {
   }
 
   async function resetPairing() {
-    if (!confirm("Reset the central Admin WhatsApp linked device? This also disconnects client replies, finance, and Site Visit notifications until it reconnects.")) return;
+    if (resetInFlight.current || currentStatus.current?.connection === "resetting") return;
+    if (!window.confirm("Reset the Admin / EMP-0002 linked device? Finance and client messages will pause until it reconnects. Other employee sessions are unaffected.")) return;
+    resetInFlight.current = true;
+    statusGeneration.current += 1;
+    statusRequestInFlight.current?.abort();
+    statusRequestInFlight.current = null;
+    const pending: PairState = { connection: "resetting", paired: false, qrAvailable: false, qrDataUrl: null };
+    currentStatus.current = pending;
+    setSiteState(pending);
+    setSiteError("");
+    setLoading(false);
     setResetting(true);
     try {
-      const response = await fetch("/api/admin/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
+      const response = await fetch("/api/admin/whatsapp", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }), signal: AbortSignal.timeout(80_000) });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw Error(json?.error || "Could not reset pairing.");
-      await new Promise((resolve) => setTimeout(resolve, 900));
-      await loadStatus();
+      currentStatus.current = json.data;
+      setSiteState(json.data);
     } catch (err: any) {
-      setSiteError(String(err?.message || err));
-    } finally { setResetting(false); }
+      const failed: PairState = { connection: "reset_failed", paired: false, qrAvailable: false, lastError: String(err?.message || err) };
+      currentStatus.current = failed;
+      setSiteState(failed);
+      setSiteError(failed.lastError || "Could not reset pairing.");
+    } finally {
+      resetInFlight.current = false;
+      setResetting(false);
+      window.setTimeout(() => void loadStatus(), 1000);
+    }
   }
 
   async function sendReply() {
@@ -265,7 +292,12 @@ export default function WhatsAppPage() {
       .then((json) => setAccountRole(String(json?.data?.role || "").trim().toLowerCase()))
       .catch(() => setAccountRole(""));
     loadStatus(); loadConversations();
-    const statusTimer = window.setInterval(loadStatus, 15000);
+    let lastPoll = Date.now();
+    const statusTimer = window.setInterval(() => {
+      const state = currentStatus.current;
+      const delay = state?.paired ? 15_000 : Math.max(3000, Math.min(60_000, Number(state?.retryAfterMs) || 3000));
+      if (Date.now() - lastPoll >= delay && !resetInFlight.current) { lastPoll = Date.now(); void loadStatus(); }
+    }, 3000);
     const inboxTimer = window.setInterval(loadConversations, 12000);
     return () => { window.clearInterval(statusTimer); window.clearInterval(inboxTimer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
