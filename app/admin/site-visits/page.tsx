@@ -12,7 +12,7 @@ export default async function SiteVisitsPage(){
     </div>
     {session.role === "admin" || session.role === "manager" ? <AdminSiteVisitEntry /> : null}
     <SiteVisitMediaQueue canRetry={session.role === "admin"} />
-    <SiteVisitsAdmin canDelete={session.role === "admin"} />
+    <SiteVisitsAdmin canDelete={session.role === "admin"} canRetry={session.role === "admin"} />
 
     <style>{`
       .site-visits-page{display:grid;gap:16px;min-width:0}
