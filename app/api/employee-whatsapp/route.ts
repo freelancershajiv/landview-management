@@ -20,6 +20,7 @@ type BotRequestError = Error & { status?: number; retryAfterMs?: number };
 type StatusCacheEntry = { expiresAt: number; data: unknown };
 const employeeStatusCache = new Map<string, StatusCacheEntry>();
 const employeeStatusInflight = new Map<string, Promise<unknown>>();
+const employeeStatusGeneration = new Map<string, number>();
 
 function clean(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -128,7 +129,7 @@ async function botRequest(path: string, init?: RequestInit) {
         ...init,
         headers: requestHeaders,
         cache: "no-store",
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(method === "POST" ? 55_000 : 12_000),
       });
       const json = await result.json().catch(() => null);
       if (!result.ok || !json?.ok) {
@@ -191,10 +192,11 @@ export async function GET(request: NextRequest) {
 
     let pending = employeeStatusInflight.get(employeeId);
     if (!pending) {
+      const generation = employeeStatusGeneration.get(employeeId) || 0;
       pending = botRequest(`/employee/status?employeeId=${encodeURIComponent(employeeId)}`)
         .then((status) => siteVisitSenderStatus(employeeId, status))
         .then((data) => {
-          employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 5_000 });
+          if ((employeeStatusGeneration.get(employeeId) || 0) === generation) employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 5_000 });
           return data;
         })
         .catch((error: unknown) => {
@@ -205,12 +207,12 @@ export async function GET(request: NextRequest) {
               clean(requestError.message || "WhatsApp service is reconnecting.", 500),
               Number(requestError.retryAfterMs) || 30_000,
             );
-            employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 15_000 });
+            if ((employeeStatusGeneration.get(employeeId) || 0) === generation) employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 15_000 });
             return data;
           }
           throw error;
         })
-        .finally(() => employeeStatusInflight.delete(employeeId));
+        .finally(() => { if (employeeStatusInflight.get(employeeId) === pending) employeeStatusInflight.delete(employeeId); });
       employeeStatusInflight.set(employeeId, pending);
     }
     const data = await pending;
@@ -238,17 +240,17 @@ export async function POST(request: NextRequest) {
     const action = clean(body?.action, 40).toLowerCase();
     if (action !== "reset") return response({ success: false, error: "Unsupported WhatsApp action." }, 400);
 
-    try {
-      await botRequest(`/employee/status?employeeId=${encodeURIComponent(employeeId)}`);
-    } catch {
-      // The status request is only used to wake a sleeping Render instance.
-    }
-
+    // Do not start another connection immediately before resetting it.
+    employeeStatusGeneration.set(employeeId, (employeeStatusGeneration.get(employeeId) || 0) + 1);
+    employeeStatusCache.delete(employeeId);
+    employeeStatusInflight.delete(employeeId);
     const data = await botRequest("/employee/reset", {
       method: "POST",
       body: JSON.stringify({ employeeId }),
     });
+    employeeStatusGeneration.set(employeeId, (employeeStatusGeneration.get(employeeId) || 0) + 1);
     employeeStatusCache.delete(employeeId);
+    employeeStatusInflight.delete(employeeId);
     return response({ success: true, data: await siteVisitSenderStatus(employeeId, data) });
   } catch (error: unknown) {
     const requestError = error as BotRequestError;
