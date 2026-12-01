@@ -29,7 +29,10 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
       assert.match(code, /if \(state\.resetPromise\) return state\.resetPromise/);
       assert.match(code, /void session\.reset\(\)\s+return res\.status\(202\)/);
     } else {
-      assert.match(code, /try \{ await previousSocket\?\.logout\(\) \} catch \{\}/);
+      assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
+      assert.match(code, /const drained = state\.stopAuthWrites\?\.\(\)/);
+      assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
+      assert.match(code, /void siteSession\.reset\(\)\s+return res\.status\(202\)/);
     }
   }
 });
@@ -37,7 +40,7 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
 test('admin UI polls only the shared Admin session', () => {
   const page = source('app/admin/whatsapp/page.tsx');
   assert.doesNotMatch(page, /requestStatus\("\/api\/admin\/whatsapp\/client\?mode=status"/);
-  assert.match(page, /setInterval\(loadStatus, 15000\)/);
+  assert.match(page, /const delay = state\?\.paired \? 15_000 : Math\.max\(3000/);
 });
 
 test('WhatsApp V4.1 retry handling backs off competing connections without deleting pairing', () => {
@@ -59,7 +62,7 @@ test('WhatsApp V4.1 exposes temporary hosting outages without suggesting a crede
   const server = source('whatsapp-service/server.mjs');
   assert.match(api, /connection: "service_waking"/);
   assert.match(api, /response\.status === 401 \|\| response\.status === 403/);
-  assert.match(page, /const canReset = Boolean\(state\?\.paired \|\| state\?\.qrAvailable \|\| state\?\.connection === "logged_out"\)/);
+  assert.match(page, /const canReset = state\?\.connection !== "resetting"/);
   assert.match(page, /"Server waking \/ temporarily unreachable"/);
   assert.match(server, /state\.qrDataUrl = ''\s*if \(code === DisconnectReason\.loggedOut\)/);
 });
@@ -138,4 +141,19 @@ test('admin retry uses the recorded employee, not browser-supplied sender or cli
   assert.match(ui, /Needs retry · \{retryCount\}/);
   assert.match(ui, /canRetry&&needsRetry\(visit\)/);
   assert.doesNotMatch(route, /body\.senderEmployeeId/);
+});
+
+test('shared Admin reset reports progress, cancels stale status, and negotiates a current protocol version', () => {
+  const page = source('app/admin/whatsapp/page.tsx');
+  const route = source('app/api/admin/whatsapp/route.ts');
+  const server = source('whatsapp-service/server.mjs');
+  assert.match(page, /statusRequestInFlight\.current\?\.abort\(\)/);
+  assert.match(page, /generation !== statusGeneration\.current/);
+  assert.match(page, /Reset \/ New QR/);
+  assert.doesNotMatch(route, /await pairingState\(\)\.catch/);
+  assert.match(route, /AbortSignal\.timeout\(60_000\)/);
+  assert.match(server, /fetchLatestWaWebVersion\(\{ signal: AbortSignal\.timeout\(8000\) \}\)/);
+  assert.match(server, /const versionRejected = code === 405/);
+  assert.match(server, /state\.resetPromise = operation\.then/);
+  assert.match(server, /Admin WhatsApp pairing reset completed/);
 });
