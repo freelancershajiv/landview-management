@@ -181,6 +181,8 @@ function createEmployeeSession(employeeId) {
     connectingPromise: null,
     resetPromise: null,
     stopAuthWrites: null,
+    pairingWatchdog: null,
+    qrVersion: 0,
     reconnectAttempts: 0,
     backoffUntil: 0,
   }
@@ -234,6 +236,20 @@ function createEmployeeSession(employeeId) {
         syncFullHistory: false,
       })
       state.sock = wa
+      const awaitingPairing = !authState.creds.registered
+      if (awaitingPairing) {
+        logger.info({ employeeId }, 'Employee WhatsApp fresh pairing started')
+        state.pairingWatchdog = setTimeout(() => {
+          if (state.sock !== wa || state.connection !== 'connecting') return
+          state.sock = null
+          state.connection = 'disconnected'
+          state.lastError = 'WhatsApp did not generate a pairing QR. Retrying connection.'
+          try { wa.end(undefined) } catch {}
+          logger.warn({ employeeId }, 'Employee WhatsApp QR generation timed out')
+          scheduleReconnect(10000)
+        }, 45000)
+        state.pairingWatchdog.unref?.()
+      }
 
       wa.ev.on('creds.update', () => {
         if (state.sock !== wa) return
@@ -246,12 +262,26 @@ function createEmployeeSession(employeeId) {
       wa.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
         if (state.sock !== wa) return
         if (qr) {
+          const version = ++state.qrVersion
           state.connection = 'pairing'
           const qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 360 }).catch(() => '')
-          if (state.sock !== wa) return
+          if (state.sock !== wa || state.qrVersion !== version || state.connection !== 'pairing') return
           state.qrDataUrl = qrDataUrl
+          if (qrDataUrl) {
+            clearTimeout(state.pairingWatchdog)
+            state.pairingWatchdog = null
+            state.lastError = ''
+            logger.info({ employeeId }, 'Employee WhatsApp pairing QR ready')
+          } else {
+            state.connection = 'connecting'
+            state.lastError = 'Could not render the pairing QR. Retrying.'
+            logger.warn({ employeeId }, 'Employee WhatsApp QR rendering failed')
+          }
         }
         if (connection === 'open') {
+          clearTimeout(state.pairingWatchdog)
+          state.pairingWatchdog = null
+          state.qrVersion += 1
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
@@ -268,8 +298,12 @@ function createEmployeeSession(employeeId) {
           if (employeeId === FINANCE_EMPLOYEE_ID) scheduleFinanceDrain(250)
         }
         if (connection === 'close') {
+          clearTimeout(state.pairingWatchdog)
+          state.pairingWatchdog = null
+          state.qrVersion += 1
           state.sock = null
           const code = disconnectCode(lastDisconnect?.error)
+          logger.info({ employeeId, code, awaitingPairing }, 'Employee WhatsApp socket closed')
           state.lastError = String(lastDisconnect?.error?.message || `Disconnected (${code || 'unknown'})`)
           state.qrDataUrl = ''
           if (code === DisconnectReason.loggedOut) {
@@ -313,6 +347,9 @@ function createEmployeeSession(employeeId) {
       await state.connectingPromise?.catch(() => {})
       if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
       state.reconnectTimer = null
+      clearTimeout(state.pairingWatchdog)
+      state.pairingWatchdog = null
+      state.qrVersion += 1
       const previousSocket = state.sock
       state.sock = null
       state.connection = 'resetting'
@@ -336,6 +373,7 @@ function createEmployeeSession(employeeId) {
       }
       await drained
       await store('authReset', { sessionId })
+      logger.info({ employeeId }, 'Employee WhatsApp pairing reset completed')
     })()
     state.resetPromise = operation.then(() => {
       state.resetPromise = null
@@ -569,7 +607,8 @@ app.get('/employee/status', async (req, res) => {
     const employeeId = normalizedEmployeeId(req.query.employeeId)
     if (isSharedAdminEmployee(employeeId)) return res.json(await sharedAdminStatus(employeeId))
     const session = employeeSessionFor(employeeId)
-    await session.connect()
+    // Status must remain responsive while the auth store or QR handshake is pending.
+    void session.connect().catch(error => logger.warn({ employeeId, err: String(error?.message || error).slice(0, 200) }, 'Employee WhatsApp status connection failed'))
     return res.json(session.status())
   } catch (error) {
     return res.status(Number(error?.status) || 500).json({ ok: false, error: String(error?.message || error) })
