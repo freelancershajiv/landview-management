@@ -180,9 +180,13 @@ async function resolvePairingVersion() {
   if (pairingVersion && pairingVersionUntil > Date.now()) return pairingVersion
   if (pairingVersionRequest) return pairingVersionRequest
   pairingVersionRequest = (async () => {
-    const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8000) })
+    const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8000) }).catch(() => null)
     if (!result?.isLatest || !Array.isArray(result.version) || result.version.length !== 3 || !result.version.every(Number.isSafeInteger)) {
-      throw new Error('Could not retrieve the current WhatsApp Web protocol version. Connection will retry.')
+      // Last protocol version verified by a successful live pairing on 2026-12-01.
+      pairingVersion = pairingVersion || [2, 3000, 1056715197]
+      pairingVersionUntil = Date.now() + 5 * 60_000
+      logger.warn({ version: pairingVersion.join('.') }, 'WhatsApp version lookup unavailable; using last known working version')
+      return pairingVersion
     }
     pairingVersion = result.version
     pairingVersionUntil = Date.now() + 15 * 60_000
