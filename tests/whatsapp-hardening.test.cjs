@@ -21,7 +21,16 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
     const code = source(name);
     assert.match(code, /wa\.ev\.on\('connection\.update',[\s\S]{0,220}if \(state\.sock !== wa\) return/);
     assert.match(code, /const previousSocket = state\.sock\s+state\.sock = null/);
-    assert.match(code, /try \{ await previousSocket\?\.logout\(\) \} catch \{\}/);
+    if (name.endsWith('gateway.mjs')) {
+      assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
+      assert.match(code, /previousSocket\.end\(undefined\)/);
+      assert.match(code, /const drained = state\.stopAuthWrites\?\.\(\)/);
+      assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
+      assert.match(code, /if \(state\.resetPromise\) return state\.resetPromise/);
+      assert.match(code, /void session\.reset\(\)\s+return res\.status\(202\)/);
+    } else {
+      assert.match(code, /try \{ await previousSocket\?\.logout\(\) \} catch \{\}/);
+    }
   }
 });
 
@@ -74,4 +83,16 @@ test('Site Visit sender is verified against employee ID and linked mobile number
   assert.match(publisher, /await employeeWhatsAppIdentity\(employeeId\)/);
   assert.match(source('lib/employee-whatsapp-identity.ts'), /filters: \{ employee_code: employeeId \}/);
   assert.match(publisher, /Re-pair the correct account before retrying/);
+});
+
+test('startup delivery markers match the current service source exactly once', () => {
+  const bootstrap = source('whatsapp-service/bootstrap.mjs');
+  for (const [name, file] of [
+    ['siteOutboxSend', 'server.mjs'],
+    ['clientOutboxSend', 'server.mjs'],
+    ['financeSend', 'gateway.mjs'],
+  ]) {
+    const marker = bootstrap.split('const ' + name + 'Marker = String.raw' + String.fromCharCode(96))[1].split(String.fromCharCode(96))[0];
+    assert.equal(source('whatsapp-service/' + file).split(marker).length, 2, name + ' startup marker must match once');
+  }
 });

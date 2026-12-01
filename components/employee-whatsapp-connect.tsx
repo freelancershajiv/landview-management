@@ -30,12 +30,15 @@ export default function EmployeeWhatsAppConnect() {
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState("");
   const requestInFlight = useRef(false);
+  const resetInFlight = useRef(false);
+  const statusGeneration = useRef(0);
 
   const load = useCallback(async (silent = false) => {
-    if (requestInFlight.current) return;
+    if (requestInFlight.current || resetInFlight.current) return;
+    const generation = statusGeneration.current;
     requestInFlight.current = true;
     if (!silent) setLoading(true);
-    setError("");
+    if (!silent) setError("");
     try {
       const result = await fetch("/api/employee-whatsapp", {
         method: "GET",
@@ -44,9 +47,12 @@ export default function EmployeeWhatsAppConnect() {
       });
       const json = await result.json().catch(() => null);
       if (!result.ok || !json?.success) throw new Error(String(json?.error || "Could not load WhatsApp status."));
-      setStatus(json.data || {});
+      if (generation === statusGeneration.current) {
+        setStatus(json.data || {});
+        setError("");
+      }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not load WhatsApp status.");
+      if (generation === statusGeneration.current) setError(e instanceof Error ? e.message : "Could not load WhatsApp status.");
     } finally {
       requestInFlight.current = false;
       if (!silent) setLoading(false);
@@ -64,7 +70,7 @@ export default function EmployeeWhatsAppConnect() {
     let cancelled = false;
     const schedule = () => {
       const serverDelay = Number(status?.retryAfterMs) || 0;
-      const delay = Math.max(30_000, Math.min(60_000, serverDelay || 30_000));
+      const delay = status?.connection === "resetting" ? 3_000 : Math.max(30_000, Math.min(60_000, serverDelay || 30_000));
       timer = window.setTimeout(async () => {
         if (!cancelled && document.visibilityState === "visible") await load(true);
         if (!cancelled) schedule();
@@ -75,9 +81,12 @@ export default function EmployeeWhatsAppConnect() {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [load, status?.paired, status?.retryAfterMs]);
+  }, [load, status?.paired, status?.retryAfterMs, status?.connection]);
 
   async function reset() {
+    if (resetInFlight.current) return;
+    resetInFlight.current = true;
+    statusGeneration.current += 1;
     setResetting(true);
     setError("");
     try {
@@ -94,6 +103,7 @@ export default function EmployeeWhatsAppConnect() {
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not reset WhatsApp connection.");
     } finally {
+      resetInFlight.current = false;
       setResetting(false);
     }
   }
@@ -130,8 +140,8 @@ export default function EmployeeWhatsAppConnect() {
     </div>
 
     <div className="employee-wa-actions">
-      <button type="button" className="employee-wa-btn primary" data-lv-button="success-solid" disabled={loading} onClick={() => void load()}>{connected ? "CHECK CONNECTION" : sharedWithAdmin ? "CHECK ADMIN WHATSAPP" : "CONNECT WHATSAPP"}</button>
-      {!sharedWithAdmin && <button type="button" className="employee-wa-btn" data-lv-button="secondary" disabled={resetting} onClick={() => void reset()}>{resetting ? "RESETTING…" : connected ? "RECONNECT" : "NEW QR"}</button>}
+      <button type="button" className="employee-wa-btn primary" data-lv-button="success-solid" disabled={loading || resetting} onClick={() => void load()}>{connected ? "CHECK CONNECTION" : sharedWithAdmin ? "CHECK ADMIN WHATSAPP" : "CONNECT WHATSAPP"}</button>
+      {!sharedWithAdmin && <button type="button" className="employee-wa-btn" data-lv-button="secondary" disabled={resetting || connection === "resetting"} onClick={() => void reset()}>{resetting || connection === "resetting" ? "RESETTING…" : connected ? "RECONNECT" : "NEW QR"}</button>}
     </div>
 
     {!sharedWithAdmin && !connected && qr && <div className="employee-wa-qr">

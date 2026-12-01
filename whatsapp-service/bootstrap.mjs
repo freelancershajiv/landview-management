@@ -76,9 +76,7 @@ const siteOutboxSendReplacement = String.raw`    const jid = await ensureGroup(r
     )
     const messageId = String(sent?.key?.id || messageIdHint || '')`
 
-const clientOutboxSendMarker = String.raw`    const jid = String(row.to_jid)
-    const media = queuedClientMedia(row.media_json)
-    const sentIds = []
+const clientOutboxSendMarker = String.raw`    const sentIds = []
 
     for (const item of media) {
       const sentMedia = await sock.sendMessage(jid, {
@@ -95,9 +93,7 @@ const clientOutboxSendMarker = String.raw`    const jid = String(row.to_jid)
     if (textMessageId) sentIds.push(textMessageId)
     const messageId = textMessageId || sentIds[0] || ''`
 
-const clientOutboxSendReplacement = String.raw`    const jid = String(row.to_jid)
-    const media = queuedClientMedia(row.media_json)
-    const sentIds = []
+const clientOutboxSendReplacement = String.raw`    const sentIds = []
     const baseKey = 'client-outbox:' + String(row.dedupe_key || row.id || '')
 
     for (let index = 0; index < media.length; index += 1) {
