@@ -196,7 +196,7 @@ export async function GET(request: NextRequest) {
       pending = botRequest(`/employee/status?employeeId=${encodeURIComponent(employeeId)}`)
         .then((status) => siteVisitSenderStatus(employeeId, status))
         .then((data) => {
-          if ((employeeStatusGeneration.get(employeeId) || 0) === generation) employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 5_000 });
+          if ((employeeStatusGeneration.get(employeeId) || 0) === generation) employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + (data.paired ? 5_000 : 1_000) });
           return data;
         })
         .catch((error: unknown) => {
