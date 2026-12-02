@@ -27,6 +27,8 @@ function loadTsModule(filename){
  const m={exports:{}};
  const customRequire=name=>{
   if(name==='@/components/public-header') return {default:()=>null};
+  if(name==='@/components/public-locale-link') return loadTsModule('components/public-locale-link.tsx');
+  if(name==='@/lib/public-navigation') return loadTsModule('lib/public-navigation.ts');
   if(name==='next/navigation') return {useParams:()=>({projectId:'LV-PUBLIC'})};
   if(name==='@/lib/public-services') return loadTsModule('lib/public-services.ts');
   return require(name);

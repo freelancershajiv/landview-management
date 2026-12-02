@@ -70,15 +70,17 @@ export async function sendCaptionedPhotos(sendMessage, jid, message, media, idem
   if (message && !media.length) {
     const messageId = baseKey ? await stableWhatsAppMessageId('text:' + baseKey) : ''
     const sent = await sendMessage(jid, { text: message }, messageId ? { messageId } : undefined)
-    const id = String(sent?.key?.id || messageId || '')
-    if (id) messageIds.push(id)
+    const id = String(sent?.key?.id || '')
+    if (!id) throw new Error('Provider acknowledgement ID missing; delivery requires review.')
+    messageIds.push(id)
   }
   for (let index = 0; index < media.length; index += 1) {
     const item = media[index]
     const messageId = baseKey ? await stableWhatsAppMessageId('media:' + index + ':' + baseKey) : ''
     const sent = await sendMessage(jid, { image: item.image, ...(item.mimeType ? { mimetype: item.mimeType } : {}), caption: index === 0 && message ? message : item.caption }, messageId ? { messageId } : undefined)
-    const id = String(sent?.key?.id || messageId || '')
-    if (id) messageIds.push(id)
+    const id = String(sent?.key?.id || '')
+    if (!id) throw new Error('Provider acknowledgement ID missing; delivery requires review.')
+    messageIds.push(id)
   }
   return { messageIds, mediaCount: media.length }
 }

@@ -211,6 +211,7 @@ export function clientSiteVisitDeliveryStatus(project: Record<string, any> | und
   if (outbox?.status === "sent" || outbox?.sent_at || outbox?.provider_message_id) return "sent";
   if (outbox?.status === "pending" || outbox?.status === "sending") return outbox.status;
   if (outbox?.status === "suppressed") return "suppressed";
+  if (outbox?.status === "review") return "review";
   if (!project) return "unverified";
   if (project.whatsapp_updates_enabled !== true) return "disabled";
   const checked = canonicalClientPhone(project.whatsapp_checked_phone);
@@ -234,6 +235,7 @@ export async function queueClientSiteVisitUpdate(payload: SiteVisitWhatsAppPaylo
     if (state === "sent") return { status: "sent" };
     if (state === "pending" || state === "sending") { await wakeBot(token, "/client/wake"); return { status: "queued" }; }
     if (state === "suppressed") return { status: "suppressed", reason: "Suppressed by the notification policy." };
+    if (state === "review") return { status: "skipped", reason: "Client delivery outcome uncertain. Review required; do not resend." };
     if (state === "disabled" || state === "inactive" || state === "unverified") return { status: "skipped", reason: "Client WhatsApp updates are disabled, inactive, or unavailable." };
     if (options.retryFailed) {
       const current = canonicalClientPhone(project?.phone_number_snapshot);

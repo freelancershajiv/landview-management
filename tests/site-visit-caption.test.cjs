@@ -44,3 +44,5 @@ test('client notification uses captioned media without separate text', async () 
   assert.equal(calls[0].content.caption, 'Client visit')
   assert.equal(calls[0].content.mimetype, 'image/jpeg')
 })
+
+test('missing provider acknowledgement cannot be mistaken for a successful send', async () => { const {sendCaptionedPhotos}=await delivery;let sends=0;await assert.rejects(()=>sendCaptionedPhotos(async()=>{sends++;return {};},'mock','mock',[], 'mock-id'),/acknowledgement ID missing/);assert.equal(sends,1);});

@@ -51,9 +51,9 @@ async function storeRequest(action: string, input: Row = {}) {
   if (!response.ok || !json?.success) throw new Error(clean(json?.error || `WhatsApp store returned HTTP ${response.status}.`, 800));
   return json.data;
 }
-async function inboxControl(operation:string,payload:Row={}) {
+async function inboxControl(operation:string,payload:Row={},action="inbox") {
   const {token}=config();
-  const response=await fetch("https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-session-control",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({action:"inbox",operation,payload}),cache:"no-store",signal:AbortSignal.timeout(20000)});
+  const response=await fetch("https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-session-control",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({action,operation,payload}),cache:"no-store",signal:AbortSignal.timeout(20000)});
   const j=await response.json().catch(()=>null);
   if(!response.ok||!j?.success)throw Error("Inbox control temporarily unavailable.");
   return j.data;
@@ -194,6 +194,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, data: await clientPairingState() }, { headers: { "Cache-Control": "no-store" } });
     }
     if (mode === "automation") return NextResponse.json({success:true,data:await inboxControl("status")},{headers:{"Cache-Control":"no-store"}});
+    if(mode==="assignees"){
+      const rows=await selectRows("employees",{select:"id,employee_code,name,status",filters:{status:"Active"},order:"employee_code:asc",limit:500});
+      return NextResponse.json({success:true,data:rows.map(row=>({id:row.id,code:row.employee_code,name:row.name}))},{headers:{"Cache-Control":"no-store"}});
+    }
+    if(mode==="delivery-history"){
+      const conversationId=clean(request.nextUrl.searchParams.get("conversationId"),100);
+      if(!/^[0-9a-f-]{36}$/i.test(conversationId))return deny("Invalid conversation ID.",400);
+      const rows=await selectRows("whatsapp_client_outbox",{select:"id,status,source,attempt_count,last_error,created_at,sent_at",filters:{conversation_id:conversationId},order:"created_at:desc",limit:30});
+      return NextResponse.json({success:true,data:rows},{headers:{"Cache-Control":"no-store"}});
+    }
     if (mode === "conversations") {
       return NextResponse.json({ success: true, data: await storeRequest("clientList", { limit: 150 }) }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -320,6 +330,15 @@ export async function POST(request: NextRequest) {
     const conversationId = clean(body.conversationId, 100);
     if (!conversationId) return deny("Conversation ID is required.", 400);
 
+    if(action==="conversation-settings"){
+      const payload:Row={conversationId};
+      if("assignedEmployeeId" in body){if(roleOf(user)!=="admin")return deny("Only Admin can assign conversations.",403);payload.assignedEmployeeId=body.assignedEmployeeId;}
+      if("autoReplyEnabled" in body)payload.autoReplyEnabled=body.autoReplyEnabled;
+      if("replyLanguage" in body)payload.replyLanguage=body.replyLanguage;
+      const data=await inboxControl("update",payload,"conversationSettings");
+      if(!data?.ok)return deny(clean(data?.reason||"Settings not saved.",300),409);
+      return NextResponse.json({success:true,data},{headers:{"Cache-Control":"no-store"}});
+    }
     if (action === "reply") {
       const message = clean(body.message, 4000);
       if (!message) return deny("Reply message is required.", 400);

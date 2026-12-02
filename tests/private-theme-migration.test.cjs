@@ -47,10 +47,11 @@ test("finance aliases and high-traffic palettes have one central owner", () => {
 
 test("WhatsApp pages inherit the central private theme without changing delivery APIs", () => {
   const layout = read("app/admin/whatsapp/layout.tsx");
-  const pairing = read("app/admin/whatsapp/page.tsx");
-  const operations = read("app/admin/whatsapp/operations/page.tsx");
+  const pairing = read("components/whatsapp-account-inbox.tsx");
+  const operations = read("components/whatsapp-operations-panel.tsx");
   assert.match(layout, /lv-wa-workspace/);
-  assert.match(layout, /lv-wa-nav-link/);
+  assert.match(read("components/whatsapp-dashboard.tsx"), /lv-wa-center-nav/);
+  assert.match(layout, /whatsapp-center.css/);
   for (const selector of [".lv-wa-workspace",".lv-wa-card",".lv-wa-badge",".lv-wa-conversation",".lv-wa-qr-row",".lv-wa-inbox-grid",".lv-wa-operations-page",".lv-wa-tab",".lv-wa-table"]) {
     assert.ok(theme.includes(selector), "Central WhatsApp theme is missing " + selector);
   }

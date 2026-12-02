@@ -91,8 +91,9 @@ const clientOutboxSendMarker = String.raw`    const sentIds = []
 
     const sentText = await sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
     const textMessageId = String(sentText?.key?.id || '')
-    if (textMessageId) sentIds.push(textMessageId)
-    const messageId = textMessageId || sentIds[0] || ''`
+    if (!textMessageId) throw Error('Missing provider text acknowledgement ID')
+    sentIds.push(textMessageId)
+    const messageId = textMessageId`
 
 const clientOutboxSendReplacement = String.raw`    const sentIds = []
     const baseKey = 'client-outbox:' + String(row.dedupe_key || row.id || '')
@@ -109,8 +110,9 @@ const clientOutboxSendReplacement = String.raw`    const sentIds = []
         },
         mediaMessageId ? { messageId: mediaMessageId } : undefined,
       )
-      const mediaId = String(sentMedia?.key?.id || mediaMessageId || '')
-      if (mediaId) sentIds.push(mediaId)
+      const mediaId = String(sentMedia?.key?.id || '')
+      if (!mediaId) throw Error('Missing provider media acknowledgement ID')
+      sentIds.push(mediaId)
     }
 
     const textMessageIdHint = await stableWhatsAppMessageId('text:' + baseKey)
@@ -119,7 +121,7 @@ const clientOutboxSendReplacement = String.raw`    const sentIds = []
       { text: String(row.message || '').slice(0, 4000) },
       textMessageIdHint ? { messageId: textMessageIdHint } : undefined,
     )
-    const textMessageId = String(sentText?.key?.id || textMessageIdHint || '')
+    const textMessageId = String(sentText?.key?.id || '')
     if (textMessageId) sentIds.push(textMessageId)
     const messageId = textMessageId || sentIds[0] || ''`
 

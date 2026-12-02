@@ -25,6 +25,9 @@ type Conversation = {
   verified_at?: string | null;
   unread_count?: number;
   last_message_at?: string | null;
+  assigned_employee_id?:string|null;
+  auto_reply_enabled?:boolean;
+  reply_language?:string;
 };
 type Message = {
   id: string;
@@ -175,6 +178,11 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
   const replyRequest=useRef<{id:string;conversationId:string;body:string}|null>(null);
   const replyInFlight=useRef(false);
   const [replyNotice,setReplyNotice]=useState("");
+  const [assignees,setAssignees]=useState<Array<{id:string;code:string;name:string}>>([]);
+  const [settingsBusy,setSettingsBusy]=useState(false);
+  const [deliveryHistory,setDeliveryHistory]=useState<Array<{id:string;status:string;source:string;attempt_count:number;last_error?:string;created_at?:string;sent_at?:string}>>([]);
+  const [historyError,setHistoryError]=useState("");
+  useEffect(()=>{if(view!=="inbox")return;let live=true;fetch("/api/admin/whatsapp/client?mode=assignees",{cache:"no-store"}).then(r=>r.json()).then(j=>{if(live&&j.success)setAssignees(j.data||[]);}).catch(()=>{});return()=>{live=false;};},[view]);
   const [sending, setSending] = useState(false);
   const [inboxError, setInboxError] = useState("");
   const statusRequestInFlight = useRef<AbortController | null>(null);
@@ -250,6 +258,7 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
       setMessages(Array.isArray(json.data) ? json.data : []);
       setInboxError("");
       // Fetching history is read-only; explicit Mark read is separate.
+      try{const r=await fetch(`/api/admin/whatsapp/client?mode=delivery-history&conversationId=${encodeURIComponent(id)}`,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"History unavailable");if(generation===messageGeneration.current&&selectedIdRef.current===id){setDeliveryHistory(j.data||[]);setHistoryError("");}}catch(e){if(generation===messageGeneration.current&&selectedIdRef.current===id)setHistoryError("Delivery history unavailable.");}
     } catch (err: any) {
       if(generation===messageGeneration.current && selectedIdRef.current===id)setInboxError(String(err?.message || "Could not load messages."));
     }
@@ -320,6 +329,10 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
   async function changeAutomation(enabled:boolean){
     if(automationBusy||accountRole!=="admin"||!window.confirm((enabled?"Enable":"Disable")+" automatic replies? Maintenance mode will remain unchanged."))return;
     setAutomationBusy(true);try{const r=await fetch("/api/admin/whatsapp/client",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"automation-settings",enabled})});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Setting failed");setAutomation(j.data);setAutomationError("");}catch(e){setAutomationError(e instanceof Error?e.message:"Setting failed");}finally{setAutomationBusy(false);}
+  }
+  async function saveConversationSettings(changes:Record<string,unknown>){
+    if(!selectedId||settingsBusy)return;const target=selectedId;setSettingsBusy(true);
+    try{const r=await fetch("/api/admin/whatsapp/client",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"conversation-settings",conversationId:target,...changes})});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Could not save settings");setConversations(rows=>rows.map(row=>row.id===target?{...row,assigned_employee_id:j.data.assignedEmployeeId,auto_reply_enabled:j.data.autoReplyEnabled,reply_language:j.data.replyLanguage}:row));}catch(e){setInboxError(e instanceof Error?e.message:"Could not save settings");}finally{setSettingsBusy(false);}
   }
   async function setHandoff(enabled: boolean) {
     if (!selectedId) return;
@@ -398,7 +411,7 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
           <aside className="lv-wa-conversations" aria-label="Client conversations" style={{ borderRight: "1px solid var(--lv-border-default)", background: "var(--lv-surface-muted)", overflowY: "auto", maxHeight: 680 }}>
             <div className="lv-wa-inbox-filters"><input aria-label="Search conversations" placeholder="Search client, project or phone" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filter conversations" value={inboxFilter} onChange={e=>setInboxFilter(e.target.value)}><option value="all">All conversations</option><option value="unread">Unread</option><option value="handoff">Human handoff</option><option value="unverified">Unverified</option></select></div>
             {!conversations.length ? <div style={{ padding: 22, color: "var(--lv-text-muted)", lineHeight: 1.6 }}>No client conversations yet. Once the central Admin number is paired, incoming client messages will appear here.</div> : conversations.filter(row=>[row.client_name,row.project_code,row.phone_number].join(" ").toLowerCase().includes(search.trim().toLowerCase())&&(inboxFilter==="all"||inboxFilter==="unread"&&Number(row.unread_count||0)>0||inboxFilter==="handoff"&&row.human_handoff||inboxFilter==="unverified"&&!row.verified_at)).map((row) => (
-              <button className={`lv-wa-conversation ${row.id === selectedId ? "is-selected" : ""}`} type="button" aria-pressed={row.id === selectedId} key={row.id} onClick={() => {if(selectedIdRef.current!==row.id){messageGeneration.current+=1;selectedIdRef.current=row.id;setMessages([]);setReply("");setReplyNotice("");setSelectedId(row.id);}}} style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--lv-border-default)", padding: "14px 16px", cursor: "pointer", background: row.id === selectedId ? "var(--lv-surface-panel)" : "transparent" }}>
+              <button className={`lv-wa-conversation ${row.id === selectedId ? "is-selected" : ""}`} type="button" aria-pressed={row.id === selectedId} key={row.id} onClick={() => {if(selectedIdRef.current!==row.id){messageGeneration.current+=1;selectedIdRef.current=row.id;setMessages([]);setDeliveryHistory([]);setHistoryError("");setReply("");setReplyNotice("");setSelectedId(row.id);}}} style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--lv-border-default)", padding: "14px 16px", cursor: "pointer", background: row.id === selectedId ? "var(--lv-surface-panel)" : "transparent" }}>
                 <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ color: "var(--lv-text-strong)" }}>{row.client_name || row.phone_number || "Unknown client"}</strong>
                   {Number(row.unread_count || 0) > 0 ? <span style={{ minWidth: 22, height: 22, borderRadius: 999, background: "#0f172a", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800 }}>{row.unread_count}</span> : null}
@@ -426,6 +439,12 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
                   <button type="button" className="lv-wa-control" disabled={readBusy||!messages.some(m=>m.direction==="inbound"&&m.sent_at)} onClick={()=>void markRead()}>Mark read</button>
                 </div>
 
+                <div className="lv-wa-filter-row" style={{margin:"0 14px 10px"}}>
+                  <label>Assigned employee <select disabled={accountRole!=="admin"||settingsBusy} value={selected.assigned_employee_id||""} onChange={e=>void saveConversationSettings({assignedEmployeeId:e.target.value||null})}><option value="">Unassigned</option>{assignees.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+                  <label>Auto-reply language <select disabled={settingsBusy} value={selected.reply_language||"auto"} onChange={e=>void saveConversationSettings({replyLanguage:e.target.value})}><option value="auto">Automatic</option><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+                  <label><input type="checkbox" checked={selected.auto_reply_enabled!==false} disabled={settingsBusy} onChange={e=>void saveConversationSettings({autoReplyEnabled:e.target.checked})}/> Allow automatic replies for this conversation</label>
+                  <small>Assignment is an internal responsibility label, not a new access permission. Project notification opt-in stays in the project record.</small>
+                </div>
                 <div className="lv-wa-messages" style={{ flex: 1, padding: 18, background: "var(--lv-surface-muted)", overflowY: "auto", maxHeight: 500 }}>
                   {!messages.length ? <div style={{ color: "var(--lv-text-muted)" }}>No messages yet.</div> : messages.map((message) => (
                     <div key={message.id} style={{ display: "flex", justifyContent: message.direction === "outbound" ? "flex-end" : "flex-start", marginBottom: 10 }}>
@@ -437,10 +456,12 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
                   ))}
                 </div>
 
+                <details style={{margin:"10px 14px"}}><summary>Recent outgoing delivery history ({deliveryHistory.length})</summary>{historyError&&<p role="alert">{historyError}</p>}{deliveryHistory.map(item=><div key={item.id} style={{padding:"7px 0",borderBottom:"1px solid var(--lv-border-default)",fontSize:12}}><strong>{item.status==="sent"?"Recorded sent":item.status==="review"?"Review required":item.status}</strong> · {item.source} · {when(item.sent_at||item.created_at)} · {item.attempt_count} attempts{item.last_error&&<div>{item.last_error}</div>}</div>)}<small>Recorded sent is not proof of recipient delivery or read.</small></details>
+                <div style={{padding:"0 14px"}}><label>Quick reply (draft only) <select value="" onChange={e=>{if(e.target.value)setReply(e.target.value);}} disabled={sending}><option value="">Choose a draft</option><option value="Thank you for contacting LAND VIEW. Our team will review your request.">Acknowledgement · English</option><option value="LAND VIEW-এ যোগাযোগ করার জন্য ধন্যবাদ। আমাদের টিম আপনার অনুরোধটি পর্যালোচনা করবে।">Acknowledgement · বাংলা</option><option value="Please share your File ID so that we can check your project.">Request File ID · English</option><option value="অনুগ্রহ করে আপনার ফাইল আইডি জানান, যাতে আমরা প্রকল্পের তথ্য যাচাই করতে পারি।">Request File ID · বাংলা</option></select></label></div>
                 {replyNotice&&<p role="status" style={{padding:"0 14px"}}>{replyNotice}</p>}
                 {!selected.human_handoff&&<p style={{padding:"0 14px",color:"var(--lv-text-muted)"}}>Take over this conversation before writing a manual reply.</p>}
                 <div className="lv-wa-composer" style={{ padding: 14, borderTop: "1px solid var(--lv-border-default)", display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  <textarea disabled={siteState?.sendingPaused !== false||automation?.paused!==false||!selected.human_handoff} className="lv-wa-field lv-wa-reply" aria-label="Reply to selected WhatsApp conversation" value={reply} onChange={(event) => setReply(event.target.value)} placeholder={siteState?.sendingPaused!==false?"Sending disabled during maintenance":"Reply to this client on WhatsApp…"} rows={3} maxLength={4000} style={{ flex: 1, resize: "vertical", minHeight: 70, border: "1px solid #cbd5e1", borderRadius: 10, padding: 11, font: "inherit" }} />
+                  <textarea disabled={sending} className="lv-wa-field lv-wa-reply" aria-label="Reply to selected WhatsApp conversation" value={reply} onChange={(event) => setReply(event.target.value)} placeholder={siteState?.sendingPaused!==false?"Draft only — sending disabled during maintenance":"Reply to this client on WhatsApp…"} rows={3} maxLength={4000} style={{ flex: 1, resize: "vertical", minHeight: 70, border: "1px solid #cbd5e1", borderRadius: 10, padding: 11, font: "inherit" }} />
                   <button className="lv-wa-btn lv-wa-send" data-lv-button="primary" type="button" onClick={sendReply} disabled={sending || !reply.trim() || siteState?.sendingPaused !== false||automation?.paused!==false||!selected.human_handoff} style={{ border: 0, background: "#0f172a", color: "#fff", borderRadius: 10, padding: "11px 16px", fontWeight: 800, cursor: "pointer", opacity: sending || !reply.trim() ? .55 : 1 }}>
                     {siteState?.sendingPaused!==false?"Paused":sending?"Sending…":"Send"}
                   </button>

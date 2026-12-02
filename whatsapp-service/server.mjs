@@ -803,7 +803,8 @@ function invoiceReceiptText(bundle) {
   return lines.join('\n').slice(0, 3900)
 }
 
-function menuText(context) {
+function menuText(context,language='en') {
+  if(language==='bn')return ['স্বাগতম *LAND VIEW Architects & Engineers*।',context?.project?.projectCode?'ফাইল: *'+context.project.projectCode+'*':'','নিচের নম্বর লিখে পাঠান:','১. প্রকল্পের অবস্থা','২. সর্বশেষ সাইট ভিজিট','৩. বিল ও বকেয়া','৪. বিলের বিস্তারিত','৫. পেমেন্টের ইতিহাস','৬. ইনভয়েস / রসিদ','৭. ক্লায়েন্ট পোর্টাল ও নথি','৮. আমাদের টিমের সাথে কথা বলুন','মেনু দেখতে *মেনু* লিখুন।'].filter(Boolean).join('\n')
   const name = context?.conversation?.clientName || context?.client?.name || ''
   const code = context?.project?.projectCode || context?.conversation?.projectCode || ''
   return [
@@ -884,8 +885,11 @@ async function handleClientInbound(event, sock) {
     if(automation?.effective!==true)continue
     const reply = (id,body)=>queueAutoReply(id,body,String(message.key.id).slice(0,150))
 
-    const command = normalizedCommand(body)
-    const fileIdLike = /(?:^|\b)lv\s*[- ]?\s*\d{1,6}(?:\b|$)/i.test(body) || /^\d{1,6}$/.test(body.trim())
+    if(inbound?.conversation?.autoReplyEnabled===false)continue
+    const language=inbound?.conversation?.replyLanguage==='bn'?'bn':inbound?.conversation?.replyLanguage==='en'?'en':/[\u0980-\u09ff]/.test(body)?'bn':'en'
+    const normalized=normalizedCommand(body).replace(/[০-৯]/g,c=>String('০১২৩৪৫৬৭৮৯'.indexOf(c)))
+    const command=({'মেনু':'menu','সাহায্য':'help','প্রকল্পের অবস্থা':'1','সাইট ভিজিট':'2','বকেয়া':'3','বিল':'3','পেমেন্ট':'5','রসিদ':'6','পোর্টাল':'7','মানুষের সাথে কথা':'8'}[normalized]||normalized)
+    const fileIdLike = /(?:^|\b)lv\s*[- ]?\s*\d{1,6}(?:\b|$)/i.test(body) || (/^\d{1,6}$/.test(normalized)&&!(/^[1-8]$/.test(normalized)))
 
     if (!inbound?.verified) {
       // The Admin Bot can also receive non-client chats. Never auto-reply unless the
@@ -901,12 +905,12 @@ async function handleClientInbound(event, sock) {
     }
 
     if (fileIdLike) {
-      await reply(conversationId, `✅ File *${inbound.project.projectCode}* verified for this WhatsApp number.\n\n${menuText(inbound)}`)
+      await reply(conversationId, `✅ File *${inbound.project.projectCode}* verified for this WhatsApp number.\n\n${menuText(inbound,language)}`)
       continue
     }
 
     if (!body || ['hi', 'hello', 'hey', 'menu', 'help', 'start', 'assalamu alaikum', 'salam', 'আসসালামু আলাইকুম'].includes(command)) {
-      await reply(conversationId, menuText(inbound))
+      await reply(conversationId, menuText(inbound,language))
       continue
     }
 
@@ -951,7 +955,7 @@ async function handleClientInbound(event, sock) {
       continue
     }
 
-    await reply(conversationId, `I can help with your LAND VIEW project.\n\n${menuText(inbound)}`)
+    await reply(conversationId, `I can help with your LAND VIEW project.\n\n${menuText(inbound,language)}`)
   }
 }
 
@@ -975,13 +979,18 @@ async function processClientOutboxOnce() {
   if (!sock || clientSession.state.connection !== 'open') return false
   const row = await store('clientOutboxNext')
   if (!row?.id) return false
+  const claim={id:row.id,attemptCount:row.attempt_count}
+  let deliveryStarted=false
   try {
+    const preflight=await store('clientOutboxPreflight',claim)
+    if(!preflight?.ok){await store(preflight?.retry?'clientOutboxRetry':'clientOutboxSuppress',{...claim,error:preflight?.reason||'Delivery policy denied'});return true}
+    if(row.source==='bot-auto'&&String(process.env.WHATSAPP_CLIENT_AUTO_REPLY_ENABLED||'false').trim().toLowerCase()!=='true'){await store('clientOutboxSuppress',{...claim,error:'Hosting auto-reply safeguard disabled'});return true}
     const recipientPhone = phoneFromPnJid(row.to_jid)
     if (recipientPhone) {
       const registration = await sock.onWhatsApp(recipientPhone)
       const registered = Array.isArray(registration) && registration.some((item) => item?.exists)
       if (!registered) {
-        await store('clientOutboxRetry', { id: row.id, attemptCount: 10, error: 'Client phone number is not registered on WhatsApp.' })
+        await store('clientOutboxSuppress', { ...claim, error: 'Client phone number is not registered on WhatsApp.' })
         logger.warn({ outboxId: row.id }, 'Client WhatsApp delivery rejected: number is not registered')
         return true
       }
@@ -989,17 +998,23 @@ async function processClientOutboxOnce() {
 
     const jid = String(row.to_jid)
     const media = queuedClientMedia(row.media_json)
+    if(Array.isArray(row.media_json)&&row.media_json.length!==media.length)throw Error('Invalid or incomplete media; nothing was sent.')
+    const finalPolicy=await store('clientOutboxPreflight',claim)
+    if(!finalPolicy?.ok){await store(finalPolicy?.retry?'clientOutboxRetry':'clientOutboxSuppress',{...claim,error:finalPolicy?.reason||'Delivery policy denied'});return true}
+    if(sendingPaused()) {await store('clientOutboxRetry',{...claim,error:'Maintenance paused'});return true}
     const isSiteVisit = row.source === 'site-visit' || String(row.dedupe_key || '').startsWith('client-site-visit:')
     if (isSiteVisit) {
       if (Array.isArray(row.media_json) && row.media_json.length !== media.length) {
         throw new Error('Site Visit photo data is invalid or incomplete; notification was not sent.')
       }
+      deliveryStarted=true
       const sent = await sendCaptionedPhotos(sock.sendMessage.bind(sock), jid, String(row.message || '').slice(0, 4000), media, 'client-site-visit:' + row.id)
       if (!sent.messageIds.length) throw new Error('Site Visit notification returned no message ID.')
-      await store('clientOutboxSent', { id: row.id, messageId: sent.messageIds[0] })
+      await store('clientOutboxSent', { ...claim, messageId: sent.messageIds[0] })
       logger.info({ outboxId: row.id, messageId: sent.messageIds[0], mediaCount: media.length }, 'Client Site Visit WhatsApp message sent')
       return true
     }
+    deliveryStarted=true
     const sentIds = []
 
     for (const item of media) {
@@ -1017,11 +1032,12 @@ async function processClientOutboxOnce() {
     if (textMessageId) sentIds.push(textMessageId)
     const messageId = textMessageId || sentIds[0] || ''
 
-    await store('clientOutboxSent', { id: row.id, messageId })
+    if(!messageId)throw Error('Missing provider acknowledgement ID')
+    await store('clientOutboxSent', { ...claim, messageId })
     logger.info({ outboxId: row.id, messageId, mediaCount: media.length }, 'Client WhatsApp message sent')
   } catch (error) {
     const reason = String(error?.message || error).slice(0, 1000)
-    await store('clientOutboxRetry', { id: row.id, attemptCount: row.attempt_count, error: reason }).catch(() => null)
+    await store(deliveryStarted?'clientOutboxReview':'clientOutboxRetry', { ...claim, error: reason }).catch(() => null)
     clientSession.state.lastError = reason
     logger.error({ outboxId: row.id, err: reason }, 'Client WhatsApp send failed')
   }

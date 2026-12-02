@@ -78,6 +78,7 @@ function StatusBadge({ value }: { value: string }) {
     pending: { bg: "#fef3c7", color: "var(--lv-warning)", label: "Queued" },
     sending: { bg: "#dbeafe", color: "var(--lv-info)", label: "Sending" },
     failed: { bg: "#fee2e2", color: "var(--lv-danger)", label: "Failed" },
+    review: { bg: "#fef3c7", color: "var(--lv-warning)", label: "Review required" },
     suppressed: { bg: "#f1f5f9", color: "var(--lv-text-secondary)", label: "Suppressed" },
   };
   const state = map[key] || { bg: "#f1f5f9", color: "var(--lv-text-secondary)", label: value || "Unknown" };
@@ -269,7 +270,7 @@ export default function WhatsAppOperationsPanel({view,paused}:{view:"delivery"|"
         ))}
       </div>
 
-      {view!=="routing" && <div className="lv-wa-filter-row"><input aria-label="Search delivery messages" placeholder="Search messages, project or error" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Queue" value={queueFilter} onChange={e=>setQueueFilter(e.target.value)}><option value="all">All outboxes</option><option value="finance">Finance</option><option value="site">Legacy site</option><option value="client">Client</option></select><select aria-label="Delivery status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="pending">Queued</option><option value="sending">Sending</option><option value="failed">Failed</option><option value="sent">Sent</option><option value="suppressed">Suppressed</option></select><small>Recent outbox records only; see Overview for exact totals.</small></div>}
+      {view!=="routing" && <div className="lv-wa-filter-row"><input aria-label="Search delivery messages" placeholder="Search messages, project or error" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Queue" value={queueFilter} onChange={e=>setQueueFilter(e.target.value)}><option value="all">All outboxes</option><option value="finance">Finance</option><option value="site">Legacy site</option><option value="client">Client</option></select><select aria-label="Delivery status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="pending">Queued</option><option value="sending">Sending</option><option value="failed">Failed</option><option value="review">Review required</option><option value="sent">Sent</option><option value="suppressed">Suppressed</option></select><small>Recent outbox records only; see Overview for exact totals.</small></div>}
       {tab === "overview" ? (
         <>
           <div style={{ marginTop: 18, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12 }}>

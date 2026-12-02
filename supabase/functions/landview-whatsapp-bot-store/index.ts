@@ -189,11 +189,7 @@ async function handle(action: string, input: Record<string, unknown>) {
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ status: "pending", updated_at: new Date().toISOString(), last_error: "Recovered after interrupted sender process." }),
     });
-    await db(`whatsapp_client_outbox?status=eq.sending&updated_at=lt.${encodeURIComponent(stale)}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "pending", updated_at: new Date().toISOString(), last_error: "Recovered after interrupted sender process." }),
-    }).catch(() => null);
+    await db("rpc/landview_whatsapp_client_delivery",{method:"POST",body:JSON.stringify({p_action:"recover",p_input:{}})}).catch(()=>null);
     return { ok: true };
   }
   if (action === "outboxNext") {
@@ -307,6 +303,8 @@ async function handle(action: string, input: Record<string, unknown>) {
       conversation: {
         id: conversation.id,
         humanHandoff: Boolean(conversation.human_handoff),
+        autoReplyEnabled: conversation.auto_reply_enabled !== false,
+        replyLanguage: conversation.reply_language || "auto",
         clientName: conversation.client_name || "",
         projectCode: conversation.project_code || "",
       },
@@ -341,7 +339,7 @@ async function handle(action: string, input: Record<string, unknown>) {
 
   if (action === "clientList") {
     const limit = Math.max(1, Math.min(200, Math.trunc(Number(input.limit || 100))));
-    return await db(`whatsapp_client_conversations?select=id,wa_jid,phone_number,client_id,project_id,client_name,project_code,status,human_handoff,verified_at,unread_count,last_message_at,last_inbound_at,last_outbound_at,created_at,updated_at&order=last_message_at.desc.nullslast&limit=${limit}`, { method: "GET" });
+    return await db(`whatsapp_client_conversations?select=id,wa_jid,phone_number,client_id,project_id,client_name,project_code,status,human_handoff,verified_at,unread_count,last_message_at,last_inbound_at,last_outbound_at,created_at,updated_at,assigned_employee_id,auto_reply_enabled,reply_language&order=last_message_at.desc.nullslast&limit=${limit}`, { method: "GET" });
   }
 
   if (action === "clientMessages") {
@@ -428,28 +426,16 @@ async function handle(action: string, input: Record<string, unknown>) {
     return claimed?.[0] || null;
   }
 
-  if (action === "clientOutboxSent") {
-    const id = keyPart(input.id, 100);
-    const messageId = clean(input.messageId, 500) || null;
-    const rows = await db(`whatsapp_client_outbox?select=*&id=eq.${encodeURIComponent(id)}&limit=1`, { method: "GET" }) as any[];
-    const row = rows?.[0];
-    if (!row) throw new Error("Client outbox message not found.");
-    const now = new Date().toISOString();
-    await db(`whatsapp_client_outbox?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "sent", provider_message_id: messageId, last_error: null, sent_at: now, updated_at: now }) });
-    if (row.conversation_id) {
-      await db("whatsapp_client_messages", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ conversation_id: row.conversation_id, wa_message_id: messageId, direction: "outbound", message_type: "text", body: row.message, sender_jid: "LAND_VIEW", delivery_status: "sent", sent_at: now, metadata: { source: row.source || "outbox" } }]) });
-      await db(`whatsapp_client_conversations?id=eq.${encodeURIComponent(row.conversation_id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_message_at: now, last_outbound_at: now, updated_at: now }) });
-    }
-    return { ok: true };
-  }
-
-  if (action === "clientOutboxRetry") {
-    const id = keyPart(input.id, 100);
-    const attempts = Math.max(1, Math.trunc(Number(input.attemptCount || 1)));
-    const terminal = attempts >= 10;
-    const delayMs = Math.min(15 * 60_000, 15_000 * Math.pow(2, Math.min(6, attempts - 1)));
-    await db(`whatsapp_client_outbox?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: terminal ? "failed" : "pending", last_error: clean(input.error, 1000) || "WhatsApp send failed.", next_attempt_at: new Date(Date.now() + delayMs).toISOString(), updated_at: new Date().toISOString() }) });
-    return { ok: true, terminal };
+  if (["clientOutboxSent","clientOutboxRetry","clientOutboxReview","clientOutboxPreflight","clientOutboxSuppress"].includes(action)) {
+    const operation=({clientOutboxSent:"sent",clientOutboxRetry:"retry",clientOutboxReview:"review",clientOutboxPreflight:"preflight",clientOutboxSuppress:"suppress"} as Record<string,string>)[action];
+    const id=keyPart(input.id,100);
+    let attemptCount=Number(input.attemptCount);
+    // Older sender processes cannot safely attest a send outcome. During the
+    // upgrade only the paused service is running; leave uncertain claims held.
+    if(!Number.isInteger(attemptCount)||attemptCount<1)throw Error("Current outbox claim is required.");
+    const result=await db("rpc/landview_whatsapp_client_delivery",{method:"POST",body:JSON.stringify({p_action:operation,p_input:{id,attemptCount,messageId:clean(input.messageId,500),error:clean(input.error,1000)}})}) as any;
+    if(operation!=="preflight"&&!result?.ok)throw Error("Client outbox claim no longer current.");
+    return result;
   }
 
   throw new Error("Unsupported action.");
