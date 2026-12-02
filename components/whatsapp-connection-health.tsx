@@ -1,0 +1,21 @@
+"use client";
+import { useEffect,useState } from "react";
+type Health={session_id:string;connection_state:string;state_changed_at?:string;last_connected_at?:string;last_disconnect_at?:string;last_heartbeat_at?:string;lease_active:boolean;expires_at?:string;connections_24h:number;disconnects_24h:number;conflicts_24h:number;recent_events?:Array<{event:string;created_at:string}>};
+const fmt=(v?:string)=>v?new Date(v).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"}):"—";
+const label=(value:string)=>value.replaceAll("_"," ");
+export default function WhatsAppConnectionHealth({employees,selectedEmployee,onSelect}:{employees:Array<{employeeId:string;name:string}>;selectedEmployee:string;onSelect:(id:string)=>void}){
+ const [rows,setRows]=useState<Health[]>([]);const [error,setError]=useState("");const [checked,setChecked]=useState(false);
+ useEffect(()=>{let live=true;let running=false;const refresh=async()=>{if(running||document.visibilityState!=="visible")return;running=true;try{const r=await fetch("/api/admin/whatsapp?mode=connection_health",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(25000)});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Unavailable");if(live){setRows(j.data||[]);setChecked(true);setError("");}}catch{if(live)setError("Connection health unavailable; last known status may be outdated.");}finally{running=false;}};
+ void refresh();const t=window.setInterval(refresh,20000);document.addEventListener("visibilitychange",refresh);return()=>{live=false;window.clearInterval(t);document.removeEventListener("visibilitychange",refresh);};
+ },[]);
+ const accounts=[{employeeId:"EMP-0002",name:"Shared Admin"},...employees.filter(e=>e.employeeId!=="EMP-0002")];
+ const health=(id:string)=>id==="EMP-0002"?rows.find(r=>r.session_id==="land-view-site-visits"):rows.find(r=>r.session_id==="land-view-employee-"+id.toLowerCase());
+ const selected=selectedEmployee?health(selectedEmployee):undefined;
+ return <section className="lv-wa-card" style={{marginTop:22,border:"1px solid var(--lv-border-default)",borderRadius:16,padding:18,background:"var(--lv-surface-panel)"}}>
+ <h2 style={{margin:"0 0 8px",fontSize:20}}>Connection health</h2>
+ <p style={{margin:"0 0 12px",color:"var(--lv-text-muted)"}}>Read-only status from the session owner. Checking the list does not start connections or expose QR codes. Times are Bangladesh time; counts reflect observed transitions during the last 24 hours.</p>
+ {error&&<p role="alert">{error}</p>}{!checked&&!error&&<p>Loading diagnostics…</p>}
+ <div style={{overflowX:"auto"}}><table style={{borderCollapse:"collapse",width:"100%",minWidth:660,textAlign:"left",fontSize:13}}><thead><tr>{["Employee","Session state","Last heartbeat","Connections","Disconnects","Conflicts"].map(s=><th key={s} style={{padding:10,borderBottom:"1px solid var(--lv-border-default)"}}>{s}</th>)}</tr></thead><tbody>{accounts.map(a=>{const h=health(a.employeeId);const owned=h?.lease_active&&Date.parse(h.expires_at||"")>Date.now();const state=error?"unverified":!h?"not observed":owned?label(h.connection_state):"owner offline";return <tr key={a.employeeId}><td style={{padding:10,borderBottom:"1px solid var(--lv-border-default)"}}>{a.employeeId==="EMP-0002"?<strong>{a.employeeId}</strong>:<button type="button" onClick={()=>onSelect(a.employeeId)} style={{color:"var(--lv-text-primary)",border:0,background:"transparent",padding:0,cursor:"pointer",fontWeight:700,textDecoration:"underline"}}>{a.employeeId}</button>}<div style={{color:"var(--lv-text-muted)"}}>{a.name}</div></td>{[state,fmt(h?.last_heartbeat_at),h?.connections_24h??"—",h?.disconnects_24h??"—",h?.conflicts_24h??"—"].map((v,i)=><td key={i} style={{padding:10,borderBottom:"1px solid var(--lv-border-default)",whiteSpace:"nowrap"}}>{v}</td>)}</tr>})}</tbody></table></div>
+ {selected&&<div style={{marginTop:16}}><strong>{selectedEmployee} · Recent connection events</strong><p>Last connected: {fmt(selected.last_connected_at)} · Last disconnected: {fmt(selected.last_disconnect_at)}</p><div style={{display:"grid",gap:6}}>{(selected.recent_events||[]).map((e,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",gap:10,borderBottom:"1px solid var(--lv-border-default)",padding:"6px 0"}}><span>{label(e.event)}</span><span>{fmt(e.created_at)}</span></div>)}</div></div>}
+ </section>;
+}

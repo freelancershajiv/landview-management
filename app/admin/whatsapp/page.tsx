@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import EmployeeWhatsAppConnect from "@/components/employee-whatsapp-connect";
+import WhatsAppConnectionHealth from "@/components/whatsapp-connection-health";
 
 type PairState = {
   connection: string;
@@ -89,7 +90,7 @@ function BotCard({
     : state?.connection === "logged_out" ? "PAIRING"
     : offlineStates.includes(state?.connection || "") ? "OFFLINE" : "STARTING";
   const details = error || (!state?.paired && offlineStates.includes(state?.connection || "") ? String(state?.lastError || "").slice(0, 300) : "");
-  const canReset = allowReset && Boolean(state) && !loading && !["resetting","service_waking","conflict_backoff","status_unavailable","service_error"].includes(state?.connection||"");
+  const canReset = allowReset && Boolean(state) && !loading && !["resetting","service_waking","conflict_backoff","status_unavailable","service_error","lease_waiting"].includes(state?.connection||"");
   return (
     <section className="lv-wa-card lv-wa-bot-card" style={{ border: "1px solid var(--lv-border-default)", borderRadius: 16, background: "var(--lv-surface-panel)", padding: 22, boxShadow: "0 8px 30px rgba(15,23,42,.05)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
@@ -354,6 +355,7 @@ export default function WhatsAppPage() {
       </div>
 
       {accountRole==="admin" && <section className="lv-wa-card" style={{marginTop:22,border:"1px solid var(--lv-border-default)",borderRadius:16,padding:18,background:"var(--lv-surface-panel)"}}><h2 style={{margin:"0 0 8px",fontSize:20}}>Employee WhatsApp accounts</h2><p style={{color:"var(--lv-text-muted)",margin:"0 0 12px"}}>Select an active employee to inspect their linked device or request a new QR. No other session will be reset.</p><label htmlFor="employee-wa-select">Employee account</label><select id="employee-wa-select" value={selectedEmployee} onChange={e=>setSelectedEmployee(e.target.value)} style={{display:"block",width:"100%",maxWidth:420,margin:"8px 0 14px",padding:10,color:"var(--lv-text-primary)",background:"var(--lv-surface-panel)",border:"1px solid var(--lv-border-default)",borderRadius:8}}><option value="">Select employee</option>{employees.map(e=><option key={e.employeeId} value={e.employeeId}>{e.employeeId} · {e.name}</option>)}</select>{accountsError&&<p role="alert">{accountsError}</p>}{selectedEmployee&&<EmployeeWhatsAppConnect key={selectedEmployee} employeeId={selectedEmployee}/>}</section>}
+      {accountRole==="admin" && <WhatsAppConnectionHealth employees={employees} selectedEmployee={selectedEmployee} onSelect={setSelectedEmployee}/>}
       <section className="lv-wa-card lv-wa-inbox-card" style={{ marginTop: 22, border: "1px solid var(--lv-border-default)", borderRadius: 16, background: "var(--lv-surface-panel)", overflow: "hidden", boxShadow: "0 8px 30px rgba(15,23,42,.05)" }}>
         <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--lv-border-default)", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
           <div>

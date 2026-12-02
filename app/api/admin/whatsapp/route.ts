@@ -193,6 +193,14 @@ export async function GET(request: NextRequest) {
   try {
     const user = await requireAdminOrManager(request);
     const mode = String(request.nextUrl.searchParams.get("mode") || "status").trim().toLowerCase();
+    if (mode === "connection_health") {
+      if (roleOf(user) !== "admin") return deny("Admin access is required.",403);
+      const {token}=botConfig();
+      const response=await fetch("https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-session-control",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({action:"diagnostics"}),cache:"no-store",signal:AbortSignal.timeout(20000)});
+      const result=await response.json().catch(()=>null);
+      if(!response.ok||!result?.success)return deny("Connection health temporarily unavailable.",503);
+      return NextResponse.json({success:true,data:result.data},{headers:{"Cache-Control":"no-store"}});
+    }
     if (mode === "employees") {
       if (roleOf(user) !== "admin") return deny("Admin access is required.",403);
       const rows = await selectRows("employees", {select:"employee_code,name,status",filters:{status:"Active"},order:"employee_code:asc",limit:500});

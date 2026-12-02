@@ -36,4 +36,5 @@ jobs:
           node --check whatsapp-service/group-delivery.mjs
           node --check whatsapp-service/delivery-maintenance.mjs
           node --check whatsapp-service/session-lifecycle.mjs
-          node --test tests/whatsapp-session-lifecycle.test.cjs tests/whatsapp-maintenance.test.cjs tests/whatsapp-hardening.test.cjs tests/site-visit-caption.test.cjs tests/site-visit-whatsapp-delivery.test.cjs tests/site-visit-whatsapp-sender-identity-v2.test.cjs
+          node --check whatsapp-service/session-ownership.mjs
+          node --test tests/whatsapp-session-ownership.test.cjs tests/whatsapp-session-lifecycle.test.cjs tests/whatsapp-maintenance.test.cjs tests/whatsapp-hardening.test.cjs tests/site-visit-caption.test.cjs tests/site-visit-whatsapp-delivery.test.cjs tests/site-visit-whatsapp-sender-identity-v2.test.cjs

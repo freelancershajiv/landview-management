@@ -25,13 +25,13 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
       assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
       assert.match(code, /previousSocket\.end\(undefined\)/);
       assert.match(code, /const drained = drainRetiredAuth\(state\)/);
-      assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
+      assert.match(code, /await ownership\.boundStore\(\)\('authReset', \{\}\)/);
       assert.match(code, /if \(state\.resetPromise\) return state\.resetPromise/);
       assert.match(code, /void session\.reset\(requestId\)\s+return res\.status\(202\)/);
     } else {
       assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
       assert.match(code, /const drained = drainRetiredAuth\(state\)/);
-      assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
+      assert.match(code, /await ownership\.boundStore\(\)\('authReset', \{\}\)/);
       assert.match(code, /void siteSession\.reset\(String\(req\.body\?\.requestId/);
     }
   }

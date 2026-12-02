@@ -1,3 +1,4 @@
+import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
@@ -70,7 +71,7 @@ function deserialize(value) {
   return JSON.parse(JSON.stringify(value), BufferJSON.reviver)
 }
 
-async function useSupabaseAuthState(sessionId) {
+async function useSupabaseAuthState(sessionId, fencedStore) {
   // Serialize Baileys credential and Signal-key persistence per WhatsApp session.
   let persistenceQueue = Promise.resolve()
   let acceptingWrites = true
@@ -82,20 +83,20 @@ async function useSupabaseAuthState(sessionId) {
   }
   async function readData(keyId) {
     await persistenceQueue
-    const row = await store('authGet', { sessionId, keyId })
+    const row = await fencedStore('authGet', { keyId })
     return deserialize(row?.value)
   }
   async function writeData(keyId, value) {
     const snapshot = serialize(value)
-    return persist(() => store('authSet', { sessionId, keyId, value: snapshot }))
+    return persist(() => fencedStore('authSet', { keyId, value: snapshot }))
   }
   async function writeMany(items) {
     if (!items.length) return
     const snapshot = items.map(({ keyId, value }) => ({ keyId, value: serialize(value) }))
-    return persist(() => store('authSetMany', { sessionId, items: snapshot }))
+    return persist(() => fencedStore('authSetMany', { items: snapshot }))
   }
   async function removeData(keyId) {
-    return persist(() => store('authDelete', { sessionId, keyId }))
+    return persist(() => fencedStore('authDelete', { keyId }))
   }
 
   const creds = (await readData('creds')) || initAuthCreds()
@@ -189,6 +190,30 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     backoffUntil: 0,
   }
 
+  let stopping = false
+  const ownership = createSessionOwnership({token:BOT_TOKEN,sessionId,connection:()=>state.connection,onLost:()=>{
+    const retired=state.sock
+    state.sock=null
+    invalidateQr(state)
+    clearTimeout(state.pairingWatchdog)
+    state.pairingWatchdog=null
+    state.connection='lease_waiting'
+    state.lastError='Session ownership unavailable. Saved pairing is preserved; waiting before reconnecting.'
+    void drainRetiredAuth(state)
+    try{retired?.end(undefined)}catch{}
+    if(!stopping)scheduleReconnect(15000)
+  }})
+  async function stopSession(){
+    stopping=true
+    clearTimeout(state.reconnectTimer);clearTimeout(state.pairingWatchdog)
+    const retired=state.sock
+    state.sock=null;invalidateQr(state)
+    try{retired?.end(undefined)}catch{}
+    await state.connectingPromise?.catch(()=>{})
+    await state.resetPromise?.catch(()=>{})
+    await drainRetiredAuth(state).catch(()=>{})
+    await ownership.release()
+  }
   function status() {
     return {
       ok: true,
@@ -198,6 +223,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       paired: !state.resetPromise && state.connection === 'open',
       ...visibleQr(state),
       ...resetProgress(state),
+      ownershipActive: ownership.owned(),
       sendingPaused: sendingPaused(),
       phoneNumber: phoneFromPnJid(state.sock?.user?.id) || null,
       lastError: state.lastError || null,
@@ -206,6 +232,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
   }
 
   function scheduleReconnect(delay = 5000) {
+    if (stopping) return
     if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
     state.backoffUntil = Date.now() + delay
     state.reconnectTimer = setTimeout(() => {
@@ -219,7 +246,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
   }
 
   async function connect() {
-    if (state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
+    if (stopping || state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
@@ -227,13 +254,16 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       state.connection = 'connecting'
       state.lastError = ''
       await state.authDrain
-      if (state.resetPromise) return
-      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
-      if (state.resetPromise) { await stopWrites(); return }
+      if (stopping || state.resetPromise) return
+      const acquired=await ownership.acquire()
+      if(!acquired?.owned){state.connection='lease_waiting';state.lastError='Another service process owns this linked device. Waiting safely.';scheduleReconnect(Math.max(3000,Math.min(75000,Number(acquired?.retryAfterMs)||15000)));return}
+      if(stopping || state.resetPromise)return
+      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId, ownership.boundStore())
+      if (stopping || state.resetPromise || !ownership.owned()) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
       const awaitingPairing = !authState.creds.registered
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
-      if (state.resetPromise) { await drainRetiredAuth(state); return }
+      if (stopping || state.resetPromise || !ownership.owned()) { await drainRetiredAuth(state); return }
       const wa = makeWASocket({
         ...(protocolVersion ? { version: protocolVersion } : {}),
         auth: {
@@ -312,6 +342,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
+          void ownership.heartbeat()
           state.reconnectAttempts = 0
           state.backoffUntil = 0
           state.openedAt = Date.now()
@@ -379,6 +410,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
   }
 
   function reset(requestId = '') {
+    if (stopping) return Promise.resolve()
     if (state.resetPromise) return state.resetPromise
     if (resetAlreadyAccepted(state, requestId)) return Promise.resolve()
     state.resetRequestId = requestId
@@ -416,7 +448,10 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       }
       state.resetStage = 'clearing_saved_pairing'
       await drained
-      await store('authReset', { sessionId })
+      if(stopping)throw Error('Service stopping; reset not completed')
+      const acquired=await ownership.acquire()
+      if(!acquired?.owned)throw Error('Another service process owns this session. Check connection and retry later.')
+      await ownership.boundStore()('authReset', {})
       state.authDrain = Promise.resolve()
       logger.info({ sessionId }, 'Admin WhatsApp pairing reset completed')
     })()
@@ -437,7 +472,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     return state.resetPromise
   }
 
-  return { state, status, connect, reset, scheduleReconnect }
+  return { state, status, connect, reset, scheduleReconnect, stopSession }
 }
 
 let cachedGroup = { target: '', jid: '' }
@@ -1171,6 +1206,10 @@ app.post('/client/admin/reset', async (req, res) => {
   }
 })
 
+let shutdownStarted=false
+async function shutdown(){if(shutdownStarted)return;shutdownStarted=true;await Promise.race([siteSession.stopSession(),new Promise(r=>setTimeout(r,15000))]);process.exit(0)}
+process.once('SIGTERM',()=>void shutdown())
+process.once('SIGINT',()=>void shutdown())
 app.listen(PORT, '0.0.0.0', () => {
   logger.info({ port: PORT }, 'LAND VIEW WhatsApp service listening')
   siteSession.connect().catch((error) => {

@@ -1,3 +1,4 @@
+import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
@@ -51,12 +52,17 @@ function startLegacyService() {
   })
 }
 
-function stopChildren() {
-  shuttingDown = true
-  try { legacyProcess?.kill('SIGTERM') } catch {}
+async function stopChildren() {
+  if(shuttingDown)return
+  shuttingDown=true
+  const child=legacyProcess
+  const childExit=child?new Promise(resolve=>child.once('exit',resolve)):Promise.resolve()
+  try { child?.kill('SIGTERM') } catch {}
+  await Promise.race([Promise.allSettled([...employeeSessions.values()].map(s=>s.stopSession()).concat(childExit)),new Promise(r=>setTimeout(r,20000))])
+  process.exit(0)
 }
-process.once('SIGTERM', () => { stopChildren(); process.exit(0) })
-process.once('SIGINT', () => { stopChildren(); process.exit(0) })
+process.once('SIGTERM', () => void stopChildren())
+process.once('SIGINT', () => void stopChildren())
 
 async function callStore(url, action, input = {}) {
   const response = await fetch(url, {
@@ -91,7 +97,7 @@ function deserialize(value) {
   return JSON.parse(JSON.stringify(value), BufferJSON.reviver)
 }
 
-async function useSupabaseAuthState(sessionId) {
+async function useSupabaseAuthState(sessionId, fencedStore) {
   // Serialize Baileys credential and Signal-key persistence per WhatsApp session.
   let persistenceQueue = Promise.resolve()
   let acceptingWrites = true
@@ -103,20 +109,20 @@ async function useSupabaseAuthState(sessionId) {
   }
   async function readData(keyId) {
     await persistenceQueue
-    const row = await store('authGet', { sessionId, keyId })
+    const row = await fencedStore('authGet', { keyId })
     return deserialize(row?.value)
   }
   async function writeData(keyId, value) {
     const snapshot = serialize(value)
-    return persist(() => store('authSet', { sessionId, keyId, value: snapshot }))
+    return persist(() => fencedStore('authSet', { keyId, value: snapshot }))
   }
   async function writeMany(items) {
     if (!items.length) return
     const snapshot = items.map(({ keyId, value }) => ({ keyId, value: serialize(value) }))
-    return persist(() => store('authSetMany', { sessionId, items: snapshot }))
+    return persist(() => fencedStore('authSetMany', { items: snapshot }))
   }
   async function removeData(keyId) {
-    return persist(() => store('authDelete', { sessionId, keyId }))
+    return persist(() => fencedStore('authDelete', { keyId }))
   }
 
   const creds = (await readData('creds')) || initAuthCreds()
@@ -225,6 +231,30 @@ function createEmployeeSession(employeeId) {
     backoffUntil: 0,
   }
 
+  let stopping = false
+  const ownership = createSessionOwnership({token:BOT_TOKEN,sessionId,connection:()=>state.connection,onLost:()=>{
+    const retired=state.sock
+    state.sock=null
+    invalidateQr(state)
+    clearTimeout(state.pairingWatchdog)
+    state.pairingWatchdog=null
+    state.connection='lease_waiting'
+    state.lastError='Session ownership unavailable. Saved pairing is preserved; waiting before reconnecting.'
+    void drainRetiredAuth(state)
+    try{retired?.end(undefined)}catch{}
+    if(!stopping)scheduleReconnect(15000)
+  }})
+  async function stopSession(){
+    stopping=true
+    clearTimeout(state.reconnectTimer);clearTimeout(state.pairingWatchdog)
+    const retired=state.sock
+    state.sock=null;invalidateQr(state)
+    try{retired?.end(undefined)}catch{}
+    await state.connectingPromise?.catch(()=>{})
+    await state.resetPromise?.catch(()=>{})
+    await drainRetiredAuth(state).catch(()=>{})
+    await ownership.release()
+  }
   function status() {
     return {
       ok: true,
@@ -234,6 +264,7 @@ function createEmployeeSession(employeeId) {
       paired: !state.resetPromise && state.connection === 'open',
       ...visibleQr(state),
       ...resetProgress(state),
+      ownershipActive: ownership.owned(),
       sendingPaused: sendingPaused(),
       phoneNumber: phoneFromUserId(state.sock?.user?.id) || null,
       lastError: state.lastError || null,
@@ -242,6 +273,7 @@ function createEmployeeSession(employeeId) {
   }
 
   function scheduleReconnect(delay = 5000) {
+    if (stopping) return
     if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
     state.backoffUntil = Date.now() + delay
     state.reconnectTimer = setTimeout(() => {
@@ -255,7 +287,7 @@ function createEmployeeSession(employeeId) {
   }
 
   async function connect() {
-    if (state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
+    if (stopping || state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
@@ -263,13 +295,16 @@ function createEmployeeSession(employeeId) {
       state.connection = 'connecting'
       state.lastError = ''
       await state.authDrain
-      if (state.resetPromise) return
-      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
-      if (state.resetPromise) { await stopWrites(); return }
+      if (stopping || state.resetPromise) return
+      const acquired=await ownership.acquire()
+      if(!acquired?.owned){state.connection='lease_waiting';state.lastError='Another service process owns this linked device. Waiting safely.';scheduleReconnect(Math.max(3000,Math.min(75000,Number(acquired?.retryAfterMs)||15000)));return}
+      if(stopping || state.resetPromise)return
+      const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId, ownership.boundStore())
+      if (stopping || state.resetPromise || !ownership.owned()) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
       const awaitingPairing = !authState.creds.registered
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
-      if (state.resetPromise) { await drainRetiredAuth(state); return }
+      if (stopping || state.resetPromise || !ownership.owned()) { await drainRetiredAuth(state); return }
       const wa = makeWASocket({
         ...(protocolVersion ? { version: protocolVersion } : {}),
         auth: {
@@ -337,6 +372,7 @@ function createEmployeeSession(employeeId) {
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
+          void ownership.heartbeat()
           state.reconnectAttempts = 0
           state.backoffUntil = 0
           state.qrDataUrl = ''
@@ -396,6 +432,7 @@ function createEmployeeSession(employeeId) {
   }
 
   function reset(requestId = '') {
+    if (stopping) return Promise.resolve()
     if (state.resetPromise) return state.resetPromise
     if (resetAlreadyAccepted(state, requestId)) return Promise.resolve()
     state.resetRequestId = requestId
@@ -435,7 +472,10 @@ function createEmployeeSession(employeeId) {
       }
       state.resetStage = 'clearing_saved_pairing'
       await drained
-      await store('authReset', { sessionId })
+      if(stopping)throw Error('Service stopping; reset not completed')
+      const acquired=await ownership.acquire()
+      if(!acquired?.owned)throw Error('Another service process owns this session. Check connection and retry later.')
+      await ownership.boundStore()('authReset', {})
       state.authDrain = Promise.resolve()
       logger.info({ employeeId }, 'Employee WhatsApp pairing reset completed')
     })()
@@ -456,7 +496,7 @@ function createEmployeeSession(employeeId) {
     return state.resetPromise
   }
 
-  return { employeeId, sessionId, state, status, connect, reset }
+  return { employeeId, sessionId, state, status, connect, reset, stopSession }
 }
 
 function employeeSessionFor(value) {
@@ -670,6 +710,10 @@ app.get('/', (_req, res) => {
 })
 const employeeJson = express.json({ limit: '64kb' })
 
+app.get('/employee/diagnostics', async (req,res)=>{
+  if(!authorized(req))return res.status(401).json({ok:false,error:'Unauthorized.'})
+  try{const rows=await sessionControl(BOT_TOKEN,'diagnostics');return res.json({ok:true,rows})}catch{return res.status(503).json({ok:false,error:'Connection diagnostics temporarily unavailable.'})}
+})
 app.get('/employee/status', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {

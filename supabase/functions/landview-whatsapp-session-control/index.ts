@@ -1,0 +1,23 @@
+// Service-token authenticated. No pairing QR, phone number or credential values in diagnostics.
+const respond=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
+function secretKey(){const modern=Deno.env.get("SUPABASE_SECRET_KEYS");if(modern){try{const k=JSON.parse(modern);if(k?.default)return String(k.default);}catch{}}const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!key)throw Error("Server configuration unavailable");return key;}
+async function db(path:string,init:RequestInit={}){
+ const key=secretKey(),headers=new Headers(init.headers);headers.set("apikey",key);headers.set("content-type","application/json");if(key.split(".").length===3)headers.set("authorization","Bearer "+key);
+ const r=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/"+path,{...init,headers,signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error("Session database operation failed");return r.json();
+}
+Deno.serve(async(req:Request)=>{
+ if(req.method!=="POST")return respond({success:false,error:"Method not allowed"},405);
+ try{
+  const token=String(req.headers.get("x-land-view-bot-token")||"").trim();if(!token||token.length>512)return respond({success:false,error:"Unauthorized"},401);
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const rows=await db("whatsapp_bot_tokens?select=token_hash&token_hash=eq."+hash+"&enabled=eq.true&limit=1");
+  if(!Array.isArray(rows)||!rows.length)return respond({success:false,error:"Unauthorized"},401);
+  const i=await req.json();const action=String(i.action||"");
+  if(!["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics"].includes(action))return respond({success:false,error:"Unsupported action"},400);
+  const session=action==="diagnostics"?null:String(i.sessionId||"");const owner=action==="diagnostics"?null:String(i.ownerId||"");
+  if(action!=="diagnostics"&&(!/^[A-Za-z0-9_-]{1,160}$/.test(session||"")||!/^[0-9a-f-]{36}$/i.test(owner||"")))return respond({success:false,error:"Invalid ownership request"},400);
+  const data=await db("rpc/landview_whatsapp_session_control",{method:"POST",body:JSON.stringify({p_action:action,p_session:session,p_owner:owner,p_payload:i.payload||{}})});
+  return respond({success:true,data});
+ }catch{return respond({success:false,error:"Session control unavailable"},503);}
+});
