@@ -16,6 +16,12 @@ type WhatsAppStatus = {
   senderType?: string | null;
   temporary?: boolean;
   retryAfterMs?: number;
+  sendingPaused?: boolean;
+  qrExpiresAt?: string | null;
+  resetRequestId?: string | null;
+  resetStage?: string | null;
+  resetStartedAt?: string | null;
+  resetFinishedAt?: string | null;
 };
 
 function phoneText(value: unknown) {
@@ -24,11 +30,14 @@ function phoneText(value: unknown) {
   return `+${digits}`;
 }
 
-export default function EmployeeWhatsAppConnect() {
+export default function EmployeeWhatsAppConnect({ employeeId }: { employeeId?: string } = {}) {
   const [status, setStatus] = useState<WhatsAppStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState("");
+  const [clock, setClock] = useState(Date.now());
+  const [statusUnverified,setStatusUnverified]=useState(false);
+  const statusUrl = employeeId ? "/api/employee-whatsapp?employeeId="+encodeURIComponent(employeeId) : "/api/employee-whatsapp";
   const requestInFlight = useRef<AbortController | null>(null);
   const resetInFlight = useRef(false);
   const statusGeneration = useRef(0);
@@ -41,7 +50,7 @@ export default function EmployeeWhatsAppConnect() {
     if (!silent) setLoading(true);
     if (!silent) setError("");
     try {
-      const result = await fetch("/api/employee-whatsapp", {
+      const result = await fetch(statusUrl, {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -51,31 +60,34 @@ export default function EmployeeWhatsAppConnect() {
       if (!result.ok || !json?.success) throw new Error(String(json?.error || "Could not load WhatsApp status."));
       if (generation === statusGeneration.current) {
         setStatus(json.data || {});
+        setStatusUnverified(false);
         setError("");
       }
     } catch (e: unknown) {
-      if (!controller.signal.aborted && generation === statusGeneration.current) setError(e instanceof Error ? e.message : "Could not load WhatsApp status.");
+      if (!controller.signal.aborted && generation === statusGeneration.current) { setStatusUnverified(true); setError(e instanceof Error ? e.message : "Could not load WhatsApp status."); }
     } finally {
       if (requestInFlight.current === controller) {
         requestInFlight.current = null;
         if (!silent) setLoading(false);
       }
     }
-  }, []);
+  }, [statusUrl]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
-    return () => window.clearTimeout(timer);
+    const onVisible = () => { if (document.visibilityState === "visible") void load(true); };
+    document.addEventListener("visibilitychange",onVisible);
+    const clockTimer=window.setInterval(()=>setClock(Date.now()),1000);
+    return () => { window.clearTimeout(timer); window.clearInterval(clockTimer); document.removeEventListener("visibilitychange",onVisible); requestInFlight.current?.abort(); requestInFlight.current=null; statusGeneration.current+=1; };
   }, [load]);
 
   useEffect(() => {
-    if (status?.paired) return;
     let timer: number | undefined;
     let cancelled = false;
     const schedule = () => {
       const serverDelay = Number(status?.retryAfterMs) || 0;
       // Pairing codes rotate quickly; do not miss a fresh QR between 30s polls.
-      const delay = serverDelay > 0 ? Math.max(3_000, Math.min(60_000, serverDelay)) : 3_000;
+      const delay = status?.paired ? 15_000 : serverDelay > 0 ? Math.max(3_000, Math.min(60_000, serverDelay)) : 3_000;
       timer = window.setTimeout(async () => {
         if (!cancelled && document.visibilityState === "visible") await load(true);
         if (!cancelled) schedule();
@@ -89,7 +101,8 @@ export default function EmployeeWhatsAppConnect() {
   }, [load, status?.paired, status?.retryAfterMs, status?.connection]);
 
   async function reset() {
-    if (resetInFlight.current) return;
+    if (resetInFlight.current || status?.connection==="resetting") return;
+    if (!window.confirm("Reset only "+(employeeId||status?.employeeId||"your employee")+" WhatsApp linked device? This removes its saved pairing; use Check Connection first for temporary outages.")) return;
     resetInFlight.current = true;
     statusGeneration.current += 1;
     requestInFlight.current?.abort();
@@ -103,15 +116,18 @@ export default function EmployeeWhatsAppConnect() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reset" }),
+        body: JSON.stringify({ action: "reset", employeeId, requestId: crypto.randomUUID() }),
+        signal: AbortSignal.timeout(65_000),
       });
       const json = await result.json().catch(() => null);
       if (!result.ok || !json?.success) throw new Error(String(json?.error || "Could not reset WhatsApp connection."));
       setStatus(json.data || {});
+      setStatusUnverified(false);
       window.setTimeout(() => void load(true), 1200);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not reset WhatsApp connection.");
-      setStatus(previous => ({ ...previous, connection: "reset_failed" }));
+      setStatusUnverified(true);
+      setStatus(previous => ({ ...previous, connection: "status_unavailable", qrDataUrl:null, qrAvailable:false }));
       window.setTimeout(() => void load(true), 1200);
     } finally {
       resetInFlight.current = false;
@@ -120,10 +136,12 @@ export default function EmployeeWhatsAppConnect() {
   }
 
   const connection = String(status?.connection || "").toLowerCase();
-  const connected = Boolean(status?.paired);
+  const connected = Boolean(status?.paired) && !statusUnverified && !status?.temporary;
   const sharedWithAdmin = Boolean(status?.sharedWithAdmin || status?.senderType === "admin-shared");
   const senderError = String(status?.siteVisitSenderError || "");
-  const qr = String(status?.qrDataUrl || "");
+  const expires = Date.parse(status?.qrExpiresAt || "");
+  const remaining = Number.isFinite(expires) ? Math.max(0,Math.ceil((expires-clock)/1000)) : 0;
+  const qr = !statusUnverified && status?.qrAvailable && remaining>0 ? String(status?.qrDataUrl || "") : "";
   const phone = phoneText(status?.phoneNumber);
   // A shared Admin session can retain a previous send/outbox error even while
   // the WhatsApp socket is healthy. Do not present that historical send error
@@ -138,6 +156,8 @@ export default function EmployeeWhatsAppConnect() {
     `}</style>
 
     <div className="employee-wa-main">
+      {status?.sendingPaused !== false && <div role="status" className="employee-wa-copy"><strong>Sending paused for maintenance.</strong> You can manage connections without sending messages.</div>}
+      {employeeId && <span className="employee-wa-state">Account: {employeeId}</span>}
       <span className="employee-wa-kicker">WHATSAPP · SITE VISITS</span>
       <div className="employee-wa-title">
         <span className={`employee-wa-dot${connected && !senderError ? " on" : ""}`} />
@@ -146,19 +166,21 @@ export default function EmployeeWhatsAppConnect() {
       <p className="employee-wa-copy">{sharedWithAdmin
         ? "Your employee account shares the LAND VIEW business connection. Your Site Visit group posts require your registered mobile number."
         : "Link the WhatsApp number on your employee record to send your Site Visit updates to the LAND VIEW group."}</p>
-      {loading ? <span className="employee-wa-loading">Checking WhatsApp connection…</span> : <span className="employee-wa-state">{connected ? <>{senderError ? "Device linked" : sharedWithAdmin ? "Central connection active" : "Connected"} {phone ? <>as <strong>{phone}</strong></> : null}</> : sharedWithAdmin ? "Switch back to Admin → WhatsApp to reconnect the central session" : connection === "pairing" ? "Waiting for QR scan" : connection === "connecting" || connection === "resetting" ? "Preparing secure connection…" : connection === "logged_out" ? "WhatsApp was disconnected" : connection === "reset_failed" ? "Reset failed — try New QR again" : "Not connected"}</span>}
+      {loading ? <span className="employee-wa-loading">Checking WhatsApp connection…</span> : <span className="employee-wa-state">{connected ? <>{senderError ? "Device linked" : sharedWithAdmin ? "Central connection active" : "Connected"} {phone ? <>as <strong>{phone}</strong></> : null}</> : sharedWithAdmin ? "Switch back to Admin → WhatsApp to reconnect the central session" : connection === "pairing" ? "Waiting for QR scan" : connection === "connecting" || connection === "resetting" ? "Preparing secure connection…" : connection === "logged_out" ? "WhatsApp was disconnected" : connection === "reset_failed" ? "Reset failed — check error before retrying" : connection === "service_waking" || statusUnverified ? "Service temporarily unavailable — check status, do not reset" : connection === "conflict_backoff" ? "Connection conflict — waiting before retry" : "Not connected"}</span>}
+      {status?.connection==="resetting" && <span className="employee-wa-copy">Reset progress: {String(status.resetStage||"stopping connection").replaceAll("_"," ")}</span>}
       {visibleError && <div className="employee-wa-error">{visibleError}</div>}
     </div>
 
     <div className="employee-wa-actions">
       <button type="button" className="employee-wa-btn primary" data-lv-button="success-solid" disabled={loading || resetting} onClick={() => void load()}>{connected ? "CHECK CONNECTION" : sharedWithAdmin ? "CHECK ADMIN WHATSAPP" : "CONNECT WHATSAPP"}</button>
-      {!sharedWithAdmin && <button type="button" className="employee-wa-btn" data-lv-button="secondary" disabled={resetting || connection === "resetting"} onClick={() => void reset()}>{resetting || connection === "resetting" ? "RESETTING…" : connected ? "RECONNECT" : "NEW QR"}</button>}
+      {!sharedWithAdmin && <button type="button" className="employee-wa-btn" data-lv-button="secondary" disabled={resetting || loading || statusUnverified || !status || status.temporary || ["resetting","service_waking","conflict_backoff","status_unavailable"].includes(connection)} onClick={() => void reset()}>{resetting || connection === "resetting" ? "RESETTING…" : connected ? "RESET / NEW QR" : "RESET / NEW QR"}</button>}
     </div>
 
     {!sharedWithAdmin && !connected && qr && <div className="employee-wa-qr">
       <div className="employee-wa-qr-box"><Image src={qr} alt="WhatsApp linked device QR code" width={220} height={220} unoptimized priority /></div>
       <div className="employee-wa-qr-copy">
         <strong>Scan this QR with the employee&apos;s WhatsApp</strong>
+        <p>Code refreshes automatically · {remaining}s display remaining</p>
         <p>On the phone open <b>WhatsApp → Linked devices → Link a device</b>, then scan this QR. The employee keeps using WhatsApp normally on the phone.</p>
         <p>This employee has a separate LAND VIEW linked-device session. Another employee cannot use or replace this connection from their login.</p>
       </div>

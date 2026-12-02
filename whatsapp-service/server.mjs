@@ -1,3 +1,4 @@
+import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
@@ -177,6 +178,12 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     stopAuthWrites: null,
     pairingWatchdog: null,
     qrVersion: 0,
+    qrExpiresAt: 0,
+    authDrain: Promise.resolve(),
+    resetRequestId: '',
+    resetStartedAt: 0,
+    resetFinishedAt: 0,
+    resetStage: '',
     openedAt: 0,
     reconnectAttempts: 0,
     backoffUntil: 0,
@@ -189,8 +196,9 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       sessionId,
       connection: state.resetPromise ? 'resetting' : state.connection,
       paired: !state.resetPromise && state.connection === 'open',
-      qrAvailable: !state.resetPromise && Boolean(state.qrDataUrl),
-      qrDataUrl: state.resetPromise ? null : state.qrDataUrl || null,
+      ...visibleQr(state),
+      ...resetProgress(state),
+      sendingPaused: sendingPaused(),
       phoneNumber: phoneFromPnJid(state.sock?.user?.id) || null,
       lastError: state.lastError || null,
       retryAfterMs: Math.max(0, state.backoffUntil - Date.now()),
@@ -211,17 +219,21 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
   }
 
   async function connect() {
-    if (state.resetPromise || state.connection === 'reset_failed') return
+    if (state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
     state.connectingPromise = (async () => {
       state.connection = 'connecting'
       state.lastError = ''
+      await state.authDrain
+      if (state.resetPromise) return
       const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId)
+      if (state.resetPromise) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
       const awaitingPairing = !authState.creds.registered
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
+      if (state.resetPromise) { await drainRetiredAuth(state); return }
       const wa = makeWASocket({
         ...(protocolVersion ? { version: protocolVersion } : {}),
         auth: {
@@ -235,18 +247,23 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       })
       guardOutgoingSocket(wa)
       state.sock = wa
-      if (awaitingPairing) {
+      function armPairingWatchdog(delay = QR_WATCHDOG_MS) {
+        clearTimeout(state.pairingWatchdog)
         state.pairingWatchdog = setTimeout(() => {
-          if (state.sock !== wa || state.connection !== 'connecting') return
+          if (state.sock !== wa || state.resetPromise || !['connecting','pairing'].includes(state.connection)) return
           state.sock = null
+          invalidateQr(state)
           state.connection = 'disconnected'
-          state.lastError = 'WhatsApp did not generate a pairing QR. Retrying connection.'
+          state.lastError = 'WhatsApp connection or QR stalled. Retrying without deleting saved pairing.'
+          void drainRetiredAuth(state)
           try { wa.end(undefined) } catch {}
           logger.warn({ sessionId }, 'Admin WhatsApp QR generation timed out')
           scheduleReconnect(10000)
-        }, 45000)
+        }, delay)
         state.pairingWatchdog.unref?.()
       }
+      // Also protect a registered socket that stalls before connection.open.
+      armPairingWatchdog(awaitingPairing ? 45000 : QR_WATCHDOG_MS)
 
       wa.ev.on('creds.update', () => {
         if (state.sock !== wa) return
@@ -270,14 +287,16 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         // Ignore late events from sockets replaced during reconnect or reset.
         if (state.sock !== wa) return
         if (qr) {
-          const version = ++state.qrVersion
+          invalidateQr(state)
+          const version = state.qrVersion
+          const generatedAt = Date.now()
+          armPairingWatchdog()
           state.connection = 'pairing'
           const qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 360 }).catch(() => '')
           if (state.sock !== wa || state.qrVersion !== version || state.connection !== 'pairing') return
           state.qrDataUrl = qrDataUrl
+          state.qrExpiresAt = qrDataUrl ? generatedAt + QR_DISPLAY_MS : 0
           if (qrDataUrl) {
-            clearTimeout(state.pairingWatchdog)
-            state.pairingWatchdog = null
             state.lastError = ''
             logger.info({ sessionId }, `${label} pairing QR is available`)
           } else {
@@ -289,7 +308,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         if (connection === 'open') {
           clearTimeout(state.pairingWatchdog)
           state.pairingWatchdog = null
-          state.qrVersion += 1
+          invalidateQr(state)
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
@@ -305,7 +324,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
             logger.error({ sessionId, err: state.lastError }, `${label} credential save on open failed`)
           }
           if (state.sock !== wa) return
-          logger.info({ sessionId, user: wa.user?.id }, `${label} connected`)
+          logger.info({ sessionId }, `${label} connected`)
           await Promise.resolve(onOpen?.(wa)).catch((error) => {
             state.lastError = String(error?.message || error)
             logger.error({ sessionId, err: state.lastError }, `${label} open hook failed`)
@@ -315,8 +334,9 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         if (connection === 'close') {
           clearTimeout(state.pairingWatchdog)
           state.pairingWatchdog = null
-          state.qrVersion += 1
+          invalidateQr(state)
           state.sock = null
+          void drainRetiredAuth(state)
           const code = disconnectCode(lastDisconnect?.error)
           logger.info({ sessionId, code, protocolVersion: protocolVersion?.join('.') || 'bundled' }, 'Admin WhatsApp socket closed')
           state.lastError = String(lastDisconnect?.error?.message || `Disconnected (${code || 'unknown'})`)
@@ -358,10 +378,15 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
     }
   }
 
-  function reset() {
+  function reset(requestId = '') {
     if (state.resetPromise) return state.resetPromise
+    if (resetAlreadyAccepted(state, requestId)) return Promise.resolve()
+    state.resetRequestId = requestId
+    state.resetStartedAt = Date.now()
+    state.resetFinishedAt = 0
+    state.resetStage = 'stopping_connection'
     state.connection = 'resetting'
-    state.qrDataUrl = ''
+    invalidateQr(state)
     state.lastError = ''
     const operation = (async () => {
       await state.connectingPromise?.catch(() => {})
@@ -376,8 +401,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
       state.qrDataUrl = ''
       state.reconnectAttempts = 0
       state.backoffUntil = 0
-      const drained = state.stopAuthWrites?.()
-      state.stopAuthWrites = null
+      const drained = drainRetiredAuth(state)
       if (previousSocket) {
         let timer
         try {
@@ -390,15 +414,21 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
           try { previousSocket.end(undefined) } catch {}
         }
       }
+      state.resetStage = 'clearing_saved_pairing'
       await drained
       await store('authReset', { sessionId })
+      state.authDrain = Promise.resolve()
       logger.info({ sessionId }, 'Admin WhatsApp pairing reset completed')
     })()
     state.resetPromise = operation.then(() => {
+      state.resetFinishedAt = Date.now()
+      state.resetStage = 'completed'
       state.resetPromise = null
       state.connection = 'starting'
       scheduleReconnect(0)
     }, error => {
+      state.resetFinishedAt = Date.now()
+      state.resetStage = 'failed'
       state.resetPromise = null
       state.connection = 'reset_failed'
       state.lastError = String(error?.message || error)
@@ -1125,7 +1155,7 @@ app.post('/admin/reset', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
     cachedGroup = { target: '', jid: '' }
-    void siteSession.reset()
+    void siteSession.reset(String(req.body?.requestId || '').slice(0,100))
     return res.status(202).json(siteSession.status())
   } catch (error) {
     return res.status(500).json({ ok: false, error: String(error?.message || error) })
@@ -1134,7 +1164,7 @@ app.post('/admin/reset', async (req, res) => {
 app.post('/client/admin/reset', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
-    void clientSession.reset()
+    void clientSession.reset(String(req.body?.requestId || '').slice(0,100))
     return res.status(202).json(clientSession.status())
   } catch (error) {
     return res.status(500).json({ ok: false, error: String(error?.message || error) })

@@ -160,6 +160,7 @@ const financeSendReplacement = String.raw`    const idempotencyKey = 'finance:' 
 await mkdir(runtimeDir, { recursive: true })
 await copyFile(join(serviceDir, 'group-delivery.mjs'), join(runtimeDir, 'group-delivery.mjs'))
 await copyFile(join(serviceDir, 'delivery-maintenance.mjs'), join(runtimeDir, 'delivery-maintenance.mjs'))
+await copyFile(join(serviceDir, 'session-lifecycle.mjs'), join(runtimeDir, 'session-lifecycle.mjs'))
 const source = await readFile(sourcePath, 'utf8')
 if (!source.includes(parserMarker)) throw new Error('Could not prepare the WhatsApp invoice document endpoint: server parser marker was not found.')
 if (!source.includes(clientAutoReplyMarker)) throw new Error('Could not disable client WhatsApp auto replies: inbound handler marker was not found.')

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
+import { selectRows } from "@/lib/supabase-data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -112,6 +113,9 @@ async function pairingState() {
           sendingPaused: json.sendingPaused !== false,
           qrAvailable: Boolean(json.qrAvailable),
           qrDataUrl: json.qrDataUrl || null,
+          qrExpiresAt: json.qrExpiresAt || null,
+          resetStage: json.resetStage || null,
+          resetRequestId: json.resetRequestId || null,
           phoneNumber: json.phoneNumber || null,
           lastError: json.lastError || null,
           retryAfterMs: Number(json.retryAfterMs) || 0,
@@ -187,8 +191,13 @@ async function groupsState() {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdminOrManager(request);
+    const user = await requireAdminOrManager(request);
     const mode = String(request.nextUrl.searchParams.get("mode") || "status").trim().toLowerCase();
+    if (mode === "employees") {
+      if (roleOf(user) !== "admin") return deny("Admin access is required.",403);
+      const rows = await selectRows("employees", {select:"employee_code,name,status",filters:{status:"Active"},order:"employee_code:asc",limit:500});
+      return NextResponse.json({success:true,data:rows.filter(row=>row.employee_code!=="EMP-0002").map(row=>({employeeId:row.employee_code,name:row.name}))},{headers:{"Cache-Control":"no-store"}});
+    }
     if (mode === "groups") {
       const groups = await groupsState();
       return NextResponse.json({ success: true, data: groups }, { headers: { "Cache-Control": "no-store" } });
@@ -212,7 +221,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return deny("Invalid request origin.", 403);
   try {
-    await requireAdminOrManager(request);
+    const user = await requireAdminOrManager(request);
     const body = (await request.json().catch(() => ({}))) as Row;
     const action = String(body?.action || "").trim().toLowerCase();
 
@@ -260,6 +269,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action !== "reset") return deny("Unsupported action.", 400);
+    if (roleOf(user) !== "admin") return deny("Only Admin can reset the shared WhatsApp session.",403);
 
     const { base, token } = botConfig();
     const response = await fetch(`${base}/admin/reset`, {
@@ -268,7 +278,7 @@ export async function POST(request: NextRequest) {
         "Content-Type": "application/json",
         "x-land-view-bot-token": token,
       },
-      body: "{}",
+      body: JSON.stringify({requestId:String(body?.requestId||"").slice(0,100)}),
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
     });
@@ -278,7 +288,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, data: { connection: json.connection || "resetting", paired: false, qrAvailable: false, qrDataUrl: null, lastError: json.lastError || null, retryAfterMs: Number(json.retryAfterMs) || 0 } },
+      { success: true, data: { connection: json.connection || "resetting", paired: Boolean(json.paired), qrAvailable: Boolean(json.qrAvailable), qrDataUrl: json.qrDataUrl || null, qrExpiresAt: json.qrExpiresAt || null, resetStage: json.resetStage || null, resetRequestId: json.resetRequestId || null, sendingPaused: json.sendingPaused !== false, lastError: json.lastError || null, retryAfterMs: Number(json.retryAfterMs) || 0 } },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error: any) {

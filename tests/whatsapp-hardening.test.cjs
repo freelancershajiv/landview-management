@@ -24,15 +24,15 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
     if (name.endsWith('gateway.mjs')) {
       assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
       assert.match(code, /previousSocket\.end\(undefined\)/);
-      assert.match(code, /const drained = state\.stopAuthWrites\?\.\(\)/);
+      assert.match(code, /const drained = drainRetiredAuth\(state\)/);
       assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
       assert.match(code, /if \(state\.resetPromise\) return state\.resetPromise/);
-      assert.match(code, /void session\.reset\(\)\s+return res\.status\(202\)/);
+      assert.match(code, /void session\.reset\(requestId\)\s+return res\.status\(202\)/);
     } else {
       assert.match(code, /Promise\.race\(\[\s*previousSocket\.logout\(\),\s*new Promise\(resolve => \{ timer = setTimeout\(resolve, 3000\) \}\)/);
-      assert.match(code, /const drained = state\.stopAuthWrites\?\.\(\)/);
+      assert.match(code, /const drained = drainRetiredAuth\(state\)/);
       assert.match(code, /await drained\s+await store\('authReset', \{ sessionId \}\)/);
-      assert.match(code, /void siteSession\.reset\(\)\s+return res\.status\(202\)/);
+      assert.match(code, /void siteSession\.reset\(String\(req\.body\?\.requestId/);
     }
   }
 });
@@ -62,7 +62,7 @@ test('WhatsApp V4.1 exposes temporary hosting outages without suggesting a crede
   const server = source('whatsapp-service/server.mjs');
   assert.match(api, /connection: "service_waking"/);
   assert.match(api, /response\.status === 401 \|\| response\.status === 403/);
-  assert.match(page, /const canReset = state\?\.connection !== "resetting"/);
+  assert.match(page, /const canReset = allowReset && Boolean\(state\)/);
   assert.match(page, /"Server waking \/ temporarily unreachable"/);
   assert.match(server, /state\.qrDataUrl = ''\s*if \(code === DisconnectReason\.loggedOut\)/);
 });

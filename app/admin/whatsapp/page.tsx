@@ -11,6 +11,9 @@ type PairState = {
   lastError?: string | null;
   retryAfterMs?: number;
   sendingPaused?: boolean;
+  qrExpiresAt?: string | null;
+  resetStage?: string | null;
+  resetRequestId?: string | null;
 };
 type Conversation = {
   id: string;
@@ -62,6 +65,7 @@ function BotCard({
   onReset,
   resetting,
   dedicated,
+  allowReset = false,
 }: {
   title: string;
   description: string;
@@ -71,7 +75,11 @@ function BotCard({
   onReset: () => void;
   resetting: boolean;
   dedicated?: boolean;
+  allowReset?: boolean;
 }) {
+  const [clock,setClock]=useState(Date.now());
+  useEffect(()=>{ const t=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(t); },[]);
+  const qrRemaining=Math.max(0,Math.ceil((Date.parse(state?.qrExpiresAt||"")-clock)/1000))||0;
   const label = statusText(state, loading);
   const offlineStates = ["service_error", "status_unavailable", "error", "reset_failed", "disconnected"];
   const badgeLabel = state?.paired ? "READY"
@@ -81,7 +89,7 @@ function BotCard({
     : state?.connection === "logged_out" ? "PAIRING"
     : offlineStates.includes(state?.connection || "") ? "OFFLINE" : "STARTING";
   const details = error || (!state?.paired && offlineStates.includes(state?.connection || "") ? String(state?.lastError || "").slice(0, 300) : "");
-  const canReset = state?.connection !== "resetting";
+  const canReset = allowReset && Boolean(state) && !loading && !["resetting","service_waking","conflict_backoff","status_unavailable","service_error"].includes(state?.connection||"");
   return (
     <section className="lv-wa-card lv-wa-bot-card" style={{ border: "1px solid var(--lv-border-default)", borderRadius: 16, background: "var(--lv-surface-panel)", padding: 22, boxShadow: "0 8px 30px rgba(15,23,42,.05)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
@@ -103,7 +111,7 @@ function BotCard({
         <div className="lv-wa-alert is-success" style={{ marginTop: 18, padding: 14, borderRadius: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "var(--lv-success)", lineHeight: 1.55 }}>
           <strong>Connected.</strong> {dedicated ? "Clients can message this LAND VIEW number and queued client updates can be delivered." : "Admin, EMP-0002, client updates, project finance and Site Visit messaging are ready."}
         </div>
-      ) : state?.qrDataUrl ? (
+      ) : state?.qrDataUrl && qrRemaining>0 ? (
         <div className="lv-wa-qr-row" style={{ marginTop: 20, display: "grid", gridTemplateColumns: "minmax(210px, 300px) 1fr", gap: 20, alignItems: "center" }}>
           <div className="lv-wa-qr-frame" style={{ border: "1px solid var(--lv-border-default)", borderRadius: 14, padding: 10, textAlign: "center" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -111,7 +119,7 @@ function BotCard({
           </div>
           <div className="lv-wa-qr-help" style={{ color: "var(--lv-text-primary)", lineHeight: 1.7 }}>
             <strong>{dedicated ? "Scan using the dedicated LAND VIEW client WhatsApp number." : "Scan using your Admin / EMP-0002 WhatsApp number."}</strong>
-            <div style={{ marginTop: 7 }}>WhatsApp → Linked devices → Link a device → scan the QR.</div>
+            <div style={{ marginTop: 7 }}>WhatsApp → Linked devices → Link a device → scan the QR. · {qrRemaining}s display remaining</div>
             {dedicated ? <div style={{ marginTop: 8, color: "var(--lv-warning)" }}>Do not scan this client QR from the same account used for the internal Site Visit bot.</div> : null}
           </div>
         </div>
@@ -129,6 +137,7 @@ function BotCard({
         </div>
       )}
 
+      {state?.connection==="resetting" && <p role="status">Reset progress: {String(state.resetStage||"stopping connection").replaceAll("_"," ")}</p>}
       <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--lv-border-default)" }}>
         <button className="lv-wa-btn lv-wa-btn-danger-soft" data-lv-button="danger" type="button" onClick={onReset} disabled={resetting || !canReset} title={!canReset ? "A reset is already in progress." : "Reset the linked WhatsApp device"} style={{ border: "1px solid #fecaca", color: "var(--lv-danger)", background: "var(--lv-surface-panel)", borderRadius: 9, padding: "9px 12px", cursor: "pointer", fontWeight: 700 }}>
           {resetting || state?.connection === "resetting" ? "Resetting…" : "Reset / New QR"}
@@ -141,6 +150,10 @@ function BotCard({
 export default function WhatsAppPage() {
   const [siteState, setSiteState] = useState<PairState | null>(null);
   const [accountRole, setAccountRole] = useState("");
+  const [employees,setEmployees]=useState<Array<{employeeId:string;name:string}>>([]);
+  const [selectedEmployee,setSelectedEmployee]=useState("");
+  const [accountsError,setAccountsError]=useState("");
+  useEffect(()=>{if(accountRole!=="admin")return;let live=true;fetch("/api/admin/whatsapp?mode=employees",{cache:"no-store",credentials:"same-origin"}).then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Employee accounts unavailable");if(live)setEmployees(j.data||[]);}).catch(e=>{if(live)setAccountsError(String(e.message||e));});return()=>{live=false;};},[accountRole]);
   const [loading, setLoading] = useState(true);
   const [siteError, setSiteError] = useState("");
   const [resetting, setResetting] = useState(false);
@@ -238,13 +251,13 @@ export default function WhatsAppPage() {
     setLoading(false);
     setResetting(true);
     try {
-      const response = await fetch("/api/admin/whatsapp", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }), signal: AbortSignal.timeout(80_000) });
+      const response = await fetch("/api/admin/whatsapp", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset", requestId: crypto.randomUUID() }), signal: AbortSignal.timeout(80_000) });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw Error(json?.error || "Could not reset pairing.");
       currentStatus.current = json.data;
       setSiteState(json.data);
     } catch (err: any) {
-      const failed: PairState = { connection: "reset_failed", paired: false, qrAvailable: false, lastError: String(err?.message || err) };
+      const failed: PairState = { connection: "status_unavailable", paired: false, qrAvailable: false, lastError: String(err?.message || err) };
       currentStatus.current = failed;
       setSiteState(failed);
       setSiteError(failed.lastError || "Could not reset pairing.");
@@ -257,7 +270,7 @@ export default function WhatsAppPage() {
 
   async function sendReply() {
     const body = reply.trim();
-    if (!selectedId || !body || sending) return;
+    if (!selectedId || !body || sending || siteState?.sendingPaused !== false) return;
     setSending(true);
     try {
       const response = await fetch("/api/admin/whatsapp/client", {
@@ -337,9 +350,10 @@ export default function WhatsAppPage() {
       ) : null}
 
       <div className="lv-wa-bot-grid" style={{ marginTop: 24, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(360px,1fr))", gap: 18 }}>
-        <BotCard title="Admin Bot · EMP-0002" description="Your WhatsApp number. This single session sends Admin and EMP-0002 messages, client project updates/replies, project finance updates and Site Visit announcements." state={siteState} loading={loading} error={siteError} onReset={resetPairing} resetting={resetting} />
+        <BotCard title="Admin Bot · EMP-0002" description="Your WhatsApp number. This single session sends Admin and EMP-0002 messages, client project updates/replies, project finance updates and Site Visit announcements." state={siteState} loading={loading} error={siteError} onReset={resetPairing} resetting={resetting} allowReset={accountRole==="admin"} />
       </div>
 
+      {accountRole==="admin" && <section className="lv-wa-card" style={{marginTop:22,border:"1px solid var(--lv-border-default)",borderRadius:16,padding:18,background:"var(--lv-surface-panel)"}}><h2 style={{margin:"0 0 8px",fontSize:20}}>Employee WhatsApp accounts</h2><p style={{color:"var(--lv-text-muted)",margin:"0 0 12px"}}>Select an active employee to inspect their linked device or request a new QR. No other session will be reset.</p><label htmlFor="employee-wa-select">Employee account</label><select id="employee-wa-select" value={selectedEmployee} onChange={e=>setSelectedEmployee(e.target.value)} style={{display:"block",width:"100%",maxWidth:420,margin:"8px 0 14px",padding:10,color:"var(--lv-text-primary)",background:"var(--lv-surface-panel)",border:"1px solid var(--lv-border-default)",borderRadius:8}}><option value="">Select employee</option>{employees.map(e=><option key={e.employeeId} value={e.employeeId}>{e.employeeId} · {e.name}</option>)}</select>{accountsError&&<p role="alert">{accountsError}</p>}{selectedEmployee&&<EmployeeWhatsAppConnect key={selectedEmployee} employeeId={selectedEmployee}/>}</section>}
       <section className="lv-wa-card lv-wa-inbox-card" style={{ marginTop: 22, border: "1px solid var(--lv-border-default)", borderRadius: 16, background: "var(--lv-surface-panel)", overflow: "hidden", boxShadow: "0 8px 30px rgba(15,23,42,.05)" }}>
         <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--lv-border-default)", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
           <div>
@@ -394,7 +408,7 @@ export default function WhatsAppPage() {
 
                 <div className="lv-wa-composer" style={{ padding: 14, borderTop: "1px solid var(--lv-border-default)", display: "flex", gap: 10, alignItems: "flex-end" }}>
                   <textarea className="lv-wa-field lv-wa-reply" aria-label="Reply to selected WhatsApp conversation" value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Reply to this client on WhatsApp…" rows={3} maxLength={4000} style={{ flex: 1, resize: "vertical", minHeight: 70, border: "1px solid #cbd5e1", borderRadius: 10, padding: 11, font: "inherit" }} />
-                  <button className="lv-wa-btn lv-wa-send" data-lv-button="primary" type="button" onClick={sendReply} disabled={sending || !reply.trim()} style={{ border: 0, background: "#0f172a", color: "#fff", borderRadius: 10, padding: "11px 16px", fontWeight: 800, cursor: "pointer", opacity: sending || !reply.trim() ? .55 : 1 }}>
+                  <button className="lv-wa-btn lv-wa-send" data-lv-button="primary" type="button" onClick={sendReply} disabled={sending || !reply.trim() || siteState?.sendingPaused !== false} style={{ border: 0, background: "#0f172a", color: "#fff", borderRadius: 10, padding: "11px 16px", fontWeight: 800, cursor: "pointer", opacity: sending || !reply.trim() ? .55 : 1 }}>
                     {sending ? "Sending…" : "Send"}
                   </button>
                 </div>

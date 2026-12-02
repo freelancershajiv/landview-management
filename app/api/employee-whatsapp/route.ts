@@ -62,7 +62,16 @@ async function managerEmployeeCode(user: Row) {
   return clean(rows[0]?.employee_code, 120).toUpperCase();
 }
 
-async function currentEmployee(request: NextRequest) {
+async function currentEmployee(request: NextRequest, target?: string) {
+  if (target) {
+    const admin = await requireLocalSession(request) as Row | null;
+    if (!admin) throw new Error("SESSION_EXPIRED");
+    if (roleOf(admin) !== "admin") throw new Error("ADMIN_REQUIRED");
+    const employeeId = clean(target,120).toUpperCase();
+    const [employee] = await selectRows("employees", { filters: { employee_code: employeeId, status: "Active" }, limit: 1 });
+    if (!employee) throw new Error("EMPLOYEE_ID_MISSING");
+    return { user: admin, employeeId };
+  }
   const signedBase = readSignedWorkspaceUser(request.cookies.get(QUICK_USER_COOKIE)?.value) as Row | null;
   let user: Row | null = signedBase;
   if (user && roleOf(user) === "admin") {
@@ -98,7 +107,7 @@ function retryAfterMsOf(value: string | null) {
 function transientStatusData(message?: string, retryAfterMs = 30_000) {
   return {
     ok: true,
-    connection: "connecting",
+    connection: "service_waking",
     paired: false,
     qrAvailable: false,
     qrDataUrl: null,
@@ -112,7 +121,7 @@ function transientStatusData(message?: string, retryAfterMs = 30_000) {
 async function botRequest(path: string, init?: RequestInit) {
   const base = clean(process.env.WHATSAPP_BOT_URL, 1000).replace(/\/+$/, "");
   const token = clean(process.env.WHATSAPP_BOT_API_TOKEN, 1000);
-  if (!base || !token) throw new Error("LAND VIEW WhatsApp service is not configured.");
+  if (!base || !token) throw Object.assign(new Error("LAND VIEW WhatsApp service is not configured."), {status:500});
 
   const requestHeaders = new Headers(init?.headers || {});
   requestHeaders.set("x-land-view-bot-token", token);
@@ -179,12 +188,12 @@ async function siteVisitSenderStatus(employeeId: string, data: Row) {
   } catch {
     siteVisitSenderError = "Your registered number could not be verified. Check the connection again.";
   }
-  return { ...data, siteVisitSenderError };
+  return { ...data, siteVisitSenderError, senderVerified: !siteVisitSenderError };
 }
 
 export async function GET(request: NextRequest) {
   try {
-    const { employeeId } = await currentEmployee(request);
+    const { employeeId } = await currentEmployee(request, request.nextUrl.searchParams.get("employeeId") || undefined);
     const cached = employeeStatusCache.get(employeeId);
     if (cached && cached.expiresAt > Date.now()) {
       return response({ success: true, data: cached.data });
@@ -221,6 +230,7 @@ export async function GET(request: NextRequest) {
     const requestError = error as BotRequestError;
     const message = clean(requestError.message || "Could not load WhatsApp status.", 1000);
     if (message === "SESSION_EXPIRED") return response({ success: false, error: "Session expired." }, 401);
+    if (message === "ADMIN_REQUIRED") return response({ success: false, error: "Admin access is required to manage another employee." }, 403);
     if (message === "EMPLOYEE_REQUIRED") return response({ success: false, error: "Employee or Management access is required." }, 403);
     if (message === "EMPLOYEE_ID_MISSING") return response({ success: false, error: "No employee ID is linked to this account." }, 400);
 
@@ -235,8 +245,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return response({ success: false, error: "Invalid request origin." }, 403);
   try {
-    const { employeeId } = await currentEmployee(request);
     const body = await request.json().catch(() => ({}));
+    const { employeeId } = await currentEmployee(request, clean(body?.employeeId,120) || undefined);
+    if (employeeId === "EMP-0002") return response({ success: false, error: "Manage the shared Admin connection from the WhatsApp Center." }, 403);
+    const identity = await employeeWhatsAppIdentity(employeeId);
+    if (!identity.active || !identity.phone) return response({ success:false,error:"An active employee and registered WhatsApp mobile number are required." },409);
     const action = clean(body?.action, 40).toLowerCase();
     if (action !== "reset") return response({ success: false, error: "Unsupported WhatsApp action." }, 400);
 
@@ -246,7 +259,7 @@ export async function POST(request: NextRequest) {
     employeeStatusInflight.delete(employeeId);
     const data = await botRequest("/employee/reset", {
       method: "POST",
-      body: JSON.stringify({ employeeId }),
+      body: JSON.stringify({ employeeId, requestId: clean(body?.requestId,100) }),
     });
     employeeStatusGeneration.set(employeeId, (employeeStatusGeneration.get(employeeId) || 0) + 1);
     employeeStatusCache.delete(employeeId);
@@ -256,8 +269,11 @@ export async function POST(request: NextRequest) {
     const requestError = error as BotRequestError;
     const message = clean(requestError.message || "Could not update WhatsApp connection.", 1000);
     if (message === "SESSION_EXPIRED") return response({ success: false, error: "Session expired." }, 401);
+    if (message === "ADMIN_REQUIRED") return response({ success: false, error: "Admin access is required to manage another employee." }, 403);
     if (message === "EMPLOYEE_REQUIRED") return response({ success: false, error: "Employee or Management access is required." }, 403);
     if (message === "EMPLOYEE_ID_MISSING") return response({ success: false, error: "No employee ID is linked to this account." }, 400);
-    return response({ success: false, error: message }, Number(requestError.status) || 500);
+    const status = Number(requestError.status) || 0;
+    if (!status || retriableBotStatus(status)) return response({success:false, resetOutcomeUnknown:true,error:"Reset acknowledgement is unavailable. Check connection status before requesting another reset."},503);
+    return response({ success: false, error: message }, status || 500);
   }
 }
