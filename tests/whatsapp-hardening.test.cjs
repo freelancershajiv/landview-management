@@ -136,7 +136,7 @@ test('admin retry uses the recorded employee and enables the normal client notif
   assert.match(route, /updated_at: visit\.updated_at, whatsapp_publish_status: visit\.whatsapp_publish_status/);
   assert.match(route, /const media = await originalPhotos\(visit\)/);
   assert.doesNotMatch(route, /groupOnly:\s*true/);
-  assert.match(source('lib/whatsapp-site-visits.ts'), /result\.status === "sent" && !options\.groupOnly/);
+  assert.match(source('lib/whatsapp-site-visits.ts'), /if \(!options\.groupOnly\) client = await queueClientSiteVisitUpdate/);
   assert.match(list, /WhatsApp_Publish_Status: row\.whatsapp_sent_at \|\| row\.whatsapp_message_id/);
   assert.match(ui, /Needs retry · \{retryCount\}/);
   assert.match(ui, /canRetry&&needsRetry\(visit\)/);

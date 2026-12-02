@@ -40,7 +40,10 @@ export type SiteVisitWhatsAppResult = {
   messageId?: string;
   mediaCount?: number;
   reason?: string;
+  client?: ClientSiteVisitResult;
 };
+
+export type ClientSiteVisitResult = { status: "sent" | "queued" | "skipped" | "failed" | "suppressed"; reason?: string };
 
 function text(value: unknown, max = 600) {
   return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -227,28 +230,76 @@ async function wakeBot(token: string, path = "/wake") {
   }
 }
 
-async function queueClientSiteVisitUpdate(token: string, payload: SiteVisitWhatsAppPayload) {
+function canonicalClientPhone(value: unknown) {
+  let digits = text(value, 100).replace(/\D/g, "");
+  if (/^01\d{9}$/.test(digits)) digits = "88" + digits;
+  else if (/^1\d{9}$/.test(digits)) digits = "880" + digits;
+  else if (digits.startsWith("00")) digits = digits.slice(2);
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : "";
+}
+
+export function clientSiteVisitDeliveryStatus(project: Record<string, any> | undefined, outbox?: Record<string, any>) {
+  if (outbox?.status === "sent" || outbox?.sent_at || outbox?.provider_message_id) return "sent";
+  if (outbox?.status === "pending" || outbox?.status === "sending") return outbox.status;
+  if (outbox?.status === "suppressed") return "suppressed";
+  if (!project) return "unverified";
+  if (project.whatsapp_updates_enabled !== true) return "disabled";
+  const checked = canonicalClientPhone(project.whatsapp_checked_phone);
+  const current = canonicalClientPhone(project.phone_number_snapshot);
+  if (project.whatsapp_number_status === "inactive" && checked && checked === current) return "inactive";
+  return outbox?.status === "failed" ? "failed" : outbox ? "unverified" : "missing";
+}
+
+export async function queueClientSiteVisitUpdate(payload: SiteVisitWhatsAppPayload, options: { retryFailed?: boolean } = {}): Promise<ClientSiteVisitResult> {
   try {
+    const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
+    if (!token) return { status: "failed", reason: "Client WhatsApp bot token is not configured." };
     const projectCode = normalizeProjectCode(text(payload.projectId, 80));
+    const dedupeKey = "client-site-visit:" + text(payload.visitId, 120);
     const project = (await selectRows("projects", { filters: { project_code: projectCode }, limit: 1 }))[0];
-    if (!project || project.whatsapp_updates_enabled !== true) return;
-
-    const checkedPhone = text(project.whatsapp_checked_phone, 100).replace(/\D/g, "");
-    const currentPhone = text(project.phone_number_snapshot, 100).replace(/\D/g, "");
-    if (project.whatsapp_number_status === "inactive" && checkedPhone && checkedPhone === currentPhone) return;
-
-    await projectQueueRequest(token, {
-      projectCode,
-      message: formatClientSiteVisitMessage(payload),
-      media: directMedia(payload),
-      dedupeKey: `client-site-visit:${text(payload.visitId, 120)}`,
-      source: "site-visit",
+    const [existing] = await selectRows("whatsapp_client_outbox", {
+      select: "id,status,to_jid,updated_at,sent_at,provider_message_id,last_error",
+      filters: { dedupe_key: dedupeKey }, limit: 1,
     });
+    const state = clientSiteVisitDeliveryStatus(project, existing);
+    if (state === "sent") return { status: "sent" };
+    if (state === "pending" || state === "sending") { await wakeBot(token, "/client/wake"); return { status: "queued" }; }
+    if (state === "suppressed") return { status: "suppressed", reason: "Suppressed by the notification policy." };
+    if (state === "disabled" || state === "inactive" || state === "unverified") return { status: "skipped", reason: "Client WhatsApp updates are disabled, inactive, or unavailable." };
+    if (options.retryFailed) {
+      const current = canonicalClientPhone(project?.phone_number_snapshot);
+      const checked = canonicalClientPhone(project?.whatsapp_checked_phone);
+      if (project?.whatsapp_number_status !== "active" || !current || current !== checked) {
+        return { status: "failed", reason: "Verify the current project WhatsApp number before recovering this visit." };
+      }
+      if (existing) {
+        if (existing.status !== "failed" || existing.to_jid !== current + "@s.whatsapp.net") {
+          return { status: "failed", reason: "The previous recipient or delivery state has changed. Review it before resending." };
+        }
+        const now = new Date().toISOString();
+        const rows = await updateRows("whatsapp_client_outbox", {
+          id: existing.id, status: "failed", updated_at: existing.updated_at, sent_at: null, provider_message_id: null,
+        }, { status: "pending", attempt_count: 0, next_attempt_at: now, last_error: null, updated_at: now });
+        if (!rows.length) return { status: "failed", reason: "Client delivery changed during retry. Refresh before trying again." };
+        await wakeBot(token, "/client/wake");
+        return { status: "queued" };
+      }
+    } else if (existing) {
+      return { status: "failed", reason: text(existing.last_error || "Existing client notification needs review.", 500) };
+    }
+    const result = await projectQueueRequest(token, {
+      projectCode, message: formatClientSiteVisitMessage(payload), media: directMedia(payload),
+      dedupeKey, source: "site-visit",
+    });
+    if (result?.status === "sent") return { status: "sent" };
+    if (result?.status === "suppressed") return { status: "suppressed", reason: "Suppressed by the notification policy." };
+    if (result?.status === "failed") return { status: "failed", reason: "Client notification needs retry." };
     await wakeBot(token, "/client/wake");
+    return { status: "queued" };
   } catch (error: any) {
-    console.warn("[site-visit-client-whatsapp] queue skipped", {
-      message: text(error?.message || "Client WhatsApp update could not be queued.", 500),
-    });
+    const reason = text(error?.message || "Client WhatsApp update could not be queued.", 500);
+    console.warn("[site-visit-client-whatsapp] queue failed", { visitId: text(payload.visitId, 120), message: reason });
+    return { status: "failed", reason };
   }
 }
 
@@ -395,17 +446,14 @@ async function sendFromEmployeeWhatsApp(
   return { status: "failed", reason: lastReason };
 }
 
-export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPayload, options: { groupOnly?: boolean } = {}): Promise<SiteVisitWhatsAppResult> {
+export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPayload, options: { groupOnly?: boolean; retryClient?: boolean } = {}): Promise<SiteVisitWhatsAppResult> {
   const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
   const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
   if (!token) {
     return recordSiteVisitWhatsAppResult(payload, { status: "skipped", reason: "LAND VIEW WhatsApp bot token is not configured." });
   }
 
-  if (!groupInviteCode) {
-    return recordSiteVisitWhatsAppResult(payload, { status: "skipped", reason: "LAND VIEW Site Visit WhatsApp group is not configured." });
-  }
-
+  let client: ClientSiteVisitResult | undefined;
   try {
     const assignedEmployeeId = text(payload.employeeId, 120).toUpperCase();
     const requestedSenderId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
@@ -422,15 +470,21 @@ export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPaylo
       });
     }
 
+    // Queue the client update independently before the employee network request.
+    if (!options.groupOnly) client = await queueClientSiteVisitUpdate(payload, { retryFailed: options.retryClient });
+    if (!groupInviteCode) {
+      const result = await recordSiteVisitWhatsAppResult(payload, { status: "skipped", reason: "LAND VIEW Site Visit WhatsApp group is not configured." });
+      return { ...result, client };
+    }
     // Fail closed. Never publish an employee Site Visit via the central Admin Bot.
     // Failed attempts stay on the Site Visit record with a Retry WhatsApp action.
     const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
     await recordSiteVisitWhatsAppResult(payload, result);
-    if (result.status === "sent" && !options.groupOnly) await queueClientSiteVisitUpdate(token, payload);
-    return result;
+    return { ...result, client };
   } catch (error: any) {
     const reason = text(error?.message || "Employee WhatsApp send failed unexpectedly.", 500);
     console.error("[site-visit-whatsapp] send error", { message: reason });
-    return recordSiteVisitWhatsAppResult(payload, { status: "failed", reason });
+    const result = await recordSiteVisitWhatsAppResult(payload, { status: "failed", reason });
+    return { ...result, client };
   }
 }

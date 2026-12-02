@@ -134,7 +134,8 @@ test("the visit publisher binds a text and photo delivery to the registered empl
   assert.equal(sends[0].media.length, 1);
   assert.equal(records[0].whatsapp_publish_status, "sent");
   assert.equal(clientUpdates.length, 1);
-  assert.equal(clientUpdates[0].statusAtQueue, "sent");
+  assert.equal(clientUpdates[0].statusAtQueue, undefined);
+  assert.equal(result.client.status, "queued");
   assert.equal(clientUpdates[0].payload.dedupeKey, "client-site-visit:SV-TEST");
 });
 
@@ -152,7 +153,8 @@ test("the first failed identity check stops a retry after a transient gateway er
   assert.equal(result.status, "failed");
   assert.equal(sends.length, 1);
   assert.equal(records[0].whatsapp_publish_status, "failed");
-  assert.equal(clientUpdates.length, 0);
+  assert.equal(clientUpdates.length, 1);
+  assert.equal(result.client.status, "queued");
 });
 
 test("a shared Admin session and a session labelled for another employee cannot publish the visit", async () => {
@@ -160,6 +162,6 @@ test("a shared Admin session and a session labelled for another employee cannot 
     const { publish, sends, clientUpdates } = publisherWithStatuses([{ phoneNumber: phone, ...status }], []);
     assert.equal((await publish()).status, "failed");
     assert.equal(sends.length, 0);
-    assert.equal(clientUpdates.length, 0);
+    assert.equal(clientUpdates.length, 1);
   }
 });
