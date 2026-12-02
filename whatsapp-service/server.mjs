@@ -1,3 +1,4 @@
+import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
@@ -232,6 +233,7 @@ function createManagedSession({ sessionId, label, onOpen, onMessages }) {
         markOnlineOnConnect: false,
         syncFullHistory: false,
       })
+      guardOutgoingSocket(wa)
       state.sock = wa
       if (awaitingPairing) {
         state.pairingWatchdog = setTimeout(() => {
@@ -474,6 +476,7 @@ async function ensureGroup(targetValue) {
 }
 
 async function processSiteOutboxOnce() {
+  if (sendingPaused()) return false
   if (!siteSession.state.sock || siteSession.state.connection !== 'open') return false
   const row = await store('outboxNext')
   if (!row?.id) return false
@@ -898,6 +901,7 @@ function queuedClientMedia(value) {
 }
 
 async function processClientOutboxOnce() {
+  if (sendingPaused()) return false
   const sock = clientSession.state.sock
   if (!sock || clientSession.state.connection !== 'open') return false
   const row = await store('clientOutboxNext')
@@ -1020,7 +1024,7 @@ app.use(express.json({ limit: '64kb' }))
 // Public liveness must never expose linked-device state, phone numbers or pairing QR codes.
 app.get('/', (_req, res) => {
   res.set('cache-control', 'no-store')
-  return res.json({ ok: true, service: 'land-view-whatsapp' })
+  return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
 app.get('/health', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
@@ -1082,6 +1086,7 @@ app.get('/client/pair', (req, res) => {
 
 async function sendAdminGroup(req, res, verifyEmployee) {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  if (sendingPaused()) return res.status(423).json({ ok: false, error: maintenanceMessage, sendingPaused: true })
   const sock = siteSession.state.sock
   if (!sock || siteSession.state.connection !== 'open') {
     return res.status(409).json({ ok: false, error: 'Admin WhatsApp is not connected.' })

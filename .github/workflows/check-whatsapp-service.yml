@@ -1,6 +1,14 @@
 name: Check WhatsApp Service
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'whatsapp-service/**'
+      - 'lib/whatsapp-site-visits.ts'
+      - 'app/api/**/site-visits/**'
+      - 'tests/*whatsapp*.cjs'
+      - '.github/workflows/check-whatsapp-service.yml'
   pull_request:
     paths:
       - "whatsapp-service/**"
@@ -15,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install test dependencies
+        run: npm ci
       - name: Check WhatsApp service syntax
         run: |
           node --check whatsapp-service/server.mjs
@@ -22,4 +32,5 @@ jobs:
           node --check whatsapp-service/startup.mjs
           node --check whatsapp-service/bootstrap.mjs
           node --check whatsapp-service/group-delivery.mjs
-          node --test tests/whatsapp-hardening.test.cjs tests/site-visit-caption.test.cjs
+          node --check whatsapp-service/delivery-maintenance.mjs
+          node --test tests/whatsapp-maintenance.test.cjs tests/whatsapp-hardening.test.cjs tests/site-visit-caption.test.cjs tests/site-visit-whatsapp-delivery.test.cjs tests/site-visit-whatsapp-sender-identity-v2.test.cjs

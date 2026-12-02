@@ -1,0 +1,25 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const maintenance = import('../whatsapp-service/delivery-maintenance.mjs');
+test('maintenance defaults to paused and requires explicit enable', async () => {
+ const {sendingPaused} = await maintenance;
+ for (const val of [undefined, '', 'false', '1', 'yes']) assert.equal(sendingPaused({LANDVIEW_WHATSAPP_SEND_ENABLED:val}),true);
+ assert.equal(sendingPaused({LANDVIEW_WHATSAPP_SEND_ENABLED:'true'}),false);
+});
+test('paused socket prevents all text, photo and PDF sends without network calls', async () => {
+ const {guardOutgoingSocket} = await maintenance;
+ let calls=0;
+ const socket=guardOutgoingSocket({async sendMessage(){calls++;}},()=>true);
+ for(const payload of [{text:'mock'},{image:Buffer.from('mock')},{document:Buffer.from('mock')}]) await assert.rejects(socket.sendMessage('mock',payload),{status:423});
+ assert.equal(calls,0);
+});
+test('both runtime processes guard sockets and queue claims; direct invoice route blocks during maintenance',()=>{
+ for(const path of ['server.mjs','gateway.mjs']){
+  const s=fs.readFileSync('whatsapp-service/'+path,'utf8');
+  assert.match(s,/guardOutgoingSocket\(wa\)/);
+  assert.match(s,/if \(sendingPaused\(\)\) return false/);
+  assert.match(s,/status\(423\)/);
+ }
+ assert.match(fs.readFileSync('whatsapp-service/bootstrap.mjs','utf8'),/status\(423\)/);
+});

@@ -1,3 +1,4 @@
+import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
@@ -268,6 +269,7 @@ function createEmployeeSession(employeeId) {
         markOnlineOnConnect: false,
         syncFullHistory: false,
       })
+      guardOutgoingSocket(wa)
       state.sock = wa
       if (awaitingPairing) {
         logger.info({ employeeId }, 'Employee WhatsApp fresh pairing started')
@@ -549,6 +551,7 @@ async function acknowledgeFinanceSent(row, messageId) {
 }
 
 async function processFinanceOutboxOnce() {
+  if (sendingPaused()) return false
   const sharedAdmin = FINANCE_EMPLOYEE_ID === ADMIN_EMPLOYEE_ID
   let session = null
   if (sharedAdmin) {
@@ -634,7 +637,7 @@ const app = express()
 // The Render public root is a liveness check, not a session-status endpoint.
 app.get('/', (_req, res) => {
   res.set('cache-control', 'no-store')
-  return res.json({ ok: true, service: 'land-view-whatsapp' })
+  return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
 const employeeJson = express.json({ limit: '64kb' })
 
@@ -696,6 +699,7 @@ app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
   next()
 }, employeePhotoJson, async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  if (sendingPaused()) return res.status(423).json({ ok: false, error: maintenanceMessage, sendingPaused: true })
   try {
     const employeeId = normalizedEmployeeId(req.body?.employeeId)
     const message = String(req.body?.message || '').trim().slice(0, 4000)
