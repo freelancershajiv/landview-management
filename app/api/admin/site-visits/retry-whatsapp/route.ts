@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
       locationAccuracyM: visit.location_accuracy_m, locationDistanceM: visit.location_distance_m,
       locationVerificationStatus: visit.location_verification_status,
       mediaItems: media,
-    }, { groupOnly: true });
+    });
     return reply({ success: true, data: { ...result, senderEmployeeId: employeeCode } });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "WhatsApp retry failed.";
