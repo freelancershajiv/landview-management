@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { getPublicTeamForSeo, normalizePublicTeamImageUrl } from "@/lib/public-team-server";
 import { DEVELOPER_NAME, DEVELOPER_PROFILE_PATH, DEVELOPER_PROFILE_URL } from "@/lib/developer-credit";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";

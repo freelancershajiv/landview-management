@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { notFound } from "next/navigation";
 import PublicServiceRelatedProjects from "@/components/public-service-related-projects";
 import { getPublicService, publicServices } from "@/lib/public-services";

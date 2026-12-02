@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import ThemeSwitch from "@/components/theme-switch";
 
@@ -382,6 +383,9 @@ const headerCss = `
 
 export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
   const bangla=locale==="bn"; const homePath=bangla?"/bn":"/";
+  const pathname = usePathname();
+  const englishPath = pathname.replace(/^\/bn(?:\/|$)/, "/");
+  const alternate = publicHref(englishPath, bangla ? "en" : "bn");
   const [open, setOpen] = useState(false);
 
   return (
@@ -398,12 +402,12 @@ export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
               {publicNavigation.map((item) => <Link key={item.href} href={publicHref(item.href, locale)} onClick={() => setOpen(false)}>{item[locale]}</Link>)}
 
               <Link className="public-mobile-cta" href="/client" onClick={() => setOpen(false)}>{bangla?"ক্লায়েন্ট লগইন":"Client Login"}</Link>
-              <Link className="public-mobile-cta" href="/contact#project-enquiry" onClick={() => setOpen(false)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</Link>
+              <Link className="public-mobile-cta" href={publicHref("/contact#project-enquiry", locale)} onClick={() => setOpen(false)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</Link>
             </nav>
             <div className="public-header-actions">
               <Link className="public-header-client" href="/client" onClick={() => setOpen(false)}>{bangla?"ক্লায়েন্ট লগইন":"Client Login"}</Link>
-              <a className="public-header-cta" href="/contact#project-enquiry">{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</a>
-              <Link className="public-language-toggle" href={bangla?"/":"/bn"} lang={bangla?"en":"bn"} hrefLang={bangla?"en-BD":"bn-BD"} aria-label={bangla?"Switch to English":"বাংলা ভাষায় দেখুন"} onClick={()=>setOpen(false)}>{bangla?"English":"বাংলা"}</Link>
+              <a className="public-header-cta" href={publicHref("/contact#project-enquiry", locale)}>{bangla?"প্রকল্প শুরু করুন →":"Start Your Project →"}</a>
+              <a className="public-language-toggle" href={alternate} lang={bangla?"en":"bn"} hrefLang={bangla?"en-BD":"bn-BD"} aria-label={bangla?"Switch to English":"বাংলা ভাষায় দেখুন"} onClick={event => { event.currentTarget.href = alternate + window.location.search + window.location.hash; setOpen(false); }}>{bangla?"English":"বাংলা"}</a>
               <ThemeSwitch />
               <button type="button" className="public-menu-button" aria-controls="public-navigation" aria-label="Toggle website navigation" aria-expanded={open} onClick={() => setOpen((value) => !value)}><span /><span /><span /></button>
             </div>

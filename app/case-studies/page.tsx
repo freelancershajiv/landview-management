@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { getPublicCaseStudies } from "@/lib/public-case-studies-server";
 import { getPublicTestimonials } from "@/lib/public-testimonials-server";
 import { getWebsiteContent } from "@/lib/website-content-server";

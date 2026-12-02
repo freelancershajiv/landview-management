@@ -1,4 +1,6 @@
 export const banglaPublicCopy: Record<string,string> = {
+  "Complete building consultancy from concept to construction. LAND VIEW coordinates architecture, structural engineering, technical design, approval support and site supervision for projects in Feni and across Bangladesh.": "প্রাথমিক পরিকল্পনা থেকে নির্মাণ পর্যন্ত ফেনি ও সারা বাংলাদেশের প্রকল্পে স্থাপত্য নকশা, কাঠামোগত প্রকৌশল, কারিগরি নকশা, অনুমোদন সহায়তা ও সাইট তত্ত্বাবধানের কাজ সমন্বয় করে ল্যান্ড ভিউ।",
+  "Municipality Approval Contract": "পৌরসভার অনুমোদন সংক্রান্ত কাজ",
   "Designing Better.": "উন্নত নকশা।",
   "Building Safer.": "নিরাপদ নির্মাণ।",
   "From concept to construction.": "পরিকল্পনা থেকে নির্মাণ পর্যন্ত।",

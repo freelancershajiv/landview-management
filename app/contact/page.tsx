@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import PublicContactEnquiry from "@/components/public-contact-enquiry";
 import { business, siteUrl, jsonLd } from "@/lib/site-info";
 import { getWebsiteContent } from "@/lib/website-content-server";

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
+import PublicLocaleProvider from "@/components/public-locale-provider";
 import type { ReactNode } from "react";
 import PublicHeader from "@/components/public-header";
 import { publicHref, footerGroups, type PublicLocale } from "@/lib/public-navigation";
@@ -15,7 +16,7 @@ type Props = {
 export default function PublicSiteShell({ children, content, locale = "en" }: Props) {
   const bn = locale === "bn";
   return (
-    <div className="public-site-shell" lang={bn ? "bn-BD" : "en-BD"}>
+    <PublicLocaleProvider locale={locale}><div className="public-site-shell" lang={bn ? "bn-BD" : "en-BD"}>
       <a className="public-skip" href="#main-content">{bn ? "মূল বিষয়বস্তুতে যান" : "Skip to main content"}</a>
       <PublicHeader locale={locale} />
       <main id="main-content" tabIndex={-1}>{children}</main>
@@ -56,6 +57,6 @@ export default function PublicSiteShell({ children, content, locale = "en" }: Pr
           </div>
         </div>
       </footer>
-    </div>
+    </div></PublicLocaleProvider>
   );
 }

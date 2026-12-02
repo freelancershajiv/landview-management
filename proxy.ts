@@ -134,6 +134,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
+  const localizedPath = path.startsWith("/bn/") ? path.slice(3) : "";
+  if (localizedPath && PUBLIC_PATHS.some(prefix => prefix !== "/bn" && (localizedPath === prefix || localizedPath.startsWith(prefix + "/")))) {
+    const target = request.nextUrl.clone();
+    target.pathname = localizedPath;
+    const headers = new Headers(request.headers);
+    headers.set("x-public-language", "bn");
+    return NextResponse.rewrite(target, { request: { headers } });
+  }
+
   if (isProtectedPath(path)) {
     // Protected workspaces should never render on the public website host.
     // Redirect to the management app before doing any cookie checks.

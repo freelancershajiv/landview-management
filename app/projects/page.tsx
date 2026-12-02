@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import PublicProjectListPaginated from "@/components/public-project-list-paginated";
 import PublicProjectSlideshow from "@/components/public-project-slideshow";
 import { getPublicProjectsForSeo } from "@/lib/public-projects-server";

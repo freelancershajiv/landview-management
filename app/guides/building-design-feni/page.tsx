@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { business, jsonLd, siteUrl } from "@/lib/site-info";
 import styles from "./page.module.css";
 

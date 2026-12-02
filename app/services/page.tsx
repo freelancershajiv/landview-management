@@ -1,5 +1,8 @@
+import { publicRequestLocale } from "@/lib/public-request-locale";
+import { banglaServiceCopy } from "@/lib/public-services-bangla";
+import { banglaPublicCopy } from "@/lib/public-home-bangla";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { publicServices, type PublicService } from "@/lib/public-services";
 import "./services-v2.css";
 
@@ -50,7 +53,9 @@ function servicesFor(group: Group) {
 const whatsappMessage = "Hello LAND VIEW, I would like to discuss a building project. Project location: ____. Project type: ____. Proposed floors: ____. Services needed: ____.";
 const whatsappUrl = `https://wa.me/8801902500400?text=${encodeURIComponent(whatsappMessage)}`;
 
-export default function ServicesPage() {
+export default async function ServicesPage() {
+  const locale = await publicRequestLocale();
+  const t = (text: string) => locale === "bn" ? banglaServiceCopy[text] || banglaPublicCopy[text] || text : text;
   const schema = { "@context": "https://schema.org", "@type": "ItemList", name: "LAND VIEW architecture and engineering services", itemListElement: publicServices.map((service, index) => ({ "@type": "ListItem", position: index + 1, name: service.name, url: `https://www.landview.com.bd/services/${service.slug}` })) };
   const businessSchema = { "@context": "https://schema.org", "@type": "ProfessionalService", "@id": "https://www.landview.com.bd/#organization", name: "LAND VIEW Engineers & Architects", url: "https://www.landview.com.bd", email: "landviewcivil@gmail.com", telephone: "+8801408080400", address: { "@type": "PostalAddress", streetAddress: "F. Rahman AC Market (2nd Floor), S.S.K Road", addressLocality: "Feni Sadar", addressRegion: "Feni", postalCode: "3900", addressCountry: "BD" }, areaServed: [{ "@type": "City", name: "Feni" }, { "@type": "Country", name: "Bangladesh" }] };
 
@@ -63,34 +68,34 @@ export default function ServicesPage() {
       <section className="sv2-hero">
         <div className="sv2-wrap sv2-hero-grid">
           <div>
-            <span className="sv2-kicker">LAND VIEW SERVICES · FENI, BANGLADESH</span>
-            <h1>From first concept to<em>construction support.</em></h1>
-            <p>LAND VIEW Engineers &amp; Architects provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.</p>
-            <div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">WhatsApp Project Enquiry</a><Link className="sv2-btn sv2-btn-outline" href="/projects">Explore Projects</Link></div>
+            <span className="sv2-kicker">{t("LAND VIEW SERVICES · FENI, BANGLADESH")}</span>
+            <h1>{t("From first concept to")}<em>{t("construction support.")}</em></h1>
+            <p>{t("LAND VIEW Engineers & Architects provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.")}</p>
+            <div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">{t("WhatsApp Project Enquiry")}</a><Link className="sv2-btn sv2-btn-outline" href="/projects">{t("Explore Projects")}</Link></div>
           </div>
           <aside className="sv2-hero-card">
-            <span>ONE COORDINATED CONSULTANCY</span>
-            <div className="sv2-journey"><div><b>Design</b><span>Architecture, structure, visualization &amp; building services</span></div><div><b>Prepare</b><span>Costing, approval, survey &amp; soil information</span></div><div><b>Deliver</b><span>Site supervision &amp; design-to-site support</span></div></div>
+            <span>{t("ONE COORDINATED CONSULTANCY")}</span>
+            <div className="sv2-journey"><div><b>{t("Design")}</b><span>{t("Architecture, structure, visualization & building services")}</span></div><div><b>{t("Prepare")}</b><span>{t("Costing, approval, survey & soil information")}</span></div><div><b>{t("Deliver")}</b><span>{t("Site supervision & design-to-site support")}</span></div></div>
           </aside>
         </div>
       </section>
 
       <section className="sv2-proof">
         <div className="sv2-wrap sv2-proof-grid">
-          <div className="sv2-proof-copy"><strong>Based in Feni. Working across suitable projects in Bangladesh.</strong><span>F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900.</span></div>
-          <div className="sv2-proof-stat"><strong>{publicServices.length}</strong><span>Public services</span></div>
-          <div className="sv2-proof-stat"><strong>3</strong><span>Service stages</span></div>
-          <div className="sv2-proof-stat"><strong>1</strong><span>Coordinated team</span></div>
+          <div className="sv2-proof-copy"><strong>{t("Based in Feni. Working across suitable projects in Bangladesh.")}</strong><span>{t("F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900.")}</span></div>
+          <div className="sv2-proof-stat"><strong>{publicServices.length}</strong><span>{t("Public services")}</span></div>
+          <div className="sv2-proof-stat"><strong>3</strong><span>{t("Service stages")}</span></div>
+          <div className="sv2-proof-stat"><strong>1</strong><span>{t("Coordinated team")}</span></div>
         </div>
       </section>
 
       <section className="sv2-section">
         <div className="sv2-wrap">
-          <div className="sv2-heading"><div><span className="sv2-kicker">SERVICE DIRECTORY</span><h2>Choose the support your project actually needs.</h2></div><p>Each service page explains the focus, typical deliverables, what to prepare before requesting a quotation, common questions and related LAND VIEW services.</p></div>
+          <div className="sv2-heading"><div><span className="sv2-kicker">{t("SERVICE DIRECTORY")}</span><h2>{t("Choose the support your project actually needs.")}</h2></div><p>{t("Each service page explains the focus, typical deliverables, what to prepare before requesting a quotation, common questions and related LAND VIEW services.")}</p></div>
           <div className="sv2-groups">
-            {groups.map((group) => <section className="sv2-group" key={group.label}>
-              <div className="sv2-group-head"><span>{group.label}</span><h3>{group.title}</h3><p>{group.description}</p></div>
-              <div className="sv2-cards">{servicesFor(group).map((service, index) => <Link href={`/services/${service.slug}`} className="sv2-card" key={service.slug}><div className="sv2-card-top"><span className="sv2-card-icon" aria-hidden="true">{service.icon}</span><span className="sv2-card-index">{String(index + 1).padStart(2, "0")}</span></div><h4>{service.name}</h4><p>{service.shortDescription}</p><span className="sv2-card-link">Explore service →</span></Link>)}</div>
+            {groups.map((group) => <section className="sv2-group" key={t(group.label)}>
+              <div className="sv2-group-head"><span>{t(group.label)}</span><h3>{t(group.title)}</h3><p>{t(group.description)}</p></div>
+              <div className="sv2-cards">{servicesFor(group).map((service, index) => <Link href={`/services/${service.slug}`} className="sv2-card" key={service.slug}><div className="sv2-card-top"><span className="sv2-card-icon" aria-hidden="true">{service.icon}</span><span className="sv2-card-index">{String(index + 1).padStart(2, "0")}</span></div><h4>{t(service.name)}</h4><p>{t(service.shortDescription)}</p><span className="sv2-card-link">{t("Explore service →")}</span></Link>)}</div>
             </section>)}
           </div>
         </div>
@@ -98,13 +103,13 @@ export default function ServicesPage() {
 
       <section className="sv2-section sv2-section-alt">
         <div className="sv2-wrap">
-          <div className="sv2-heading"><div><span className="sv2-kicker">HOW TO START</span><h2>A practical path to the right service scope.</h2></div><p>You do not need to know every technical deliverable before contacting LAND VIEW. Start with the project information you have and the team can help define the next steps.</p></div>
-          <div className="sv2-process-grid">{process.map(([number, title, description]) => <article key={number}><span>{number}</span><h3>{title}</h3><p>{description}</p></article>)}</div>
+          <div className="sv2-heading"><div><span className="sv2-kicker">{t("HOW TO START")}</span><h2>{t("A practical path to the right service scope.")}</h2></div><p>{t("You do not need to know every technical deliverable before contacting LAND VIEW. Start with the project information you have and the team can help define the next steps.")}</p></div>
+          <div className="sv2-process-grid">{process.map(([number, title, description]) => <article key={number}><span>{number}</span><h3>{t(title)}</h3><p>{t(description)}</p></article>)}</div>
         </div>
       </section>
 
       <section className="sv2-cta-band">
-        <div className="sv2-wrap sv2-cta-grid"><div><span className="sv2-kicker">PLANNING A BUILDING?</span><h2>Send your project details directly to LAND VIEW.</h2><p>Include the project location, land or site information, intended use, proposed floors and the services you are considering. WhatsApp enquiries go to 01902 500 400.</p></div><div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">WhatsApp 01902 500 400</a><Link className="sv2-btn sv2-btn-outline" href="/contact">Full Contact Details</Link><Link className="sv2-btn sv2-btn-outline" href="/guides/building-design-feni">Building planning checklist</Link></div></div>
+        <div className="sv2-wrap sv2-cta-grid"><div><span className="sv2-kicker">{t("PLANNING A BUILDING?")}</span><h2>{t("Send your project details directly to LAND VIEW.")}</h2><p>{t("Include the project location, land or site information, intended use, proposed floors and the services you are considering. WhatsApp enquiries go to 01902 500 400.")}</p></div><div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">{t("WhatsApp 01902 500 400")}</a><Link className="sv2-btn sv2-btn-outline" href="/contact">{t("Full Contact Details")}</Link><Link className="sv2-btn sv2-btn-outline" href="/guides/building-design-feni">{t("Building planning checklist")}</Link></div></div>
       </section>
     </div>
   );

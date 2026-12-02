@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import Script from "next/script";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PublicHeader from "@/components/public-header";

@@ -22,5 +22,8 @@ export const footerGroups = [
 ];
 
 export function publicHref(href: string, locale: PublicLocale) {
-  return locale === "bn" && href.startsWith("/#") ? "/bn" + href.slice(1) : href;
+  if (locale === "en") return href;
+  if (/^\/(?:$|[?#])/.test(href)) return "/bn" + href.slice(1);
+  return /^\/(?:services|projects|team|contact|accreditations|feni|guides|case-studies)(?:[/?#]|$)/.test(href)
+    ? "/bn" + href : href;
 }

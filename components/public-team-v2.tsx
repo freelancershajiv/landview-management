@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/public-locale-link";
 import { DEVELOPER_PROFILE_PATH } from "@/lib/developer-credit";
 import { useMemo, useState } from "react";
 import type { PublicTeamMember } from "@/lib/public-team-server";

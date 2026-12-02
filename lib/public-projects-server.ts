@@ -55,7 +55,7 @@ function cleanStories(value: unknown) {
     .replace(/\s*(?:story|stories|storied|storeid|floor|floors)\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!normalized || /^(?:re-?design|estimate|flat design|duplex|triplex)$/i.test(normalized)) return "";
+  if (!normalized || /^0+$/.test(normalized) || /^(?:re-?design|estimate|flat design|duplex|triplex)$/i.test(normalized)) return "";
   return /^(?:[A-Za-z]+\+)?\d+(?:\/\d+)?$/i.test(normalized) ? normalized.toUpperCase() : "";
 }
 
