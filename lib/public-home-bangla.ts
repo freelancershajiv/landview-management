@@ -1,4 +1,11 @@
 export const banglaPublicCopy: Record<string,string> = {
+  "Completed": "সম্পন্ন",
+  "Supervision / Construction Stage": "তত্ত্বাবধান ও নির্মাণ পর্যায়",
+  "Approval Stage": "অনুমোদন পর্যায়",
+  "Design Stage": "নকশা পর্যায়",
+  "Commercial": "বাণিজ্যিক",
+  "Residential": "আবাসিক",
+  "2 unit system in every floor, every unit has 2 bed, 1 drawing, 1 dinning, 1 kitchen, 2 toilet, 2 Balcony. All of those things just in 4.5 Decimal Land Area": "সাড়ে চার শতক জমির এই ভবনে প্রতি তলায় দুটি ফ্ল্যাট। প্রতিটি ফ্ল্যাটে দুটি শোবার ঘর, একটি বসার ঘর, একটি খাবার ঘর, একটি রান্নাঘর, দুটি শৌচাগার ও দুটি বারান্দা রয়েছে।",
   "Complete building consultancy from concept to construction. LAND VIEW coordinates architecture, structural engineering, technical design, approval support and site supervision for projects in Feni and across Bangladesh.": "প্রাথমিক পরিকল্পনা থেকে নির্মাণ পর্যন্ত ফেনি ও সারা বাংলাদেশের প্রকল্পে স্থাপত্য নকশা, কাঠামোগত প্রকৌশল, কারিগরি নকশা, অনুমোদন সহায়তা ও সাইট তত্ত্বাবধানের কাজ সমন্বয় করে ল্যান্ড ভিউ।",
   "Municipality Approval Contract": "পৌরসভার অনুমোদন সংক্রান্ত কাজ",
   "Designing Better.": "উন্নত নকশা।",
