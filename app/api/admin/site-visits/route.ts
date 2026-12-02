@@ -202,6 +202,10 @@ export async function POST(request: NextRequest) {
 
     await insertRows("site_visits", {
       visit_code: visitCode,
+      whatsapp_publish_status: "queued",
+      whatsapp_queue_requested_at: new Date().toISOString(),
+      whatsapp_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
+      whatsapp_publish_reason: "Waiting for verified employee WhatsApp delivery.",
       project_id: project.id,
       employee_id: issueEmployee?.id || null,
       visit_date: visitDate,

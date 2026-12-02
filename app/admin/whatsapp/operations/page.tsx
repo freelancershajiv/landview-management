@@ -248,6 +248,7 @@ export default function WhatsAppOperationsPage() {
         </div>
       </div>
 
+      <section style={{...card,marginTop:18,padding:14}}><strong>Site Visit delivery reconciliation</strong><p style={{margin:"6px 0",color:"var(--lv-text-muted)"}}>Review the persistent employee queue, missing client notifications and uncertain deliveries separately. Historical missing notifications are never automatically resent.</p><Link href="/admin/site-visits">Open Site Visit delivery status</Link></section>
       {error ? <div style={{ marginTop: 18, border: "1px solid #fecaca", borderRadius: 12, background: "#fef2f2", color: "var(--lv-danger)", padding: 13 }}>{error}</div> : null}
 
       <div style={{ marginTop: 22, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 3 }}>

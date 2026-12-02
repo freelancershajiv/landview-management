@@ -10,6 +10,7 @@ type PairState = {
   qrDataUrl?: string | null;
   lastError?: string | null;
   retryAfterMs?: number;
+  sendingPaused?: boolean;
 };
 type Conversation = {
   id: string;
@@ -324,6 +325,7 @@ export default function WhatsAppPage() {
         </button>
       </div>
 
+      {siteState?.sendingPaused !== false && <div role="status" style={{marginTop:16,padding:12,border:"1px solid var(--lv-border-default)",borderRadius:10,color:"var(--lv-text-primary)",background:"var(--lv-surface-panel)"}}><strong>WhatsApp delivery paused / not verified.</strong> Connections may be managed, but sending requires explicit reactivation.</div>}
       {accountRole === "manager" ? (
         <section style={{ marginTop: 24 }}>
           <div style={{ marginBottom: 10 }}>

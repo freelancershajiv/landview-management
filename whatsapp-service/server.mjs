@@ -1018,7 +1018,7 @@ app.disable('x-powered-by')
 app.use(['/admin/send-employee-group', '/admin/send-group'], (req, res, next) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   next()
-}, express.json({ limit: '12mb' }))
+}, express.json({ limit: '48mb' }))
 app.use(express.json({ limit: '64kb' }))
 
 // Public liveness must never expose linked-device state, phone numbers or pairing QR codes.
@@ -1029,7 +1029,7 @@ app.get('/', (_req, res) => {
 app.get('/health', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   res.set('cache-control', 'no-store')
-  return res.json(siteSession.status())
+  return res.json({ ...siteSession.status(), sendingPaused: sendingPaused() })
 })
 app.get('/client/health', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
@@ -1092,7 +1092,8 @@ async function sendAdminGroup(req, res, verifyEmployee) {
     return res.status(409).json({ ok: false, error: 'Admin WhatsApp is not connected.' })
   }
   const message = String(req.body?.message || '').trim().slice(0, 4000)
-  const media = Array.isArray(req.body?.media) ? req.body.media.slice(0, 2) : []
+  const media = Array.isArray(req.body?.media) ? req.body.media : []
+  if (media.length > 8) return res.status(400).json({ ok: false, error: 'At most eight photos are supported.' })
   if (!message && !media.length) return res.status(400).json({ ok: false, error: 'WhatsApp message and media are empty.' })
   try {
     const sendMessage = verifyEmployee

@@ -80,11 +80,11 @@ function publisherWithStatuses(statuses, sendStatuses, clientOptedIn = true) {
     normalizeProjectCode: value => value,
     selectRows: async table => {
       if (table === "employees") return [{ status: "Active", phone_number: phone }];
-      if (table === "site_visits") return [{}];
+      if (table === "site_visits") return [{updated_at:"2026-12-02T00:00:00Z"}];
       if (table === "projects") return [{ whatsapp_updates_enabled: clientOptedIn }];
       return [];
     },
-    updateRows: async (_table, _filters, row) => records.push(row),
+    updateRows: async (_table, _filters, row) => { records.push(row); return [row]; },
   };
   const modules = { "@/lib/supabase-data": data };
   const sandbox = {
@@ -116,52 +116,46 @@ function publisherWithStatuses(statuses, sendStatuses, clientOptedIn = true) {
     return exports;
   }
   modules["@/lib/employee-whatsapp-identity"] = load("lib/employee-whatsapp-identity.ts");
-  const { publishSiteVisitToWhatsApp } = load("lib/whatsapp-site-visits.ts");
-  const publish = () => publishSiteVisitToWhatsApp({
-    visitId: "SV-TEST", employeeId, projectId: "LV-TEST", mediaItems: [photo],
-  });
-  return { publish, sends, records, clientUpdates };
+  const { publishSiteVisitToWhatsApp, attemptQueuedGroupDelivery } = load("lib/whatsapp-site-visits.ts");
+  const payload = {visitId:"SV-TEST", employeeId, projectId:"LV-TEST", mediaItems:[photo]};
+  const publish = () => publishSiteVisitToWhatsApp(payload);
+  const attempt = () => attemptQueuedGroupDelivery(payload);
+  return { publish, attempt, sends, records, clientUpdates };
 }
 
-test("the visit publisher binds a text and photo delivery to the registered employee", async () => {
-  const { publish, sends, records, clientUpdates } = publisherWithStatuses([{ phoneNumber: phone }], [200]);
-  const result = await publish();
-  assert.equal(result.status, "sent");
-  assert.equal(sends.length, 1);
-  assert.equal(sends[0].expectedPhone, phone);
-  assert.equal(sends[0].employeeId, "EMP-0004");
-  assert.match(sends[0].idempotencyKey, /SV-TEST/);
-  assert.equal(sends[0].media.length, 1);
-  assert.equal(records[0].whatsapp_publish_status, "sent");
-  assert.equal(clientUpdates.length, 1);
-  assert.equal(clientUpdates[0].statusAtQueue, undefined);
-  assert.equal(result.client.status, "queued");
-  assert.equal(clientUpdates[0].payload.dedupeKey, "client-site-visit:SV-TEST");
+test("visit publisher persists the group queue and independently queues the client without transport", async () => {
+ const {publish,sends,records,clientUpdates}=publisherWithStatuses([],[]);
+ const result=await publish();
+ assert.equal(result.status,"queued"); assert.equal(sends.length,0);
+ assert.equal(records[0].whatsapp_publish_status,"queued");
+ assert.equal(clientUpdates.length,1); assert.equal(clientUpdates[0].statusAtQueue,"queued");
+ assert.equal(clientUpdates[0].payload.dedupeKey,"client-site-visit:SV-TEST");
 });
-
-test("a verified group posting respects the project’s client notification opt-out", async () => {
-  const { publish, clientUpdates } = publisherWithStatuses([{ phoneNumber: phone }], [200], false);
-  assert.equal((await publish()).status, "sent");
-  assert.equal(clientUpdates.length, 0);
+test("opted-out clients are not queued",async()=>{
+ const {publish,clientUpdates}=publisherWithStatuses([],[],false);
+ assert.equal((await publish()).status,"queued");assert.equal(clientUpdates.length,0);
 });
-
-test("the first failed identity check stops a retry after a transient gateway error", async () => {
-  const { publish, sends, records, clientUpdates } = publisherWithStatuses([
-    { phoneNumber: phone }, { phoneNumber: otherPhone },
-  ], [503]);
-  const result = await publish();
-  assert.equal(result.status, "failed");
-  assert.equal(sends.length, 1);
-  assert.equal(records[0].whatsapp_publish_status, "failed");
-  assert.equal(clientUpdates.length, 1);
-  assert.equal(result.client.status, "queued");
+test("worker binds a photo delivery to the verified employee",async()=>{
+ const {attempt,sends}=publisherWithStatuses([{phoneNumber:phone}],[200]);
+ assert.equal((await attempt()).status,"sent"); assert.equal(sends.length,1);
+ assert.equal(sends[0].expectedPhone,phone);assert.equal(sends[0].employeeId,"EMP-0004");
+ assert.match(sends[0].idempotencyKey,/SV-TEST/);assert.equal(sends[0].media.length,1);
 });
-
-test("a shared Admin session and a session labelled for another employee cannot publish the visit", async () => {
-  for (const status of [{ sharedWithAdmin: true }, { employeeId: "EMP-0002" }, { phoneNumber: otherPhone }]) {
-    const { publish, sends, clientUpdates } = publisherWithStatuses([{ phoneNumber: phone, ...status }], []);
-    assert.equal((await publish()).status, "failed");
-    assert.equal(sends.length, 0);
-    assert.equal(clientUpdates.length, 1);
-  }
+test("uncertain gateway response is held for review with no second transport attempt",async()=>{
+ const {attempt,sends}=publisherWithStatuses([{phoneNumber:phone}],[503]);
+ assert.equal((await attempt()).status,"review");assert.equal(sends.length,1);
+});
+test("shared or mismatched accounts cannot deliver the employee job",async()=>{
+ for(const status of [{sharedWithAdmin:true},{employeeId:"EMP-0002"},{phoneNumber:otherPhone}]){
+  const {attempt,sends}=publisherWithStatuses([{phoneNumber:phone,...status}],[]);
+  assert.equal((await attempt()).status,"failed");assert.equal(sends.length,0);
+ }
+});
+test("eight photos are preserved and excessive attachments are rejected before transport",async()=>{
+ const {sendDirectGroupPayload}=await delivery; const calls=[];
+ const send=async(_jid,content,options)=>{calls.push(content);return {key:{id:options.messageId}}};
+ assert.equal((await sendDirectGroupPayload(send,"mock","caption",Array(8).fill(photo),"eight")).mediaCount,8);
+ assert.equal(calls.length,8);assert.equal(calls[0].caption,"caption");
+ await assert.rejects(sendDirectGroupPayload(send,"mock","caption",Array(9).fill(photo),"nine"));
+ assert.equal(calls.length,8);
 });

@@ -7,6 +7,8 @@ on:
       - 'whatsapp-service/**'
       - 'lib/whatsapp-site-visits.ts'
       - 'app/api/**/site-visits/**'
+      - 'app/api/internal/site-visit-whatsapp-drain/**'
+      - 'lib/site-visit-whatsapp-media.ts'
       - 'tests/*whatsapp*.cjs'
       - '.github/workflows/check-whatsapp-service.yml'
   pull_request:

@@ -189,7 +189,7 @@ async function loadVisits(user: Row, projectCode?: string) {
         WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
         WhatsApp_Client_Status: clientSiteVisitDeliveryStatus(project, clientDelivery),
-        WhatsApp_Client_Reason: clientDelivery?.last_error || "",
+        WhatsApp_Client_Reason: clientDelivery?.last_error || row.whatsapp_client_queue_error || "",
         WhatsApp_Client_Sent_At: clientDelivery?.sent_at || "",
         WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
         WhatsApp_Sent_At: row.whatsapp_sent_at || "",
@@ -343,6 +343,10 @@ export async function POST(request: NextRequest) {
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     await insertRows("site_visits", {
       visit_code: visitCode,
+      whatsapp_publish_status: "queued",
+      whatsapp_queue_requested_at: new Date().toISOString(),
+      whatsapp_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
+      whatsapp_publish_reason: "Waiting for verified employee WhatsApp delivery.",
       project_id: project.id,
       employee_id: employees[0].id,
       visit_date: visitDate,

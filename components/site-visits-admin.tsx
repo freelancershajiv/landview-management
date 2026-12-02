@@ -15,7 +15,7 @@ function groupNeedsRetry(visit:Row){return ["failed","skipped"].includes(deliver
 function clientStatus(visit:Row){return String(visit.WhatsApp_Client_Status||"unverified").toLowerCase();}
 function clientNeedsRetry(visit:Row){return ["failed","missing"].includes(clientStatus(visit));}
 function needsRetry(visit:Row){return groupNeedsRetry(visit)||clientNeedsRetry(visit);}
-function deliveryLabel(visit:Row){const status=deliveryStatus(visit);return "Group: "+(status==="sent"?"Sent":groupNeedsRetry(visit)?"Needs retry":status==="queued"?"Queued":"Unverified");}
+function deliveryLabel(visit:Row){const status=deliveryStatus(visit);return "Group: "+(status==="sent"?"Sent":groupNeedsRetry(visit)?"Needs retry":status==="queued"?"Queued":status==="sending"?"Sending":status==="review"?"Review required":"Unverified");}
 function clientLabel(visit:Row){const s=clientStatus(visit);return "Client: "+(({sent:"Sent",pending:"Queued",sending:"Sending",missing:"Not queued",failed:"Failed",disabled:"Disabled",inactive:"Inactive number",suppressed:"Suppressed",unverified:"Unverified"} as Record<string,string>)[s]||s);}
 function allSent(visit:Row){return deliveryStatus(visit)==="sent"&&["sent","disabled","inactive","suppressed"].includes(clientStatus(visit));}
 
@@ -87,15 +87,17 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
       if(!response.ok||!result?.success)throw new Error(result?.error||"WhatsApp retry failed.");
       const group=result.data?.status; const client=result.data?.client;
       const summaries:string[]=[];
-      if(destination!=="client")summaries.push(group==="sent"?"Group sent through "+result.data.senderEmployeeId:"Group not sent: "+(result.data?.reason||group));
+      if(destination!=="client")summaries.push(group==="sent"?"Group sent through "+result.data.senderEmployeeId:group==="queued"?"Group queued for verified employee":"Group not sent: "+(result.data?.reason||group));
       if(destination!=="group")summaries.push("Client: "+(client?.status||"unverified")+(client?.reason?" — "+client.reason:""));
-      if((destination!=="client"&&group!=="sent")||(destination!=="group"&&!["sent","queued"].includes(client?.status)))setError(visitId+" · "+summaries.join(" · "));
+      if((destination!=="client"&&!["sent","queued"].includes(group))||(destination!=="group"&&!["sent","queued"].includes(client?.status)))setError(visitId+" · "+summaries.join(" · "));
       else setNotice(visitId+" · "+summaries.join(" · "));
     }catch(e:any){setError(e?.message||"WhatsApp retry failed.");}
     finally{setRetryingId("");}
   }
 
   const retryCount=visits.filter(needsRetry).length;
+  const queuedCount=visits.filter(v=>["queued","sending"].includes(deliveryStatus(v))).length;
+  const reviewCount=visits.filter(v=>deliveryStatus(v)==="review").length;
   const sentCount=visits.filter(allSent).length;
   const unverifiedCount=visits.filter(v=>deliveryStatus(v)==="unverified").length;
   const projects=useMemo(()=>Array.from(new Set(visits.map(v=>String(v.Project_ID||"")).filter(Boolean))).sort(),[visits]);
@@ -104,7 +106,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     return visits.filter(v=>{
       const matchProject=projectFilter==="all"||String(v.Project_ID)===projectFilter;
       const hay=[v.Visit_ID,v.Project_ID,v.Project_Name,v.Client_Name,v.Employee_ID,v.Employee_Name,v.Purpose,v.Problem_Details,v.Location,v.Status].join(" ").toLowerCase();
-      const matchDelivery=deliveryFilter==="all"||(deliveryFilter==="retry"?needsRetry(v):deliveryFilter==="sent"?allSent(v):deliveryStatus(v)===deliveryFilter);
+      const matchDelivery=deliveryFilter==="all"||(deliveryFilter==="retry"?needsRetry(v):deliveryFilter==="sent"?allSent(v):deliveryFilter==="queued"?["queued","sending"].includes(deliveryStatus(v)):deliveryStatus(v)===deliveryFilter);
       return matchProject && matchDelivery && (!q||hay.includes(q));
     });
   },[visits,query,projectFilter,deliveryFilter]);
@@ -121,6 +123,8 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     <div className="sva-wa-summary" aria-label="WhatsApp delivery filters">
       <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>setDeliveryFilter("all")}>All visits · {visits.length}</button>
       <button type="button" className="needs-retry" aria-pressed={deliveryFilter==="retry"} onClick={()=>setDeliveryFilter("retry")}>Needs retry · {retryCount}</button>
+      <button type="button" aria-pressed={deliveryFilter==="queued"} onClick={()=>setDeliveryFilter("queued")}>Group queue · {queuedCount}</button>
+      <button type="button" aria-pressed={deliveryFilter==="review"} onClick={()=>setDeliveryFilter("review")}>Review required · {reviewCount}</button>
       <button type="button" aria-pressed={deliveryFilter==="sent"} onClick={()=>setDeliveryFilter("sent")}>No outstanding delivery · {sentCount}</button>
       <button type="button" aria-pressed={deliveryFilter==="unverified"} onClick={()=>setDeliveryFilter("unverified")}>Unverified · {unverifiedCount}</button>
     </div>
@@ -142,8 +146,8 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
             <div><h3>{visit.Project_ID} · {visit.Purpose||"Site Visit"}</h3><div className="sva-row-meta"><span className="sva-pill">{dateText(visit.Visit_Date)}</span><span className="sva-pill">{visit.Employee_Name||visit.Employee_ID||"Employee"}</span>{visit.Client_Name&&<span className="sva-pill">{visit.Client_Name}</span>}{visit.Location&&<span className="sva-pill">{visit.Location}</span>}{visit.Visit_Photo_Available&&<span className="sva-pill red">VISIT PHOTO</span>}{visit.Problem_Photo_Available&&<span className="sva-pill red">PROBLEM PHOTO</span>}</div><div className="sva-row-purpose">{visit.Problem_Details||visit.Action_Required||"No problem details recorded."}</div></div>
             <div className="sva-wa-state"><span className="sva-status">{visit.Status||"Completed"}</span><span className={"sva-wa-badge "+(groupNeedsRetry(visit)?"retry":deliveryStatus(visit)==="sent"?"sent":"")}>{retryingId===String(visit.Visit_ID)?"Retrying…":deliveryLabel(visit)}</span><span className={"sva-wa-badge "+(clientNeedsRetry(visit)?"retry":clientStatus(visit)==="sent"?"sent":"")}>{clientLabel(visit)}</span></div>
           </div>
-          {needsRetry(visit)&&<div style={{padding:"0 16px 10px"}}>
-            <div className="sva-wa-reason">{groupNeedsRetry(visit)?(visit.WhatsApp_Publish_Reason||"Group delivery failed.")+" · Attempts: "+Number(visit.WhatsApp_Attempt_Count||0)+" · Sender: "+(visit.Employee_ID||"Unassigned"):""} {clientNeedsRetry(visit)?(visit.WhatsApp_Client_Reason||"Client notification has not been queued."):""}</div>
+          {(needsRetry(visit)||deliveryStatus(visit)==="review")&&<div style={{padding:"0 16px 10px"}}>
+            <div className="sva-wa-reason">{(groupNeedsRetry(visit)||deliveryStatus(visit)==="review")?(visit.WhatsApp_Publish_Reason||"Group delivery failed.")+" · Attempts: "+Number(visit.WhatsApp_Attempt_Count||0)+" · Sender: "+(visit.Employee_ID||"Unassigned"):""} {clientNeedsRetry(visit)?(visit.WhatsApp_Client_Reason||"Client notification has not been queued."):""}</div>
           </div>}
           {canRetry&&needsRetry(visit)&&<div className="sva-wa-retry-row">{groupNeedsRetry(visit)&&<button className="sva-wa-retry" data-lv-button="danger" type="button" disabled={Boolean(retryingId)||!visit.Employee_ID} onClick={()=>void retryWhatsApp(visit,clientNeedsRetry(visit)?"both":"group")}>{retryingId===String(visit.Visit_ID)?"RETRYING…":clientNeedsRetry(visit)?"RETRY BOTH":"RETRY GROUP"}</button>}{clientNeedsRetry(visit)&&<button className="sva-wa-retry" data-lv-button="danger" type="button" disabled={Boolean(retryingId)} onClick={()=>void retryWhatsApp(visit,"client")}>RETRY CLIENT ONLY</button>}</div>}
           {open&&<div className="sva-details">

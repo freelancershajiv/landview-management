@@ -8,7 +8,7 @@ type SiteVisitWhatsAppMedia = {
   caption?: string;
 };
 
-type SiteVisitWhatsAppPayload = {
+export type SiteVisitWhatsAppPayload = {
   visitId: string;
   projectId: string;
   projectName?: string;
@@ -36,7 +36,7 @@ type SiteVisitWhatsAppPayload = {
 };
 
 export type SiteVisitWhatsAppResult = {
-  status: "sent" | "queued" | "skipped" | "failed";
+  status: "sent" | "queued" | "skipped" | "failed" | "review";
   messageId?: string;
   mediaCount?: number;
   reason?: string;
@@ -67,36 +67,6 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function recordSiteVisitWhatsAppResult(
-  payload: SiteVisitWhatsAppPayload,
-  result: SiteVisitWhatsAppResult,
-): Promise<SiteVisitWhatsAppResult> {
-  const visitId = text(payload.visitId, 120);
-  if (!visitId) return result;
-  try {
-    const rows = await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 });
-    const row = rows[0];
-    if (!row) return result;
-    const now = new Date().toISOString();
-    await updateRows("site_visits", { visit_code: visitId }, {
-      whatsapp_publish_status: result.status,
-      whatsapp_publish_reason: text(result.reason, 1000) || null,
-      whatsapp_message_id: text(result.messageId, 300) || null,
-      whatsapp_media_count: Number.isFinite(Number(result.mediaCount)) ? Number(result.mediaCount) : 0,
-      whatsapp_last_attempt_at: now,
-      whatsapp_sent_at: result.status === "sent" ? now : (row.whatsapp_sent_at || null),
-      whatsapp_attempt_count: Math.max(0, Number(row.whatsapp_attempt_count || 0)) + 1,
-      updated_at: now,
-    });
-  } catch (error: any) {
-    console.warn("[site-visit-whatsapp] delivery result could not be stored", {
-      visitId,
-      message: text(error?.message || "Could not store WhatsApp delivery result.", 500),
-    });
-  }
-  return result;
-}
-
 function mediaCaption(payload: SiteVisitWhatsAppPayload, kind: "visit" | "problem", index: number, total: number) {
   const label = kind === "problem" ? "Site Problem Photo" : "Site Visit Photo";
   const icon = kind === "problem" ? "⚠️" : "📷";
@@ -105,13 +75,12 @@ function mediaCaption(payload: SiteVisitWhatsAppPayload, kind: "visit" | "proble
 }
 
 function directMedia(payload: SiteVisitWhatsAppPayload) {
-  const provided = Array.isArray(payload.mediaItems)
-    ? payload.mediaItems.filter((item) => String(item?.base64 || "").trim())
-    : [];
+  const provided = Array.isArray(payload.mediaItems) ? payload.mediaItems : [];
+  if (provided.length > 8 || provided.some(item => !String(item?.base64 || "").trim())) throw new Error("Incomplete or excessive Site Visit attachments; nothing was sent.");
 
   if (provided.length) {
     const total = provided.length;
-    return provided.slice(0, 8).map((item, index) => {
+    return provided.map((item, index) => {
       const kind = item.kind === "problem" ? "problem" : "visit";
       return {
         mimeType: text(item.mimeType || "image/jpeg", 80).toLowerCase(),
@@ -395,96 +364,64 @@ async function sendFromEmployeeWhatsApp(
 
   const message = formatSiteVisitWhatsAppMessage(payload);
   const media = directMedia(payload);
-  let lastReason = "Employee WhatsApp send request failed.";
-
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      const response = await fetch(`${base}/employee/send-verified`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-land-view-bot-token": token,
-        },
-        body: JSON.stringify({
-          employeeId, expectedPhone, groupInviteCode, message, media,
-          idempotencyKey: `site-visit:${text(payload.visitId, 120)}:${employeeId}`,
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(60_000),
-      });
-      const json = await response.json().catch(() => null) as any;
-
-      if (response.status === 409) {
-        return {
-          status: "failed",
-          reason: `${employeeId}: ${text(json?.error || "Connect WhatsApp from the employee dashboard before Site Visit updates can be sent from this number.", 500)}`,
-        };
-      }
-      if (response.ok && json?.ok) {
-        return {
-          status: "sent",
-          messageId: text(json?.messageId, 240) || undefined,
-          mediaCount: Number.isFinite(Number(json?.mediaCount)) ? Number(json.mediaCount) : media.length,
-        };
-      }
-
-      lastReason = text(json?.error || `Employee WhatsApp service returned HTTP ${response.status}.`, 500);
-      const retryable = [429, 502, 503, 504].includes(response.status);
-      if (!retryable || attempt === 3) return { status: "failed", reason: lastReason };
-    } catch (error: any) {
-      lastReason = text(error?.message || "Employee WhatsApp send request failed.", 500);
-      if (attempt === 3) return { status: "failed", reason: lastReason };
+  try {
+    const response = await fetch(`${base}/employee/send-verified`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-land-view-bot-token": token },
+      body: JSON.stringify({ employeeId, expectedPhone, groupInviteCode, message, media,
+        idempotencyKey: `site-visit:${text(payload.visitId, 120)}:${employeeId}` }),
+      cache: "no-store", signal: AbortSignal.timeout(180_000),
+    });
+    const json = await response.json().catch(() => null) as any;
+    if (response.ok && json?.ok && json?.messageId && Number(json.mediaCount) === media.length) {
+      return { status: "sent", messageId: text(json.messageId, 240), mediaCount: media.length };
     }
-
-    await sleep(1_500 * attempt);
-    const retryReadiness = await waitForEmployeeWhatsApp(base, token, employeeId, expectedPhone);
-    if (!retryReadiness.ready) {
-      return { status: "failed", reason: `${employeeId}: ${retryReadiness.reason || lastReason}` };
-    }
+    const reason = text(json?.error || `Employee WhatsApp service returned HTTP ${response.status}.`, 500);
+    if (json?.deliveryUncertain !== true && [409,423].includes(response.status)) return { status: "failed", reason };
+    return { status: "review", reason: "Delivery outcome uncertain; verify WhatsApp before any resend. " + reason };
+  } catch (error: any) {
+    return { status: "review", reason: "Delivery outcome uncertain; verify WhatsApp before any resend. " + text(error?.message, 500) };
   }
+}
 
-  return { status: "failed", reason: lastReason };
+export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPayload): Promise<SiteVisitWhatsAppResult> {
+  const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
+  const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
+  if (!token || !groupInviteCode) return { status: "failed", reason: "WhatsApp delivery configuration is incomplete." };
+  const assignedEmployeeId = text(payload.employeeId, 120).toUpperCase();
+  const requestedSenderId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
+  if (!assignedEmployeeId || !requestedSenderId) return { status: "failed", reason: "Site Visit WhatsApp sender identity is missing." };
+  if (assignedEmployeeId !== requestedSenderId) return { status: "failed", reason: "Site Visit sender identity mismatch." };
+  // Fail closed. Never publish an employee Site Visit via the central Admin Bot.
+  const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
+  return result;
 }
 
 export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPayload, options: { groupOnly?: boolean; retryClient?: boolean } = {}): Promise<SiteVisitWhatsAppResult> {
-  const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
-  const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
-  if (!token) {
-    return recordSiteVisitWhatsAppResult(payload, { status: "skipped", reason: "LAND VIEW WhatsApp bot token is not configured." });
-  }
-
-  let client: ClientSiteVisitResult | undefined;
+  const visitId = text(payload.visitId, 120);
+  const assignedEmployeeId = text(payload.employeeId, 120).toUpperCase();
+  const requestedSenderId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
+  if (!assignedEmployeeId || !requestedSenderId || assignedEmployeeId !== requestedSenderId) return { status: "failed", reason: "Original Site Visit employee identity is required." };
+  let result: SiteVisitWhatsAppResult;
   try {
-    const assignedEmployeeId = text(payload.employeeId, 120).toUpperCase();
-    const requestedSenderId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
-    if (!assignedEmployeeId || !requestedSenderId) {
-      return recordSiteVisitWhatsAppResult(payload, {
-        status: "failed",
-        reason: "Site Visit WhatsApp sender identity is missing. Choose the correct employee; the Admin account is not a fallback.",
+    const [row] = await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 });
+    if (!row) return { status: "failed", reason: "Saved Site Visit was not found." };
+    if (row.whatsapp_sent_at || row.whatsapp_message_id || row.whatsapp_publish_status === "sent") result = { status: "sent", messageId: row.whatsapp_message_id };
+    else if (["sending","review"].includes(row.whatsapp_publish_status)) return { status: "review", reason: "Delivery is in progress or its outcome is uncertain. Do not resend." };
+    else if (row.whatsapp_publish_status === "queued" && row.whatsapp_queue_requested_at) result = { status: "queued", reason: "Waiting for verified employee WhatsApp delivery." };
+    else {
+      const now = new Date().toISOString();
+      const rows = await updateRows("site_visits", { visit_code: visitId, updated_at: row.updated_at ?? null, whatsapp_publish_status: row.whatsapp_publish_status ?? null }, {
+        whatsapp_publish_status: "queued", whatsapp_publish_reason: "Waiting for verified employee WhatsApp delivery.",
+        whatsapp_queue_requested_at: now, whatsapp_next_attempt_at: now, whatsapp_lease_token: null, whatsapp_lease_expires_at: null, updated_at: now,
       });
+      if (!rows.length) return { status: "failed", reason: "Visit changed during queue registration. Refresh before retrying." };
+      result = { status: "queued", reason: "Waiting for verified employee WhatsApp delivery." };
     }
-    if (assignedEmployeeId !== requestedSenderId) {
-      return recordSiteVisitWhatsAppResult(payload, {
-        status: "failed",
-        reason: `Sender mismatch: Site Visit belongs to ${assignedEmployeeId}, not ${requestedSenderId || "an unspecified account"}. Message was blocked.`,
-      });
-    }
-
-    // Queue the client update independently before the employee network request.
+    let client: ClientSiteVisitResult | undefined;
     if (!options.groupOnly) client = await queueClientSiteVisitUpdate(payload, { retryFailed: options.retryClient });
-    if (!groupInviteCode) {
-      const result = await recordSiteVisitWhatsAppResult(payload, { status: "skipped", reason: "LAND VIEW Site Visit WhatsApp group is not configured." });
-      return { ...result, client };
-    }
-    // Fail closed. Never publish an employee Site Visit via the central Admin Bot.
-    // Failed attempts stay on the Site Visit record with a Retry WhatsApp action.
-    const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
-    await recordSiteVisitWhatsAppResult(payload, result);
+    if (client) await updateRows("site_visits", { visit_code: visitId }, { whatsapp_client_queue_error: client.status === "failed" ? client.reason || "Client queue failed." : null }).catch(()=>null);
     return { ...result, client };
   } catch (error: any) {
-    const reason = text(error?.message || "Employee WhatsApp send failed unexpectedly.", 500);
-    console.error("[site-visit-whatsapp] send error", { message: reason });
-    const result = await recordSiteVisitWhatsAppResult(payload, { status: "failed", reason });
-    return { ...result, client };
+    return { status: "failed", reason: text(error?.message || "Site Visit queue registration failed.", 500) };
   }
 }

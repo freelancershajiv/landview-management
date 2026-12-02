@@ -109,6 +109,7 @@ async function pairingState() {
         return {
           connection,
           paired: Boolean(json.paired),
+          sendingPaused: json.sendingPaused !== false,
           qrAvailable: Boolean(json.qrAvailable),
           qrDataUrl: json.qrDataUrl || null,
           phoneNumber: json.phoneNumber || null,

@@ -693,23 +693,26 @@ app.post('/employee/reset', employeeJson, async (req, res) => {
   }
 })
 
-const employeePhotoJson = express.json({ limit: '12mb' })
+const employeePhotoJson = express.json({ limit: '48mb' })
 app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   next()
 }, employeePhotoJson, async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   if (sendingPaused()) return res.status(423).json({ ok: false, error: maintenanceMessage, sendingPaused: true })
+  let deliveryStarted = false
   try {
     const employeeId = normalizedEmployeeId(req.body?.employeeId)
     const message = String(req.body?.message || '').trim().slice(0, 4000)
-    const media = Array.isArray(req.body?.media) ? req.body.media.slice(0, 2) : []
+    const media = Array.isArray(req.body?.media) ? req.body.media : []
+    if (media.length > 8) return res.status(400).json({ ok: false, error: 'At most eight photos are supported.' })
     if (!message && !media.length) return res.status(400).json({ ok: false, error: 'WhatsApp message and media are empty.' })
 
     const requestedKey = String(req.body?.idempotencyKey || '').trim().slice(0, 500)
     const idempotencyKey = requestedKey || ('employee:' + employeeId + ':' + String(req.body?.groupInviteCode || '') + ':' + message)
 
     if (isSharedAdminEmployee(employeeId)) {
+      deliveryStarted = true
       const sent = await legacyAdminRequest('/admin/send-employee-group', {
         method: 'POST',
         body: JSON.stringify({ groupInviteCode: req.body?.groupInviteCode, message, media, idempotencyKey, expectedPhone: req.body?.expectedPhone }),
@@ -727,6 +730,7 @@ app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
     }
     const sendMessage = verifiedEmployeeGroupSender(session.state, req.body?.expectedPhone)
     const jid = await ensureEmployeeGroup(session, req.body?.groupInviteCode)
+    deliveryStarted = true
     const sent = await sendDirectGroupPayload(sendMessage, jid, message, media, idempotencyKey)
     return res.json({
       ok: true,
@@ -739,7 +743,7 @@ app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
     })
   } catch (error) {
     const reason = String(error?.message || error)
-    return res.status(Number(error?.status) || 500).json({ ok: false, error: reason })
+    return res.status(Number(error?.status) || 500).json({ ok: false, error: reason, deliveryUncertain: deliveryStarted })
   }
 })
 
@@ -759,7 +763,7 @@ app.use(async (req, res) => {
       headers,
       body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
       redirect: 'manual',
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(180000),
     })
     res.status(response.status)
     response.headers.forEach((value, key) => {
@@ -772,6 +776,16 @@ app.use(async (req, res) => {
   }
 })
 
+let employeeDrainRunning = false
+async function drainEmployeeQueue() {
+  if (sendingPaused() || employeeDrainRunning) return
+  employeeDrainRunning = true
+  try {
+    const response = await fetch('https://app.landview.com.bd/api/internal/site-visit-whatsapp-drain', { method: 'POST', headers: { 'x-land-view-bot-token': BOT_TOKEN }, signal: AbortSignal.timeout(290000) })
+    if (!response.ok) logger.warn({ status: response.status }, 'Employee WhatsApp queue worker unavailable')
+  } catch (error) { logger.warn({ err: String(error?.message || error).slice(0,200) }, 'Employee WhatsApp queue worker interrupted') }
+  finally { employeeDrainRunning = false }
+}
 startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
   logger.info({ port: PORT, legacyPort: LEGACY_PORT, adminEmployeeId: ADMIN_EMPLOYEE_ID, financeEmployeeId: FINANCE_EMPLOYEE_ID }, 'LAND VIEW WhatsApp gateway listening')
@@ -781,4 +795,5 @@ app.listen(PORT, '0.0.0.0', () => {
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
   setInterval(() => scheduleFinanceDrain(0), 15000).unref()
+  setInterval(() => void drainEmployeeQueue(), 30000).unref()
 })

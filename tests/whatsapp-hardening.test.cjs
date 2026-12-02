@@ -168,3 +168,12 @@ test('temporary version lookup failures preserve the last known usable version i
     assert.match(code, /pairingVersionUntil = Date\.now\(\) \+ 5 \* 60_000/);
   }
 });
+
+ test('employee queue is claimed atomically, paused before claims, and interrupted leases require review',()=> {
+ const worker=source('app/api/internal/site-visit-whatsapp-drain/route.ts');
+ assert.match(worker,/if\(!await sendingEnabled\(\)\)/);
+ assert.match(worker,/whatsapp_publish_status:"queued",whatsapp_sent_at:null,whatsapp_message_id:null/);
+ assert.match(worker,/whatsapp_publish_status:"sending",whatsapp_lease_token:lease/);
+ assert.match(worker,/whatsapp_publish_status:"review"/);
+ assert.match(source('whatsapp-service/gateway.mjs'),/if \(sendingPaused\(\) \|\| employeeDrainRunning\) return/);
+ });

@@ -38,14 +38,15 @@ export async function stableWhatsAppMessageId(value) {
 }
 
 function directImageMedia(value) {
-  const items = Array.isArray(value) ? value.slice(0, 2) : []
+  const items = Array.isArray(value) ? value : []
+  if (items.length > 8) throw new Error('At most eight Site Visit photos are supported.')
   return items.map((item, index) => {
     const mimeType = String(item?.mimeType || '').trim().toLowerCase()
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
       throw new Error('Only JPG, PNG and WebP Site Visit photos can be sent to WhatsApp.')
     }
     const base64 = String(item?.base64 || '').replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '').trim()
-    if (!base64) throw new Error('Site Visit photo data is missing.')
+    if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error('Site Visit photo data is invalid or missing.')
     const image = Buffer.from(base64, 'base64')
     if (!image.length || image.length > 4 * 1024 * 1024) {
       throw new Error('Each Site Visit WhatsApp photo must be 4 MB or smaller.')

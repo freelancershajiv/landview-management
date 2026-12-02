@@ -2,18 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { selectRows } from "@/lib/supabase-data";
 import { publishSiteVisitToWhatsApp } from "@/lib/whatsapp-site-visits";
-import { isR2FileId, readSiteVisitMediaFromR2 } from "@/lib/cloudflare-r2";
+import { originalPhotos } from "@/lib/site-visit-whatsapp-media";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Row = Record<string, any>;
-
-type RetryMedia = {
-  kind: "visit" | "problem";
-  base64: string;
-  mimeType: string;
-};
 
 function clean(value: unknown, max = 1000) {
   return String(value ?? "").trim().slice(0, max);
@@ -40,61 +34,6 @@ function internalAuthorized(request: NextRequest) {
   const expected = clean(process.env.SITE_VISIT_RETRY_TOKEN, 500);
   const supplied = clean(request.headers.get("x-land-view-site-visit-retry-token"), 500);
   return Boolean(expected && supplied && expected === supplied);
-}
-
-async function mediaFromR2(fileId: unknown) {
-  const id = clean(fileId, 1200);
-  if (!id || !isR2FileId(id)) return null;
-  const media = await readSiteVisitMediaFromR2(id);
-  if (!media.bytes?.length) return null;
-  if (media.bytes.length > 4 * 1024 * 1024) throw new Error("Stored Site Visit photo is too large for WhatsApp retry.");
-  return {
-    base64: Buffer.from(media.bytes).toString("base64"),
-    mimeType: clean(media.contentType || "image/jpeg", 100),
-  };
-}
-
-function mediaMetadata(value: unknown): Row[] {
-  if (Array.isArray(value)) return value.filter((item) => item && typeof item === "object") as Row[];
-  if (typeof value === "string" && value.trim()) {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item === "object") : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
-async function mediaSetFromVisit(visit: Row): Promise<RetryMedia[]> {
-  const items = mediaMetadata(visit.media_items)
-    .sort((a, b) => Number(a.sortOrder ?? a.sort_order ?? 0) - Number(b.sortOrder ?? b.sort_order ?? 0))
-    .slice(0, 8);
-
-  if (items.length) {
-    const loaded = await Promise.all(items.map(async (item) => {
-      const fileId = item.fileId || item.file_id;
-      const media = await mediaFromR2(fileId);
-      if (!media) return null;
-      return {
-        kind: String(item.kind || "visit").toLowerCase() === "problem" ? "problem" : "visit",
-        base64: media.base64,
-        mimeType: media.mimeType,
-      } satisfies RetryMedia;
-    }));
-    const complete = loaded.filter(Boolean) as RetryMedia[];
-    if (complete.length) return complete;
-  }
-
-  const [visitPhoto, problemPhoto] = await Promise.all([
-    mediaFromR2(visit.visit_photo_drive_file_id),
-    mediaFromR2(visit.problem_photo_drive_file_id),
-  ]);
-  const fallback: RetryMedia[] = [];
-  if (visitPhoto) fallback.push({ kind: "visit", ...visitPhoto });
-  if (problemPhoto) fallback.push({ kind: "problem", ...problemPhoto });
-  return fallback;
 }
 
 async function statusRowsForUser(user: Row) {
@@ -172,11 +111,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (String(visit.whatsapp_publish_status || "").toLowerCase() === "sent" && body?.force !== true) {
+    if (visit.whatsapp_sent_at || visit.whatsapp_message_id || String(visit.whatsapp_publish_status || "").toLowerCase() === "sent") {
       return response({ success: true, data: { ...statusView(visit), Already_Sent: true } });
     }
 
-    const mediaItems = await mediaSetFromVisit(visit);
+    if (["sending","review"].includes(String(visit.whatsapp_publish_status))) return response({ success: false, error: "Delivery is in progress or requires review; retry is blocked." }, 409);
+    const mediaItems = await originalPhotos(visit);
     const firstVisit = mediaItems.find((item) => item.kind === "visit") || null;
     const firstProblem = mediaItems.find((item) => item.kind === "problem") || null;
 
@@ -205,14 +145,14 @@ export async function POST(request: NextRequest) {
       problemPhotoBase64: firstProblem?.base64,
       problemPhotoMimeType: firstProblem?.mimeType,
       mediaItems,
-    });
+    }, { retryClient: true });
 
     const refreshed = (await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 }))[0] || visit;
     return response({
-      success: result.status === "sent",
+      success: ["sent","queued"].includes(result.status),
       data: statusView(refreshed),
-      error: result.status === "sent" ? undefined : (result.reason || "WhatsApp update was not sent."),
-    }, result.status === "sent" ? 200 : 409);
+      error: ["sent","queued"].includes(result.status) ? undefined : (result.reason || "WhatsApp update was not sent."),
+    }, ["sent","queued"].includes(result.status) ? 200 : 409);
   } catch (error: any) {
     const message = clean(error?.message || "Could not retry Site Visit WhatsApp update.", 1000);
     return response({ success: false, error: message }, 500);
