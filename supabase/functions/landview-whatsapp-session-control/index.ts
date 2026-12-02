@@ -14,6 +14,7 @@ Deno.serve(async(req:Request)=>{
   const rows=await db("whatsapp_bot_tokens?select=token_hash&token_hash=eq."+hash+"&enabled=eq.true&limit=1");
   if(!Array.isArray(rows)||!rows.length)return respond({success:false,error:"Unauthorized"},401);
   const i=await req.json();const action=String(i.action||"");
+  if(action==="dashboard")return respond({success:true,data:await db("rpc/landview_whatsapp_dashboard_summary",{method:"POST",body:"{}"})});
   if(!["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics"].includes(action))return respond({success:false,error:"Unsupported action"},400);
   const session=action==="diagnostics"?null:String(i.sessionId||"");const owner=action==="diagnostics"?null:String(i.ownerId||"");
   if(action!=="diagnostics"&&(!/^[A-Za-z0-9_-]{1,160}$/.test(session||"")||!/^[0-9a-f-]{36}$/i.test(owner||"")))return respond({success:false,error:"Invalid ownership request"},400);

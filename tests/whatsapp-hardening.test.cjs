@@ -38,7 +38,7 @@ test('late events cannot revive a reset WhatsApp linked device', () => {
 });
 
 test('admin UI polls only the shared Admin session', () => {
-  const page = source('app/admin/whatsapp/page.tsx');
+  const page = source('components/whatsapp-account-inbox.tsx');
   assert.doesNotMatch(page, /requestStatus\("\/api\/admin\/whatsapp\/client\?mode=status"/);
   assert.match(page, /const delay = state\?\.paired \? 15_000 : Math\.max\(3000/);
 });
@@ -58,7 +58,7 @@ test('WhatsApp V4.1 retry handling backs off competing connections without delet
 
 test('WhatsApp V4.1 exposes temporary hosting outages without suggesting a credential reset', () => {
   const api = source('app/api/admin/whatsapp/route.ts');
-  const page = source('app/admin/whatsapp/page.tsx');
+  const page = source('components/whatsapp-account-inbox.tsx');
   const server = source('whatsapp-service/server.mjs');
   assert.match(api, /connection: "service_waking"/);
   assert.match(api, /response\.status === 401 \|\| response\.status === 403/);
@@ -146,7 +146,7 @@ test('admin retry uses the recorded employee and enables the normal client notif
 });
 
 test('shared Admin reset reports progress, cancels stale status, and negotiates a current protocol version', () => {
-  const page = source('app/admin/whatsapp/page.tsx');
+  const page = source('components/whatsapp-account-inbox.tsx');
   const route = source('app/api/admin/whatsapp/route.ts');
   const server = source('whatsapp-service/server.mjs');
   assert.match(page, /statusRequestInFlight\.current\?\.abort\(\)/);
