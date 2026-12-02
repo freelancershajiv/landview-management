@@ -1,6 +1,6 @@
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
-import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
+import { sendingPaused, maintenanceMessage, guardOutgoingSocket, sendOneApprovedPhase4Test } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
@@ -1044,6 +1044,35 @@ async function processClientOutboxOnce() {
   return true
 }
 
+let phase4TestRunning=false
+async function processApprovedPhase4Test() {
+  if(phase4TestRunning||!sendingPaused()||!clientSession.state.sock||clientSession.state.connection!=='open')return
+  phase4TestRunning=true
+  let row=null,deliveryStarted=false
+  try {
+    const sock=clientSession.state.sock
+    row=await sessionControl(BOT_TOKEN,'claimPhase4Test',{})
+    if(!row?.id)return
+    const claim={id:row.id,attemptCount:row.attempt_count}
+    if(sock!==clientSession.state.sock||clientSession.state.connection!=='open')throw Error('Test sender connection changed')
+    const registration=await sock.onWhatsApp(row.to_jid.split('@')[0])
+    if(!Array.isArray(registration)||!registration.some(v=>v?.exists&&String(v.jid||'')===row.to_jid)){
+      await store('clientOutboxSuppress',{...claim,error:'Test destination registration could not be verified'})
+      return
+    }
+    if(sock!==clientSession.state.sock||clientSession.state.connection!=='open')throw Error('Test sender connection changed')
+    deliveryStarted=true
+    const sent=await sendOneApprovedPhase4Test(sock,row)
+    const messageId=String(sent?.key?.id||'')
+    if(!messageId)throw Error('Test provider acknowledgement missing')
+    await store('clientOutboxSent',{...claim,messageId})
+    logger.info({outboxId:row.id},'One-time approved Phase 4 test acknowledged')
+  }catch(error){
+    if(row?.id)await store(deliveryStarted?'clientOutboxReview':'clientOutboxSuppress',{id:row.id,attemptCount:row.attempt_count,error:String(error?.message||error).slice(0,1000)}).catch(()=>null)
+    logger.warn('One-time Phase 4 test could not be confirmed')
+  }finally{phase4TestRunning=false}
+}
+
 let clientDrainRunning=false
 async function drainClientOutbox() {
   if (sendingPaused() || clientDrainRunning || !clientSession.state.sock || clientSession.state.connection !== 'open') return
@@ -1241,4 +1270,5 @@ app.listen(PORT, '0.0.0.0', () => {
   })
   setInterval(() => scheduleSiteDrain(0), 15000).unref()
   setInterval(() => scheduleClientDrain(0), 10000).unref()
+  setInterval(() => {void processApprovedPhase4Test()}, 5000).unref()
 })

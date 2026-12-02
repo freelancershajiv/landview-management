@@ -15,6 +15,7 @@ Deno.serve(async(req:Request)=>{
   if(!Array.isArray(rows)||!rows.length)return respond({success:false,error:"Unauthorized"},401);
   const i=await req.json();const action=String(i.action||"");
   if(action==="conversationSettings"){const operation=String(i.operation||"");if(!["get","update"].includes(operation))return respond({success:false,error:"Unsupported conversation operation"},400);return respond({success:true,data:await db("rpc/landview_whatsapp_conversation_settings",{method:"POST",body:JSON.stringify({p_action:operation,p_input:i.payload||{}})})});}
+  if(action==="claimPhase4Test")return respond({success:true,data:await db("rpc/landview_claim_phase4_test",{method:"POST",body:"{}"})});
   if(action==="dashboard")return respond({success:true,data:await db("rpc/landview_whatsapp_dashboard_summary",{method:"POST",body:"{}"})});
   if(action==="inbox"){const sub=String(i.operation||"");if(!["status","settings","manualReply","markRead"].includes(sub))return respond({success:false,error:"Unsupported inbox operation"},400);return respond({success:true,data:await db("rpc/landview_whatsapp_inbox_control",{method:"POST",body:JSON.stringify({p_action:sub,p_input:i.payload||{}})})});}
   if(!["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics"].includes(action))return respond({success:false,error:"Unsupported action"},400);
