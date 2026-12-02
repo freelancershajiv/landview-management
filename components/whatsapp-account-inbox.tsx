@@ -32,6 +32,7 @@ type Message = {
   message_type?: string;
   body?: string;
   sent_at?: string;
+  delivery_status?:string|null;
 };
 
 function statusText(state: PairState | null, loading: boolean) {
@@ -167,6 +168,13 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
   const messageGeneration=useRef(0);
   const [search,setSearch]=useState("");
   const [inboxFilter,setInboxFilter]=useState("all");
+  const [automation,setAutomation]=useState<{enabled:boolean;paused:boolean;effective:boolean}|null>(null);
+  const [automationError,setAutomationError]=useState("");
+  const [automationBusy,setAutomationBusy]=useState(false);
+  const [readBusy,setReadBusy]=useState(false);
+  const replyRequest=useRef<{id:string;conversationId:string;body:string}|null>(null);
+  const replyInFlight=useRef(false);
+  const [replyNotice,setReplyNotice]=useState("");
   const [sending, setSending] = useState(false);
   const [inboxError, setInboxError] = useState("");
   const statusRequestInFlight = useRef<AbortController | null>(null);
@@ -241,7 +249,7 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
       if(generation!==messageGeneration.current || selectedIdRef.current!==id)return;
       setMessages(Array.isArray(json.data) ? json.data : []);
       setInboxError("");
-      setConversations((rows) => rows.map((row) => row.id === id ? { ...row, unread_count: 0 } : row));
+      // Fetching history is read-only; explicit Mark read is separate.
     } catch (err: any) {
       if(generation===messageGeneration.current && selectedIdRef.current===id)setInboxError(String(err?.message || "Could not load messages."));
     }
@@ -280,23 +288,39 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
 
   async function sendReply() {
     const body = reply.trim();
-    if (!selectedId || !body || sending || siteState?.sendingPaused !== false) return;
-    setSending(true);
+    if (!selectedId || !body || sending || replyInFlight.current || siteState?.sendingPaused !== false || automation?.paused!==false || !selected?.human_handoff) return;
+    const target=selectedId;
+    if(!replyRequest.current||replyRequest.current.conversationId!==target||replyRequest.current.body!==body)replyRequest.current={id:crypto.randomUUID(),conversationId:target,body};
+    replyInFlight.current=true;
+    setReplyNotice("");setSending(true);
     try {
       const response = await fetch("/api/admin/whatsapp/client", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reply", conversationId: selectedId, message: body }),
+        body: JSON.stringify({ action: "reply", conversationId: target, message: body,requestId:replyRequest.current.id }),
       });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw new Error(json?.error || "Could not queue WhatsApp reply.");
-      setReply("");
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      await loadMessages();
+      replyRequest.current=null;
+      if(selectedIdRef.current===target){setReply("");setReplyNotice("Reply queued; awaiting delivery confirmation.");await loadMessages(target);}
     } catch (err: any) { setInboxError(String(err?.message || "Could not send reply.")); }
-    finally { setSending(false); }
+    finally { replyInFlight.current=false;setSending(false); }
   }
 
+  async function markRead(){
+    const target=selectedId;const latest=messages.filter(m=>m.direction==="inbound"&&m.sent_at).map(m=>m.sent_at!).sort().at(-1);
+    if(!target||!latest||readBusy)return;setReadBusy(true);
+    try{const r=await fetch("/api/admin/whatsapp/client",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"mark-read",conversationId:target,lastSeenInboundAt:latest})});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Could not mark read");await loadConversations();if(!j.data?.markedRead&&selectedIdRef.current===target)setReplyNotice("New messages arrived. Refresh and mark read again.");}
+    catch(e){setInboxError(e instanceof Error?e.message:"Could not mark read");}finally{setReadBusy(false);}
+  }
+  useEffect(()=>{
+    if(view!=="inbox")return;let live=true;let pending=false;const load=async()=>{if(pending||!live)return;pending=true;try{const r=await fetch("/api/admin/whatsapp/client?mode=automation",{cache:"no-store",signal:AbortSignal.timeout(20000)});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Unavailable");if(live){setAutomation(j.data);setAutomationError("");}}catch{if(live){setAutomation(null);setAutomationError("Automation status unavailable; replies disabled.");}}finally{pending=false;}};
+    void load();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load();},15000);return()=>{live=false;window.clearInterval(timer);};
+  },[view]);
+  async function changeAutomation(enabled:boolean){
+    if(automationBusy||accountRole!=="admin"||!window.confirm((enabled?"Enable":"Disable")+" automatic replies? Maintenance mode will remain unchanged."))return;
+    setAutomationBusy(true);try{const r=await fetch("/api/admin/whatsapp/client",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"automation-settings",enabled})});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Setting failed");setAutomation(j.data);setAutomationError("");}catch(e){setAutomationError(e instanceof Error?e.message:"Setting failed");}finally{setAutomationBusy(false);}
+  }
   async function setHandoff(enabled: boolean) {
     if (!selectedId) return;
     try {
@@ -366,13 +390,15 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
           <div style={{ fontSize: 12, color: "var(--lv-text-muted)" }}>Auto-refreshes</div>
         </div>
 
+        <div className="lv-wa-maintenance"><strong>Automatic replies: {automation?automation.effective?"Active":automation.enabled?"Configured on · paused":"Disabled":"Unverified"}</strong><span>Incoming messages are saved during maintenance. No automatic reply is queued while paused.</span>{accountRole==="admin"&&automation&&<button className="lv-wa-control" type="button" disabled={automationBusy} onClick={()=>void changeAutomation(!automation.enabled)}>{automation.enabled?"Disable auto-replies":"Enable auto-replies"}</button>}</div>
+        {automationError&&<p role="alert">{automationError}</p>}
         {inboxError ? <div className="lv-wa-alert is-danger" role="alert" style={{ margin: 16, padding: 12, borderRadius: 10, background: "#fef2f2", color: "var(--lv-danger)" }}>{inboxError}</div> : null}
 
         <div className="lv-wa-inbox-grid" style={{ display: "grid", gridTemplateColumns: "minmax(260px,340px) minmax(0,1fr)", minHeight: 520 }}>
           <aside className="lv-wa-conversations" aria-label="Client conversations" style={{ borderRight: "1px solid var(--lv-border-default)", background: "var(--lv-surface-muted)", overflowY: "auto", maxHeight: 680 }}>
             <div className="lv-wa-inbox-filters"><input aria-label="Search conversations" placeholder="Search client, project or phone" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filter conversations" value={inboxFilter} onChange={e=>setInboxFilter(e.target.value)}><option value="all">All conversations</option><option value="unread">Unread</option><option value="handoff">Human handoff</option><option value="unverified">Unverified</option></select></div>
             {!conversations.length ? <div style={{ padding: 22, color: "var(--lv-text-muted)", lineHeight: 1.6 }}>No client conversations yet. Once the central Admin number is paired, incoming client messages will appear here.</div> : conversations.filter(row=>[row.client_name,row.project_code,row.phone_number].join(" ").toLowerCase().includes(search.trim().toLowerCase())&&(inboxFilter==="all"||inboxFilter==="unread"&&Number(row.unread_count||0)>0||inboxFilter==="handoff"&&row.human_handoff||inboxFilter==="unverified"&&!row.verified_at)).map((row) => (
-              <button className={`lv-wa-conversation ${row.id === selectedId ? "is-selected" : ""}`} type="button" aria-pressed={row.id === selectedId} key={row.id} onClick={() => {if(selectedIdRef.current!==row.id){messageGeneration.current+=1;selectedIdRef.current=row.id;setMessages([]);setReply("");setSelectedId(row.id);}}} style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--lv-border-default)", padding: "14px 16px", cursor: "pointer", background: row.id === selectedId ? "var(--lv-surface-panel)" : "transparent" }}>
+              <button className={`lv-wa-conversation ${row.id === selectedId ? "is-selected" : ""}`} type="button" aria-pressed={row.id === selectedId} key={row.id} onClick={() => {if(selectedIdRef.current!==row.id){messageGeneration.current+=1;selectedIdRef.current=row.id;setMessages([]);setReply("");setReplyNotice("");setSelectedId(row.id);}}} style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--lv-border-default)", padding: "14px 16px", cursor: "pointer", background: row.id === selectedId ? "var(--lv-surface-panel)" : "transparent" }}>
                 <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ color: "var(--lv-text-strong)" }}>{row.client_name || row.phone_number || "Unknown client"}</strong>
                   {Number(row.unread_count || 0) > 0 ? <span style={{ minWidth: 22, height: 22, borderRadius: 999, background: "#0f172a", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 800 }}>{row.unread_count}</span> : null}
@@ -397,6 +423,7 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
                   <button className="lv-wa-btn" data-lv-button="secondary" type="button" onClick={() => setHandoff(!selected.human_handoff)} style={{ border: "1px solid #cbd5e1", background: "var(--lv-surface-panel)", color:"var(--lv-text-primary)", borderRadius: 9, padding: "8px 11px", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>
                     {selected.human_handoff ? "Return to Bot" : "Take Over Conversation"}
                   </button>
+                  <button type="button" className="lv-wa-control" disabled={readBusy||!messages.some(m=>m.direction==="inbound"&&m.sent_at)} onClick={()=>void markRead()}>Mark read</button>
                 </div>
 
                 <div className="lv-wa-messages" style={{ flex: 1, padding: 18, background: "var(--lv-surface-muted)", overflowY: "auto", maxHeight: 500 }}>
@@ -404,15 +431,17 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
                     <div key={message.id} style={{ display: "flex", justifyContent: message.direction === "outbound" ? "flex-end" : "flex-start", marginBottom: 10 }}>
                       <div className={`lv-wa-bubble ${message.direction === "outbound" ? "is-outbound" : "is-inbound"}`} style={{ maxWidth: "78%", borderRadius: 13, padding: "10px 12px", background: message.direction === "outbound" ? "var(--lv-wa-outbound)" : "var(--lv-surface-panel)", border: "1px solid var(--lv-border-default)", color: "var(--lv-text-strong)", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                         <div>{message.body || `[${message.message_type || "message"}]`}</div>
-                        <div style={{ marginTop: 5, fontSize: 10, color: "var(--lv-text-muted)", textAlign: "right" }}>{when(message.sent_at)}</div>
+                        <div style={{ marginTop: 5, fontSize: 10, color: "var(--lv-text-muted)", textAlign: "right" }}>{when(message.sent_at)}{message.direction==="outbound"&&message.delivery_status?" · "+message.delivery_status:""}</div>
                       </div>
                     </div>
                   ))}
                 </div>
 
+                {replyNotice&&<p role="status" style={{padding:"0 14px"}}>{replyNotice}</p>}
+                {!selected.human_handoff&&<p style={{padding:"0 14px",color:"var(--lv-text-muted)"}}>Take over this conversation before writing a manual reply.</p>}
                 <div className="lv-wa-composer" style={{ padding: 14, borderTop: "1px solid var(--lv-border-default)", display: "flex", gap: 10, alignItems: "flex-end" }}>
-                  <textarea disabled={siteState?.sendingPaused !== false} className="lv-wa-field lv-wa-reply" aria-label="Reply to selected WhatsApp conversation" value={reply} onChange={(event) => setReply(event.target.value)} placeholder={siteState?.sendingPaused!==false?"Sending disabled during maintenance":"Reply to this client on WhatsApp…"} rows={3} maxLength={4000} style={{ flex: 1, resize: "vertical", minHeight: 70, border: "1px solid #cbd5e1", borderRadius: 10, padding: 11, font: "inherit" }} />
-                  <button className="lv-wa-btn lv-wa-send" data-lv-button="primary" type="button" onClick={sendReply} disabled={sending || !reply.trim() || siteState?.sendingPaused !== false} style={{ border: 0, background: "#0f172a", color: "#fff", borderRadius: 10, padding: "11px 16px", fontWeight: 800, cursor: "pointer", opacity: sending || !reply.trim() ? .55 : 1 }}>
+                  <textarea disabled={siteState?.sendingPaused !== false||automation?.paused!==false||!selected.human_handoff} className="lv-wa-field lv-wa-reply" aria-label="Reply to selected WhatsApp conversation" value={reply} onChange={(event) => setReply(event.target.value)} placeholder={siteState?.sendingPaused!==false?"Sending disabled during maintenance":"Reply to this client on WhatsApp…"} rows={3} maxLength={4000} style={{ flex: 1, resize: "vertical", minHeight: 70, border: "1px solid #cbd5e1", borderRadius: 10, padding: 11, font: "inherit" }} />
+                  <button className="lv-wa-btn lv-wa-send" data-lv-button="primary" type="button" onClick={sendReply} disabled={sending || !reply.trim() || siteState?.sendingPaused !== false||automation?.paused!==false||!selected.human_handoff} style={{ border: 0, background: "#0f172a", color: "#fff", borderRadius: 10, padding: "11px 16px", fontWeight: 800, cursor: "pointer", opacity: sending || !reply.trim() ? .55 : 1 }}>
                     {siteState?.sendingPaused!==false?"Paused":sending?"Sending…":"Send"}
                   </button>
                 </div>

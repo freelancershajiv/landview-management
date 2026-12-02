@@ -834,10 +834,10 @@ function normalizedCommand(body) {
   return String(body || '').trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-async function queueAutoReply(conversationId, message) {
-  if (!conversationId || !message) return
-  await store('clientQueue', { conversationId, message, source: 'bot-auto' })
-  scheduleClientDrain(50)
+async function queueAutoReply(conversationId, message, inboundId) {
+  if (sendingPaused() || !conversationId || !message || !inboundId) return
+  const queued=await store('clientQueue', { conversationId, message, source: 'bot-auto', dedupeKey: 'auto:'+conversationId+':'+inboundId })
+  if(queued?.id)scheduleClientDrain(50)
 }
 
 async function handleClientInbound(event, sock) {
@@ -878,7 +878,11 @@ async function handleClientInbound(event, sock) {
 
     const conversationId = inbound?.conversation?.id
     if (!conversationId) continue
-    if (inbound?.conversation?.humanHandoff) continue
+    if (inbound?.conversation?.humanHandoff || sendingPaused() || !address.mapped) continue
+    if (!message.key.id || !messageTimeMs || Date.now()-messageTimeMs>5*60_000 || messageTimeMs>Date.now()+60_000) continue
+    const automation=await sessionControl(BOT_TOKEN,'inbox',{operation:'status'}).catch(()=>null)
+    if(automation?.effective!==true)continue
+    const reply = (id,body)=>queueAutoReply(id,body,String(message.key.id).slice(0,150))
 
     const command = normalizedCommand(body)
     const fileIdLike = /(?:^|\b)lv\s*[- ]?\s*\d{1,6}(?:\b|$)/i.test(body) || /^\d{1,6}$/.test(body.trim())
@@ -887,67 +891,67 @@ async function handleClientInbound(event, sock) {
       // The Admin Bot can also receive non-client chats. Never auto-reply unless the
       // LAND VIEW client store has matched this number to at least one project.
       const knownProjects = Array.isArray(inbound?.projects) ? inbound.projects : []
-      if (knownProjects.length > 0) await queueAutoReply(conversationId, projectSelectionText(knownProjects))
+      if (knownProjects.length > 0) await reply(conversationId, projectSelectionText(knownProjects))
       continue
     }
 
     if (!inbound?.project) {
-      await queueAutoReply(conversationId, projectSelectionText(inbound?.projects || []))
+      await reply(conversationId, projectSelectionText(inbound?.projects || []))
       continue
     }
 
     if (fileIdLike) {
-      await queueAutoReply(conversationId, `✅ File *${inbound.project.projectCode}* verified for this WhatsApp number.\n\n${menuText(inbound)}`)
+      await reply(conversationId, `✅ File *${inbound.project.projectCode}* verified for this WhatsApp number.\n\n${menuText(inbound)}`)
       continue
     }
 
     if (!body || ['hi', 'hello', 'hey', 'menu', 'help', 'start', 'assalamu alaikum', 'salam', 'আসসালামু আলাইকুম'].includes(command)) {
-      await queueAutoReply(conversationId, menuText(inbound))
+      await reply(conversationId, menuText(inbound))
       continue
     }
 
     if (command === '1' || command.includes('status') || command.includes('project status')) {
-      await queueAutoReply(conversationId, `${projectStatusText(inbound.project)}\n\nReply *menu* for more options.`)
+      await reply(conversationId, `${projectStatusText(inbound.project)}\n\nReply *menu* for more options.`)
       continue
     }
 
     if (command === '2' || command.includes('site visit') || command.includes('visit')) {
-      await queueAutoReply(conversationId, `${latestVisitText(inbound.project, inbound.latestVisit)}\n\nReply *menu* for more options.`)
+      await reply(conversationId, `${latestVisitText(inbound.project, inbound.latestVisit)}\n\nReply *menu* for more options.`)
       continue
     }
 
     if (command === '3' || command === 'billing' || command === 'bill summary' || command.includes('billing summary') || command.includes('balance') || command.includes('due')) {
-      await queueAutoReply(conversationId, await financeReply(conversationId, billingSummaryText))
+      await reply(conversationId, await financeReply(conversationId, billingSummaryText))
       continue
     }
 
     if (command === '4' || command.includes('bill breakdown') || command.includes('bill details') || command.includes('service bill') || command.includes('charges') || command.includes('fees')) {
-      await queueAutoReply(conversationId, await financeReply(conversationId, billBreakdownText))
+      await reply(conversationId, await financeReply(conversationId, billBreakdownText))
       continue
     }
 
     if (command === '5' || command === 'payment' || command === 'payments' || command.includes('payment history') || command.includes('paid history')) {
-      await queueAutoReply(conversationId, await financeReply(conversationId, paymentHistoryText))
+      await reply(conversationId, await financeReply(conversationId, paymentHistoryText))
       continue
     }
 
     if (command === '6' || command.includes('invoice') || command.includes('receipt')) {
-      await queueAutoReply(conversationId, await financeReply(conversationId, invoiceReceiptText))
+      await reply(conversationId, await financeReply(conversationId, invoiceReceiptText))
       continue
     }
 
     if (command === '7' || command.includes('portal') || command.includes('document')) {
-      await queueAutoReply(conversationId, `🔐 *LAND VIEW Client Portal*\n${CLIENT_PORTAL_URL}\n\nUse your File ID and registered mobile number to view project records and documents.`)
+      await reply(conversationId, `🔐 *LAND VIEW Client Portal*\n${CLIENT_PORTAL_URL}\n\nUse your File ID and registered mobile number to view project records and documents.`)
       continue
     }
 
     if (command === '8' || command.includes('human') || command.includes('engineer') || command.includes('manager') || command.includes('talk') || command.includes('call me')) {
       await store('clientHandoff', { conversationId, enabled: true })
-      await queueAutoReply(conversationId, '👤 Your message has been handed over to the LAND VIEW team. A team member can reply to you here from the LAND VIEW admin inbox.')
+      // Handoff is recorded; do not enqueue a bot reply after taking over.
       continue
     }
 
-    await queueAutoReply(conversationId, `I can help with your LAND VIEW project.\n\n${menuText(inbound)}`)
+    await reply(conversationId, `I can help with your LAND VIEW project.\n\n${menuText(inbound)}`)
   }
 }
 
@@ -1024,11 +1028,12 @@ async function processClientOutboxOnce() {
   return true
 }
 
+let clientDrainRunning=false
 async function drainClientOutbox() {
-  if (!clientSession.state.sock || clientSession.state.connection !== 'open') return
-  for (let i = 0; i < 30; i += 1) {
-    if (!await processClientOutboxOnce()) break
-  }
+  if (sendingPaused() || clientDrainRunning || !clientSession.state.sock || clientSession.state.connection !== 'open') return
+  clientDrainRunning=true
+  try { for (let i = 0; i < 30; i += 1) { if (!await processClientOutboxOnce()) break } }
+  finally { clientDrainRunning=false }
 }
 
 function scheduleClientDrain(delay = 0) {

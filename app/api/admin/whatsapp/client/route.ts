@@ -51,6 +51,13 @@ async function storeRequest(action: string, input: Row = {}) {
   if (!response.ok || !json?.success) throw new Error(clean(json?.error || `WhatsApp store returned HTTP ${response.status}.`, 800));
   return json.data;
 }
+async function inboxControl(operation:string,payload:Row={}) {
+  const {token}=config();
+  const response=await fetch("https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-session-control",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({action:"inbox",operation,payload}),cache:"no-store",signal:AbortSignal.timeout(20000)});
+  const j=await response.json().catch(()=>null);
+  if(!response.ok||!j?.success)throw Error("Inbox control temporarily unavailable.");
+  return j.data;
+}
 async function projectQueueRequest(input: Row = {}) {
   const { token } = config();
   const queueUrl = "https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-project-queue";
@@ -186,6 +193,7 @@ export async function GET(request: NextRequest) {
     if (mode === "status") {
       return NextResponse.json({ success: true, data: await clientPairingState() }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (mode === "automation") return NextResponse.json({success:true,data:await inboxControl("status")},{headers:{"Cache-Control":"no-store"}});
     if (mode === "conversations") {
       return NextResponse.json({ success: true, data: await storeRequest("clientList", { limit: 150 }) }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -193,7 +201,6 @@ export async function GET(request: NextRequest) {
       const conversationId = clean(request.nextUrl.searchParams.get("conversationId"), 100);
       if (!conversationId) return deny("Conversation ID is required.", 400);
       const messages = await storeRequest("clientMessages", { conversationId, limit: 200 });
-      await storeRequest("clientMarkRead", { conversationId });
       return NextResponse.json({ success: true, data: messages }, { headers: { "Cache-Control": "no-store" } });
     }
     return deny("Unsupported mode.", 400);
@@ -207,10 +214,15 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return deny("Invalid request origin.", 403);
   try {
-    await requireAdminOrManager(request);
+    const user=await requireAdminOrManager(request);
     const body = await request.json().catch(() => ({})) as Row;
     const action = clean(body.action, 40).toLowerCase();
 
+    if(action==="automation-settings"){
+      if(roleOf(user)!=="admin")return deny("Only Admin can change automation settings.",403);
+      if(typeof body.enabled!=="boolean")return deny("Enabled flag is required.",400);
+      return NextResponse.json({success:true,data:await inboxControl("settings",{enabled:body.enabled})},{headers:{"Cache-Control":"no-store"}});
+    }
     if (action === "check-number") {
       const phoneNumber = clean(body.phoneNumber, 100);
       const projectCode = normalizeProjectCode(clean(body.projectCode, 100));
@@ -291,7 +303,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "reset") {
-      await clientPairingState().catch(() => null);
+      if(roleOf(user)!=="admin")return deny("Only Admin can reset the shared WhatsApp session.",403);
       const { base, token } = config();
       const response = await fetch(`${base}/client/admin/reset`, {
         method: "POST",
@@ -311,13 +323,18 @@ export async function POST(request: NextRequest) {
     if (action === "reply") {
       const message = clean(body.message, 4000);
       if (!message) return deny("Reply message is required.", 400);
-      const queued = await storeRequest("clientQueue", { conversationId, message, source: "admin-inbox" });
+      const requestId=clean(body.requestId,100);
+      const queued=await inboxControl("manualReply",{conversationId,message,requestId});
+      if(!queued?.ok)return deny(clean(queued?.reason||"Reply not queued.",300),409);
       await wakeClientBot();
       return NextResponse.json({ success: true, data: queued });
     }
     if (action === "mark-read") {
-      await storeRequest("clientMarkRead", { conversationId });
-      return NextResponse.json({ success: true, data: { markedRead: true } });
+      const lastSeenInboundAt=clean(body.lastSeenInboundAt,100);
+      if(!lastSeenInboundAt||!Number.isFinite(Date.parse(lastSeenInboundAt)))return deny("Latest seen inbound timestamp is required.",400);
+      const data=await inboxControl("markRead",{conversationId,lastSeenInboundAt});
+      if(!data?.ok)return deny(clean(data?.reason||"Conversation not found.",300),404);
+      return NextResponse.json({success:true,data});
     }
     if (action === "handoff") {
       const enabled = body.enabled !== false;
