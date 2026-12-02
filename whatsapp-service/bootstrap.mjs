@@ -91,9 +91,8 @@ const clientOutboxSendMarker = String.raw`    const sentIds = []
 
     const sentText = await sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
     const textMessageId = String(sentText?.key?.id || '')
-    if (!textMessageId) throw Error('Missing provider text acknowledgement ID')
-    sentIds.push(textMessageId)
-    const messageId = textMessageId`
+    if (textMessageId) sentIds.push(textMessageId)
+    const messageId = textMessageId || sentIds[0] || ''`
 
 const clientOutboxSendReplacement = String.raw`    const sentIds = []
     const baseKey = 'client-outbox:' + String(row.dedupe_key || row.id || '')
@@ -122,8 +121,9 @@ const clientOutboxSendReplacement = String.raw`    const sentIds = []
       textMessageIdHint ? { messageId: textMessageIdHint } : undefined,
     )
     const textMessageId = String(sentText?.key?.id || '')
-    if (textMessageId) sentIds.push(textMessageId)
-    const messageId = textMessageId || sentIds[0] || ''`
+    if (!textMessageId) throw Error('Missing provider text acknowledgement ID')
+    sentIds.push(textMessageId)
+    const messageId = textMessageId`
 
 const financeSendMarker = String.raw`    if (sharedAdmin) {
       const sent = await legacyAdminRequest('/admin/send-group', {
