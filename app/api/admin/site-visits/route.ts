@@ -284,6 +284,8 @@ export async function POST(request: NextRequest) {
       Problem_Photo_Storage: firstProblem ? "cloudflare-r2" : "none",
       Location_Verification_Status: "ADMIN_NOT_REQUIRED",
       WhatsApp_Publish_Status: whatsAppPublish.status,
+      WhatsApp_Client_Status: whatsAppPublish.client?.status || "unverified",
+      WhatsApp_Client_Reason: whatsAppPublish.client?.reason || "",
       WhatsApp_Media_Count: whatsAppPublish.mediaCount || 0,
       WhatsApp_Publish_Reason: whatsAppPublish.reason || "",
     });

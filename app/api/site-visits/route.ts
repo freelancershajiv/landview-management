@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
-import { publishSiteVisitToWhatsApp } from "@/lib/whatsapp-site-visits";
+import { publishSiteVisitToWhatsApp, clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
 export const runtime = "nodejs";
@@ -148,9 +148,20 @@ async function loadVisits(user: Row, projectCode?: string) {
   const employees = employeeIds.length ? await selectRows("employees", { inFilters: { id: employeeIds }, limit: 1000 }) : [];
   const employeeMap = new Map(employees.map(row => [String(row.id), row]));
 
+  const clientOutbox = new Map<string, Row>();
+  if (access.all) {
+    const keys = rows.map(row => `client-site-visit:${row.visit_code}`);
+    // Query metadata only; do not load the base64 photo payloads.
+    for (let i = 0; i < keys.length; i += 100) {
+      const chunk = keys.slice(i, i + 100);
+      const outbox = await selectRows("whatsapp_client_outbox", { select: "dedupe_key,status,last_error,sent_at,provider_message_id,attempt_count", inFilters: { dedupe_key: chunk }, limit: chunk.length });
+      for (const item of outbox) clientOutbox.set(String(item.dedupe_key), item);
+    }
+  }
   return rows.map(row => {
     const project = projectMap.get(String(row.project_id));
     const employee = employeeMap.get(String(row.employee_id));
+    const clientDelivery = clientOutbox.get(`client-site-visit:${row.visit_code}`);
     return {
       Visit_ID: row.visit_code,
       Project_ID: project?.project_code || "",
@@ -177,6 +188,9 @@ async function loadVisits(user: Row, projectCode?: string) {
       ...(roleOf(user) === "admin" || roleOf(user) === "manager" ? {
         WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
+        WhatsApp_Client_Status: clientSiteVisitDeliveryStatus(project, clientDelivery),
+        WhatsApp_Client_Reason: clientDelivery?.last_error || "",
+        WhatsApp_Client_Sent_At: clientDelivery?.sent_at || "",
         WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
         WhatsApp_Sent_At: row.whatsapp_sent_at || "",
         WhatsApp_Attempt_Count: Number(row.whatsapp_attempt_count || 0),
@@ -403,6 +417,8 @@ export async function POST(request: NextRequest) {
       Location_Distance_M: locationDistanceM,
       Location_Accuracy_M: locationAccuracyM,
       WhatsApp_Publish_Status: whatsAppPublish.status,
+      WhatsApp_Client_Status: whatsAppPublish.client?.status || "unverified",
+      WhatsApp_Client_Reason: whatsAppPublish.client?.reason || "",
       WhatsApp_Media_Count: whatsAppPublish.mediaCount || 0,
       WhatsApp_Publish_Reason: whatsAppPublish.reason || "",
     });
