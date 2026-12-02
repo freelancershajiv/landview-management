@@ -603,7 +603,7 @@ async function acknowledgeFinanceSent(row, messageId) {
   let lastError = null
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
-      await financeStore('sent', { id: row.id, messageId })
+      await financeStore('sent', { id: row.id, attemptCount:row.attempt_count, messageId })
       return true
     } catch (error) {
       lastError = error
@@ -635,28 +635,42 @@ async function processFinanceOutboxOnce() {
   const row = await financeStore('next')
   if (!row?.id) return false
 
+  const claim={id:row.id,attemptCount:row.attempt_count}
+  let deliveryStarted=false
   let messageId = ''
   try {
+    const policy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+    if(!policy?.ok){await financeStore(policy?.retry?'retry':'suppress',{...claim,error:policy?.reason||'Finance policy denied'});return true}
+    let expectedPhone=String(policy.expectedPhone||'').replace(/\D/g,'')
+    if(/^01\d{9}$/.test(expectedPhone))expectedPhone='88'+expectedPhone
+    else if(/^1\d{9}$/.test(expectedPhone))expectedPhone='880'+expectedPhone
+    if(!/^8801[3-9]\d{8}$/.test(expectedPhone))throw Error('Registered finance sender is invalid')
+    const idempotencyKey='finance:'+String(row.dedupe_key||row.id)
+    const messageIdHint=await stableWhatsAppMessageId(idempotencyKey)
     if (sharedAdmin) {
-      const sent = await legacyAdminRequest('/admin/send-group', {
-        method: 'POST',
-        body: JSON.stringify({ groupInviteCode: row.group_invite_code, message: String(row.message || '').slice(0, 4000) }),
-      })
-      messageId = String(sent?.messageId || '')
+      deliveryStarted=true
+      const sent=await legacyAdminRequest('/admin/send-employee-group',{method:'POST',body:JSON.stringify({expectedPhone,groupInviteCode:row.group_invite_code,message:String(row.message||'').slice(0,4000),idempotencyKey})})
+      messageId=String(sent?.messageId||'')
     } else {
-      const jid = await ensureEmployeeGroup(session, row.group_invite_code)
-      const sent = await session.state.sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
-      messageId = String(sent?.key?.id || '')
+      const jid=await ensureEmployeeGroup(session,row.group_invite_code)
+      const send=verifiedEmployeeGroupSender(session.state,expectedPhone)
+      const finalPolicy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+      if(!finalPolicy?.ok||finalPolicy.expectedPhone!==policy.expectedPhone){await financeStore(finalPolicy?.retry?'retry':'suppress',{...claim,error:finalPolicy?.reason||'Finance sender changed'});return true}
+      deliveryStarted=true
+      const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+      messageId=String(sent?.key?.id||'')
     }
+    if(!messageId)throw Error('Missing finance provider acknowledgement')
   } catch (error) {
     const reason = String(error?.message || error).slice(0, 1000)
-    await financeStore('retry', { id: row.id, attemptCount: row.attempt_count, error: reason }).catch(() => null)
+    await financeStore(deliveryStarted?'review':'retry', { ...claim, error: reason }).catch(() => null)
     if (session) session.state.lastError = reason
     logger.error({ financeOutboxId: row.id, err: reason, sharedAdmin }, 'Finance WhatsApp send failed')
     return true
   }
 
   const acknowledged = await acknowledgeFinanceSent(row, messageId)
+  if (!acknowledged) await financeStore('review',{...claim,error:'Provider accepted message but acknowledgement storage was interrupted'}).catch(()=>null)
   if (acknowledged) {
     logger.info({ financeOutboxId: row.id, dedupeKey: row.dedupe_key, messageId, sharedAdmin }, 'Finance WhatsApp message sent')
   }

@@ -228,7 +228,7 @@ export async function queueClientSiteVisitUpdate(payload: SiteVisitWhatsAppPaylo
     const dedupeKey = "client-site-visit:" + text(payload.visitId, 120);
     const project = (await selectRows("projects", { filters: { project_code: projectCode }, limit: 1 }))[0];
     const [existing] = await selectRows("whatsapp_client_outbox", {
-      select: "id,status,to_jid,updated_at,sent_at,provider_message_id,last_error",
+      select: "id,status,to_jid,updated_at,sent_at,provider_message_id,last_error,retry_safe",
       filters: { dedupe_key: dedupeKey }, limit: 1,
     });
     const state = clientSiteVisitDeliveryStatus(project, existing);
@@ -243,13 +243,19 @@ export async function queueClientSiteVisitUpdate(payload: SiteVisitWhatsAppPaylo
       if (project?.whatsapp_number_status !== "active" || !current || current !== checked) {
         return { status: "failed", reason: "Verify the current project WhatsApp number before recovering this visit." };
       }
+      if (!existing) {
+        const [visit] = await selectRows("site_visits", { filters: { visit_code: text(payload.visitId,120) }, limit:1 });
+        const verifiedAt=Date.parse(String(project?.whatsapp_number_checked_at||""));
+        const createdAt=Date.parse(String(visit?.created_at||""));
+        if (!Number.isFinite(verifiedAt)||!Number.isFinite(createdAt)||verifiedAt>createdAt) return {status:"skipped",reason:"Historical recipient verification is unavailable or occurred after the visit. Review before any new notification."};
+      }
       if (existing) {
-        if (existing.status !== "failed" || existing.to_jid !== current + "@s.whatsapp.net") {
+        if (existing.status !== "failed" || existing.retry_safe !== true || existing.to_jid !== current + "@s.whatsapp.net") {
           return { status: "failed", reason: "The previous recipient or delivery state has changed. Review it before resending." };
         }
         const now = new Date().toISOString();
         const rows = await updateRows("whatsapp_client_outbox", {
-          id: existing.id, status: "failed", updated_at: existing.updated_at, sent_at: null, provider_message_id: null,
+          id: existing.id, status: "failed", retry_safe: true, updated_at: existing.updated_at, sent_at: null, provider_message_id: null,
         }, { status: "pending", attempt_count: 0, next_attempt_at: now, last_error: null, updated_at: now });
         if (!rows.length) return { status: "failed", reason: "Client delivery changed during retry. Refresh before trying again." };
         await wakeBot(token, "/client/wake");

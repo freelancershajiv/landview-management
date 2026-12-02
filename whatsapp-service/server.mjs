@@ -1,6 +1,6 @@
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
-import { sendingPaused, maintenanceMessage, guardOutgoingSocket, sendOneApprovedPhase4Test } from './delivery-maintenance.mjs'
+import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
@@ -16,6 +16,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys'
 
 const PORT = Number(process.env.PORT || 10000)
+const ADMIN_EMPLOYEE_ID = String(process.env.WHATSAPP_ADMIN_EMPLOYEE_ID || 'EMP-0002').trim().toUpperCase()
 const SITE_SESSION_ID = String(process.env.WHATSAPP_SESSION_ID || 'land-view-site-visits').trim()
 const STORE_URL = String(process.env.BOT_STORE_URL || 'https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-bot-store').trim()
 const CLIENT_FINANCE_URL = String(process.env.BOT_CLIENT_FINANCE_URL || 'https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-client-finance').trim()
@@ -546,31 +547,42 @@ async function processSiteOutboxOnce() {
   const row = await store('outboxNext')
   if (!row?.id) return false
   // This queue uses the business socket. Only unrelated, explicitly typed jobs belong here.
+  const claim={id:row.id,attemptCount:row.attempt_count}
+  let deliveryStarted=false
   const key = String(row.dedupe_key || '')
   if (/^site-visit(?:-fallback)?:/.test(key) || ((row.event_key || 'site.visit') === 'site.visit' && !key.startsWith('project-stage:'))) {
-    await store('outboxRetry', { id: row.id, attemptCount: 10, error: 'Use the visiting employee’s verified WhatsApp for this visit.' })
+    await store('outboxSuppress', { ...claim, error: 'Use the visiting employee’s verified WhatsApp for this visit.' })
     return true
   }
   try {
+    const policy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!policy?.ok){await store(policy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:policy?.reason||'Group policy denied'});return true}
+    const expectedPhone=canonicalInternationalPhone(policy.expectedPhone)
+    const send=verifiedEmployeeGroupSender(siteSession.state,expectedPhone)
     const jid = await ensureGroup(row.group_invite_code)
-    const sent = await siteSession.state.sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
-    const messageId = String(sent?.key?.id || '')
-    await store('outboxSent', { id: row.id, messageId })
+    const finalPolicy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!finalPolicy?.ok||canonicalInternationalPhone(finalPolicy.expectedPhone)!==expectedPhone){await store(finalPolicy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:finalPolicy?.reason||'Group policy changed'});return true}
+    const messageIdHint=await stableWhatsAppMessageId('site-outbox:'+String(row.dedupe_key||row.id))
+    deliveryStarted=true
+    const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+    const messageId=String(sent?.key?.id||'')
+    if(!messageId)throw Error('Missing provider group acknowledgement')
+    await store('outboxSent', { ...claim, messageId })
     logger.info({ outboxId: row.id, messageId }, 'Site Visit WhatsApp message sent')
   } catch (error) {
     const reason = String(error?.message || error).slice(0, 1000)
-    await store('outboxRetry', { id: row.id, attemptCount: row.attempt_count, error: reason }).catch(() => null)
+    await store(deliveryStarted?'outboxReview':'outboxRetry', { ...claim, error: reason }).catch(() => null)
     siteSession.state.lastError = reason
     logger.error({ outboxId: row.id, err: reason }, 'Site Visit WhatsApp send failed')
   }
   return true
 }
 
+let siteDrainRunning=false
 async function drainSiteOutbox() {
-  if (!siteSession.state.sock || siteSession.state.connection !== 'open') return
-  for (let i = 0; i < 20; i += 1) {
-    if (!await processSiteOutboxOnce()) break
-  }
+  if (sendingPaused()||siteDrainRunning||!siteSession.state.sock || siteSession.state.connection !== 'open') return
+  siteDrainRunning=true
+  try{for(let i=0;i<20;i+=1){if(!await processSiteOutboxOnce())break}}finally{siteDrainRunning=false}
 }
 
 function scheduleSiteDrain(delay = 0) {
@@ -1044,35 +1056,6 @@ async function processClientOutboxOnce() {
   return true
 }
 
-let phase4TestRunning=false
-async function processApprovedPhase4Test() {
-  if(phase4TestRunning||!sendingPaused()||!clientSession.state.sock||clientSession.state.connection!=='open')return
-  phase4TestRunning=true
-  let row=null,deliveryStarted=false
-  try {
-    const sock=clientSession.state.sock
-    row=await sessionControl(BOT_TOKEN,'claimPhase4Test',{})
-    if(!row?.id)return
-    const claim={id:row.id,attemptCount:row.attempt_count}
-    if(sock!==clientSession.state.sock||clientSession.state.connection!=='open')throw Error('Test sender connection changed')
-    const registration=await sock.onWhatsApp(row.to_jid.split('@')[0])
-    if(!Array.isArray(registration)||!registration.some(v=>v?.exists&&String(v.jid||'')===row.to_jid)){
-      await store('clientOutboxSuppress',{...claim,error:'Test destination registration could not be verified'})
-      return
-    }
-    if(sock!==clientSession.state.sock||clientSession.state.connection!=='open')throw Error('Test sender connection changed')
-    deliveryStarted=true
-    const sent=await sendOneApprovedPhase4Test(sock,row)
-    const messageId=String(sent?.key?.id||'')
-    if(!messageId)throw Error('Test provider acknowledgement missing')
-    await store('clientOutboxSent',{...claim,messageId})
-    logger.info({outboxId:row.id},'One-time approved Phase 4 test acknowledged')
-  }catch(error){
-    if(row?.id)await store(deliveryStarted?'clientOutboxReview':'clientOutboxSuppress',{id:row.id,attemptCount:row.attempt_count,error:String(error?.message||error).slice(0,1000)}).catch(()=>null)
-    logger.warn('One-time Phase 4 test could not be confirmed')
-  }finally{phase4TestRunning=false}
-}
-
 let clientDrainRunning=false
 async function drainClientOutbox() {
   if (sendingPaused() || clientDrainRunning || !clientSession.state.sock || clientSession.state.connection !== 'open') return
@@ -1270,5 +1253,4 @@ app.listen(PORT, '0.0.0.0', () => {
   })
   setInterval(() => scheduleSiteDrain(0), 15000).unref()
   setInterval(() => scheduleClientDrain(0), 10000).unref()
-  setInterval(() => {void processApprovedPhase4Test()}, 5000).unref()
 })

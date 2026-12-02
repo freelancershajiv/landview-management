@@ -241,6 +241,7 @@ export async function POST(request: NextRequest) {
     const action = String(body?.action || "").trim().toLowerCase();
 
     if (action === "retry") {
+      if(roleOf(user)!=="admin")return deny("Only Admin can retry deliveries.",403);
       const queue = String(body?.queue || "").trim().toLowerCase();
       const data = await opsRequest("retry", { queue, id: body?.id });
       await wakeQueue(queue);
@@ -248,6 +249,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "retry_all_failed") {
+      if(roleOf(user)!=="admin")return deny("Only Admin can retry deliveries.",403);
       const data = await opsRequest("retryAll");
       await Promise.all([wakeQueue("finance"), wakeQueue("site"), wakeQueue("client")]);
       return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store" } });

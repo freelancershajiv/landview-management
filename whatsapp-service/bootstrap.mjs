@@ -64,18 +64,31 @@ app.post('/client/send-document', express.raw({ type: 'application/pdf', limit: 
 })
 `.trim()
 
-const siteOutboxSendMarker = String.raw`    const jid = await ensureGroup(row.group_invite_code)
-    const sent = await siteSession.state.sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
-    const messageId = String(sent?.key?.id || '')`
+const siteOutboxSendMarker = String.raw`    const policy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!policy?.ok){await store(policy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:policy?.reason||'Group policy denied'});return true}
+    const expectedPhone=canonicalInternationalPhone(policy.expectedPhone)
+    const send=verifiedEmployeeGroupSender(siteSession.state,expectedPhone)
+    const jid = await ensureGroup(row.group_invite_code)
+    const finalPolicy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!finalPolicy?.ok||canonicalInternationalPhone(finalPolicy.expectedPhone)!==expectedPhone){await store(finalPolicy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:finalPolicy?.reason||'Group policy changed'});return true}
+    const messageIdHint=await stableWhatsAppMessageId('site-outbox:'+String(row.dedupe_key||row.id))
+    deliveryStarted=true
+    const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+    const messageId=String(sent?.key?.id||'')
+    if(!messageId)throw Error('Missing provider group acknowledgement')`
 
-const siteOutboxSendReplacement = String.raw`    const jid = await ensureGroup(row.group_invite_code)
-    const messageIdHint = await stableWhatsAppMessageId('site-outbox:' + String(row.dedupe_key || row.id || ''))
-    const sent = await siteSession.state.sock.sendMessage(
-      jid,
-      { text: String(row.message || '').slice(0, 4000) },
-      messageIdHint ? { messageId: messageIdHint } : undefined,
-    )
-    const messageId = String(sent?.key?.id || messageIdHint || '')`
+const siteOutboxSendReplacement = String.raw`    const policy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!policy?.ok){await store(policy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:policy?.reason||'Group policy denied'});return true}
+    const expectedPhone=canonicalInternationalPhone(policy.expectedPhone)
+    const send=verifiedEmployeeGroupSender(siteSession.state,expectedPhone)
+    const jid = await ensureGroup(row.group_invite_code)
+    const finalPolicy=await store('outboxPreflight',{...claim,employeeId:ADMIN_EMPLOYEE_ID})
+    if(!finalPolicy?.ok||canonicalInternationalPhone(finalPolicy.expectedPhone)!==expectedPhone){await store(finalPolicy?.retry?'outboxRetry':'outboxSuppress',{...claim,error:finalPolicy?.reason||'Group policy changed'});return true}
+    const messageIdHint=await stableWhatsAppMessageId('site-outbox:'+String(row.dedupe_key||row.id))
+    deliveryStarted=true
+    const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+    const messageId=String(sent?.key?.id||'')
+    if(!messageId)throw Error('Missing provider group acknowledgement')`
 
 const clientOutboxSendMarker = String.raw`    const sentIds = []
 
@@ -125,39 +138,51 @@ const clientOutboxSendReplacement = String.raw`    const sentIds = []
     sentIds.push(textMessageId)
     const messageId = textMessageId`
 
-const financeSendMarker = String.raw`    if (sharedAdmin) {
-      const sent = await legacyAdminRequest('/admin/send-group', {
-        method: 'POST',
-        body: JSON.stringify({ groupInviteCode: row.group_invite_code, message: String(row.message || '').slice(0, 4000) }),
-      })
-      messageId = String(sent?.messageId || '')
-    } else {
-      const jid = await ensureEmployeeGroup(session, row.group_invite_code)
-      const sent = await session.state.sock.sendMessage(jid, { text: String(row.message || '').slice(0, 4000) })
-      messageId = String(sent?.key?.id || '')
-    }`
-
-const financeSendReplacement = String.raw`    const idempotencyKey = 'finance:' + String(row.dedupe_key || row.id || '')
-    const messageIdHint = await stableWhatsAppMessageId(idempotencyKey)
+const financeSendMarker = String.raw`    const policy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+    if(!policy?.ok){await financeStore(policy?.retry?'retry':'suppress',{...claim,error:policy?.reason||'Finance policy denied'});return true}
+    let expectedPhone=String(policy.expectedPhone||'').replace(/\D/g,'')
+    if(/^01\d{9}$/.test(expectedPhone))expectedPhone='88'+expectedPhone
+    else if(/^1\d{9}$/.test(expectedPhone))expectedPhone='880'+expectedPhone
+    if(!/^8801[3-9]\d{8}$/.test(expectedPhone))throw Error('Registered finance sender is invalid')
+    const idempotencyKey='finance:'+String(row.dedupe_key||row.id)
+    const messageIdHint=await stableWhatsAppMessageId(idempotencyKey)
     if (sharedAdmin) {
-      const sent = await legacyAdminRequest('/admin/send-group', {
-        method: 'POST',
-        body: JSON.stringify({
-          groupInviteCode: row.group_invite_code,
-          message: String(row.message || '').slice(0, 4000),
-          idempotencyKey,
-        }),
-      })
-      messageId = String(sent?.messageId || messageIdHint || '')
+      deliveryStarted=true
+      const sent=await legacyAdminRequest('/admin/send-employee-group',{method:'POST',body:JSON.stringify({expectedPhone,groupInviteCode:row.group_invite_code,message:String(row.message||'').slice(0,4000),idempotencyKey})})
+      messageId=String(sent?.messageId||'')
     } else {
-      const jid = await ensureEmployeeGroup(session, row.group_invite_code)
-      const sent = await session.state.sock.sendMessage(
-        jid,
-        { text: String(row.message || '').slice(0, 4000) },
-        messageIdHint ? { messageId: messageIdHint } : undefined,
-      )
-      messageId = String(sent?.key?.id || messageIdHint || '')
-    }`
+      const jid=await ensureEmployeeGroup(session,row.group_invite_code)
+      const send=verifiedEmployeeGroupSender(session.state,expectedPhone)
+      const finalPolicy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+      if(!finalPolicy?.ok||finalPolicy.expectedPhone!==policy.expectedPhone){await financeStore(finalPolicy?.retry?'retry':'suppress',{...claim,error:finalPolicy?.reason||'Finance sender changed'});return true}
+      deliveryStarted=true
+      const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+      messageId=String(sent?.key?.id||'')
+    }
+    if(!messageId)throw Error('Missing finance provider acknowledgement')`
+
+const financeSendReplacement = String.raw`    const policy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+    if(!policy?.ok){await financeStore(policy?.retry?'retry':'suppress',{...claim,error:policy?.reason||'Finance policy denied'});return true}
+    let expectedPhone=String(policy.expectedPhone||'').replace(/\D/g,'')
+    if(/^01\d{9}$/.test(expectedPhone))expectedPhone='88'+expectedPhone
+    else if(/^1\d{9}$/.test(expectedPhone))expectedPhone='880'+expectedPhone
+    if(!/^8801[3-9]\d{8}$/.test(expectedPhone))throw Error('Registered finance sender is invalid')
+    const idempotencyKey='finance:'+String(row.dedupe_key||row.id)
+    const messageIdHint=await stableWhatsAppMessageId(idempotencyKey)
+    if (sharedAdmin) {
+      deliveryStarted=true
+      const sent=await legacyAdminRequest('/admin/send-employee-group',{method:'POST',body:JSON.stringify({expectedPhone,groupInviteCode:row.group_invite_code,message:String(row.message||'').slice(0,4000),idempotencyKey})})
+      messageId=String(sent?.messageId||'')
+    } else {
+      const jid=await ensureEmployeeGroup(session,row.group_invite_code)
+      const send=verifiedEmployeeGroupSender(session.state,expectedPhone)
+      const finalPolicy=await financeStore('preflight',{...claim,employeeId:FINANCE_EMPLOYEE_ID})
+      if(!finalPolicy?.ok||finalPolicy.expectedPhone!==policy.expectedPhone){await financeStore(finalPolicy?.retry?'retry':'suppress',{...claim,error:finalPolicy?.reason||'Finance sender changed'});return true}
+      deliveryStarted=true
+      const sent=await send(jid,{text:String(row.message||'').slice(0,4000)},messageIdHint?{messageId:messageIdHint}:undefined)
+      messageId=String(sent?.key?.id||'')
+    }
+    if(!messageId)throw Error('Missing finance provider acknowledgement')`
 
 await mkdir(runtimeDir, { recursive: true })
 await copyFile(join(serviceDir, 'group-delivery.mjs'), join(runtimeDir, 'group-delivery.mjs'))

@@ -184,11 +184,7 @@ async function handle(action: string, input: Record<string, unknown>) {
 
   if (action === "outboxRecoverStale") {
     const stale = new Date(Date.now() - 10 * 60_000).toISOString();
-    await db(`whatsapp_site_visit_outbox?status=eq.sending&updated_at=lt.${encodeURIComponent(stale)}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "pending", updated_at: new Date().toISOString(), last_error: "Recovered after interrupted sender process." }),
-    });
+    await db("rpc/landview_whatsapp_group_delivery",{method:"POST",body:JSON.stringify({p_queue:"site",p_action:"recover",p_input:{}})});
     await db("rpc/landview_whatsapp_client_delivery",{method:"POST",body:JSON.stringify({p_action:"recover",p_input:{}})}).catch(()=>null);
     return { ok: true };
   }
@@ -204,26 +200,11 @@ async function handle(action: string, input: Record<string, unknown>) {
     }) as any[];
     return claimed?.[0] || null;
   }
-  if (action === "outboxSent") {
-    const id = keyPart(input.id, 100);
-    await db(`whatsapp_site_visit_outbox?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "sent", provider_message_id: clean(input.messageId, 500) || null, last_error: null, sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
-    });
-    return { ok: true };
-  }
-  if (action === "outboxRetry") {
-    const id = keyPart(input.id, 100);
-    const attempts = Math.max(1, Math.trunc(Number(input.attemptCount || 1)));
-    const terminal = attempts >= 10;
-    const delayMs = Math.min(15 * 60_000, 15_000 * Math.pow(2, Math.min(6, attempts - 1)));
-    await db(`whatsapp_site_visit_outbox?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: terminal ? "failed" : "pending", last_error: clean(input.error, 1000) || "WhatsApp send failed.", next_attempt_at: new Date(Date.now() + delayMs).toISOString(), updated_at: new Date().toISOString() }),
-    });
-    return { ok: true, terminal };
+  if (["outboxSent","outboxRetry","outboxReview","outboxPreflight","outboxSuppress"].includes(action)) {
+    const operation=({outboxSent:"sent",outboxRetry:"retry",outboxReview:"review",outboxPreflight:"preflight",outboxSuppress:"suppress"} as Record<string,string>)[action];
+    const result=await db("rpc/landview_whatsapp_group_delivery",{method:"POST",body:JSON.stringify({p_queue:"site",p_action:operation,p_input:input})}) as any;
+    if(operation!=="preflight"&&!result?.ok)throw Error("Group outbox claim changed.");
+    return result;
   }
 
   if (action === "clientInbound") {

@@ -83,8 +83,8 @@ const queueTables: Record<string, string> = {
 async function queueRows(queue: string, limit = 100) {
   const table = queueTables[queue];
   const fields = queue === "client"
-    ? "id,conversation_id,to_jid,message,status,attempt_count,next_attempt_at,last_error,provider_message_id,dedupe_key,source,created_at,updated_at,sent_at,event_key,priority,recipient_group,template_key"
-    : "id,dedupe_key,message,group_invite_code,status,attempt_count,next_attempt_at,last_error,provider_message_id,created_at,updated_at,sent_at,event_key,priority,recipient_group,template_key";
+    ? "id,conversation_id,to_jid,message,status,attempt_count,next_attempt_at,last_error,provider_message_id,dedupe_key,source,created_at,updated_at,sent_at,event_key,priority,recipient_group,template_key,retry_safe"
+    : "id,dedupe_key,message,group_invite_code,status,attempt_count,next_attempt_at,last_error,provider_message_id,created_at,updated_at,sent_at,event_key,priority,recipient_group,template_key,retry_safe";
   return await db(`${table}?select=${fields}&order=created_at.desc&limit=${limit}`, { method: "GET" }) as any[];
 }
 
@@ -116,6 +116,7 @@ async function opsState() {
       priority: clean(row.priority, 20) || "routine",
       status: clean(row.status, 20) || "pending",
       attempts: Number(row.attempt_count || 0),
+      retrySafe: row.status==="failed"&&row.retry_safe===true&&!row.sent_at&&!row.provider_message_id,
       message: clean(row.message, 4000),
       dedupeKey: clean(row.dedupe_key, 240) || null,
       recipientGroup: clean(row.recipient_group, 100) || null,
@@ -142,12 +143,13 @@ async function opsState() {
 
   const start = dhakaDayStartIso();
   const tables = Object.values(queueTables);
-  const [pendingCounts, sendingCounts, failedCounts, suppressedCounts, sentTodayCounts] = await Promise.all([
+  const [pendingCounts, sendingCounts, failedCounts, suppressedCounts, sentTodayCounts, retrySafeCounts] = await Promise.all([
     Promise.all(tables.map((table) => countStatus(table, "pending"))),
     Promise.all(tables.map((table) => countStatus(table, "sending"))),
     Promise.all(tables.map((table) => countStatus(table, "failed"))),
     Promise.all(tables.map((table) => countStatus(table, "suppressed"))),
     Promise.all(tables.map((table) => countStatus(table, "sent", `&sent_at=gte.${encodeURIComponent(start)}`))),
+    Promise.all(tables.map((table) => countStatus(table,"failed","&retry_safe=eq.true&sent_at=is.null&provider_message_id=is.null"))),
   ]);
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
@@ -157,6 +159,7 @@ async function opsState() {
       sending: sum(sendingCounts),
       queued: sum(pendingCounts) + sum(sendingCounts),
       failed: sum(failedCounts),
+      retrySafe: sum(retrySafeCounts),
       suppressed: sum(suppressedCounts),
       sentToday: sum(sentTodayCounts),
       retrying: messages.filter((m) => m.status === "pending" && m.attempts > 0).length,
@@ -170,39 +173,21 @@ async function opsState() {
 }
 
 async function retryOne(input: Record<string, unknown>) {
-  const queue = keyPart(input.queue, 20).toLowerCase();
-  const table = queueTables[queue];
-  if (!table) throw new Error("Unknown WhatsApp queue.");
-  const id = keyPart(input.id, 100);
-  const rows = await db(`${table}?select=id,status&id=eq.${encodeURIComponent(id)}&limit=1`, { method: "GET" }) as any[];
-  const row = rows?.[0];
-  if (!row) throw new Error("WhatsApp message was not found.");
-  if (row.status === "sent") throw new Error("A sent WhatsApp message cannot be retried.");
-  if (row.status === "suppressed") throw new Error("Enable its notification rule before retrying a suppressed message.");
-  const now = new Date().toISOString();
-  await db(`${table}?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ status: "pending", attempt_count: 0, next_attempt_at: now, last_error: null, updated_at: now }),
-  });
-  return { ok: true, queue, id };
+  const queue=keyPart(input.queue,20).toLowerCase();
+  if(!queueTables[queue])throw Error("Unknown queue.");
+  const id=keyPart(input.id,100);
+  const data=await db("rpc/landview_whatsapp_ops_retry",{method:"POST",body:JSON.stringify({p_queue:queue,p_id:id})}) as any;
+  if(!data?.ok)throw Error(data?.reason||"Retry blocked.");
+  return {ok:true,queue,id,retried:data.retried};
 }
-
 async function retryAllFailed() {
-  const now = new Date().toISOString();
-  const results: Record<string, number> = {};
-  for (const [queue, table] of Object.entries(queueTables)) {
-    const rows = await db(`${table}?select=id&status=eq.failed&limit=5000`, { method: "GET" }) as any[];
-    results[queue] = Array.isArray(rows) ? rows.length : 0;
-    if (results[queue] > 0) {
-      await db(`${table}?status=eq.failed`, {
-        method: "PATCH",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ status: "pending", attempt_count: 0, next_attempt_at: now, last_error: null, updated_at: now }),
-      });
-    }
+  const results:Record<string,number>={};
+  for(const queue of Object.keys(queueTables)){
+    const data=await db("rpc/landview_whatsapp_ops_retry",{method:"POST",body:JSON.stringify({p_queue:queue,p_id:null})}) as any;
+    if(!data?.ok)throw Error(data?.reason||"Retry blocked.");
+    results[queue]=Number(data.retried||0);
   }
-  return { ok: true, retried: results, total: Object.values(results).reduce((a, b) => a + b, 0) };
+  return {ok:true,retried:results,total:Object.values(results).reduce((a,b)=>a+b,0)};
 }
 
 async function updateRule(input: Record<string, unknown>) {

@@ -13,6 +13,7 @@ type MessageRow = {
   priority: "critical" | "important" | "routine";
   status: string;
   attempts: number;
+  retrySafe?: boolean;
   message: string;
   dedupeKey?: string | null;
   recipientGroup?: string | null;
@@ -52,7 +53,7 @@ type RecipientGroup = {
   enabled: boolean;
 };
 type OpsState = {
-  stats: { pending: number; sending: number; queued: number; failed: number; suppressed: number; sentToday: number; retrying: number };
+  stats: { retrySafe?:number; pending: number; sending: number; queued: number; failed: number; suppressed: number; sentToday: number; retrying: number };
   messages: MessageRow[];
   rules: Rule[];
   templates: Template[];
@@ -230,7 +231,7 @@ export default function WhatsAppOperationsPanel({view,paused}:{view:"delivery"|"
                 <td style={{ padding: 12 }}><StatusBadge value={row.status} /></td>
                 <td style={{ padding: 12, fontSize: 12, color: "var(--lv-text-secondary)" }}>{row.attempts}</td>
                 <td style={{ padding: 12, textAlign: "right" }}>
-                  {row.status === "failed" ? (
+                  {row.status === "failed" && row.retrySafe ? (
                     <button className="lv-wa-btn" data-lv-button="secondary" type="button" style={button} disabled={paused || working === `retry:${row.queue}:${row.id}`} onClick={() => post("retry", { queue: row.queue, id: row.id }, `retry:${row.queue}:${row.id}`)}>
                       {paused?"Paused":working === `retry:${row.queue}:${row.id}` ? "Retrying…" : "Retry"}
                     </button>
@@ -254,7 +255,7 @@ export default function WhatsAppOperationsPanel({view,paused}:{view:"delivery"|"
           <p style={{ margin: 0, color: "var(--lv-text-muted)", lineHeight: 1.6, maxWidth: 760 }}>One control layer for Project Management, Finance, Billing, Site Visit and client WhatsApp delivery. Queue failures no longer need to be hunted down in separate modules.</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          {view==="delivery" && ops?.stats.failed ? <button className="lv-wa-btn lv-wa-btn-danger" data-lv-button="danger-solid" type="button" style={redButton} disabled={paused || working === "retry-all"} onClick={() => post("retry_all_failed", {}, "retry-all")}>{working === "retry-all" ? "Retrying…" : `Retry ${ops.stats.failed} Failed`}</button> : null}
+          {view==="delivery" && ops?.stats.retrySafe ? <button className="lv-wa-btn lv-wa-btn-danger" data-lv-button="danger-solid" type="button" style={redButton} disabled={paused || working === "retry-all"} onClick={() => post("retry_all_failed", {}, "retry-all")}>{working === "retry-all" ? "Retrying…" : `Retry ${ops.stats.retrySafe} verified pre-send failures`}</button> : null}
           <button className="lv-wa-btn" data-lv-button="secondary" type="button" style={button} disabled={loading} onClick={() => loadOps()}>{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
       </div>
@@ -308,7 +309,7 @@ export default function WhatsAppOperationsPanel({view,paused}:{view:"delivery"|"
         <section style={{ ...card, marginTop: 18, overflow: "hidden" }}>
           <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--lv-border-default)" }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Failed Messages</h2>
-            <p style={{ margin: "5px 0 0", color: "var(--lv-text-muted)", fontSize: 12 }}>Automatic retries use exponential backoff. Items shown here exhausted the normal retry policy and can be requeued manually.</p>
+            <p style={{ margin: "5px 0 0", color: "var(--lv-text-muted)", fontSize: 12 }}>Automatic retries apply only to confirmed pre-send failures. Historical or uncertain failures require review and are not eligible for bulk retry.</p>
           </div>
           {messageTable(failed)}
         </section>
