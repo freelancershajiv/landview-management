@@ -390,7 +390,7 @@ export default function WhatsAppAccountInbox({view}:{view:"accounts"|"inbox"|"di
           <div style={{ fontSize: 12, color: "var(--lv-text-muted)" }}>Auto-refreshes</div>
         </div>
 
-        <div className="lv-wa-maintenance"><strong>Automatic replies: {automation?automation.effective?"Active":automation.enabled?"Configured on · paused":"Disabled":"Unverified"}</strong><span>Incoming messages are saved during maintenance. No automatic reply is queued while paused.</span>{accountRole==="admin"&&automation&&<button className="lv-wa-control" type="button" disabled={automationBusy} onClick={()=>void changeAutomation(!automation.enabled)}>{automation.enabled?"Disable auto-replies":"Enable auto-replies"}</button>}</div>
+        <div className="lv-wa-maintenance"><strong>Automatic replies: {automation?automation.effective?"Database policy enabled":automation.enabled?"Configured on · paused":"Disabled":"Unverified"}</strong><span>Incoming messages are saved during maintenance. No automatic reply is queued while paused. The hosting-level auto-reply safeguard must also permit delivery.</span>{accountRole==="admin"&&automation&&<button className="lv-wa-control" type="button" disabled={automationBusy} onClick={()=>void changeAutomation(!automation.enabled)}>{automation.enabled?"Disable auto-replies":"Enable auto-replies"}</button>}</div>
         {automationError&&<p role="alert">{automationError}</p>}
         {inboxError ? <div className="lv-wa-alert is-danger" role="alert" style={{ margin: 16, padding: 12, borderRadius: 10, background: "#fef2f2", color: "var(--lv-danger)" }}>{inboxError}</div> : null}
 

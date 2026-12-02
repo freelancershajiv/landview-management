@@ -9,7 +9,7 @@ const gatewaySourcePath = join(serviceDir, 'gateway.mjs')
 const runtimeServerPath = join(runtimeDir, 'server.mjs')
 const runtimeGatewayPath = join(runtimeDir, 'gateway.mjs')
 const parserMarker = "app.use(express.json({ limit: '64kb' }))"
-const clientAutoReplyMarker = "if (inbound?.conversation?.humanHandoff) continue"
+const clientAutoReplyMarker = "if (inbound?.conversation?.humanHandoff || sendingPaused() || !address.mapped) continue"
 const gatewayParserMarker = "const employeeJson = express.json({ limit: '64kb' })"
 
 const documentRoute = String.raw`
