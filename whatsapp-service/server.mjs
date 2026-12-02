@@ -1,6 +1,6 @@
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
-import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
+import { sendingPaused, maintenanceMessage, guardOutgoingSocket, approvedPhase5MediaSender } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
@@ -1056,6 +1056,32 @@ async function processClientOutboxOnce() {
   return true
 }
 
+let phase5MediaTestRunning=false
+async function processApprovedPhase5MediaTest(){
+ if(phase5MediaTestRunning||!sendingPaused()||clientSession.state.connection!=='open'||!clientSession.state.sock)return
+ phase5MediaTestRunning=true
+ let row=null,deliveryStarted=false
+ try{
+  const socket=clientSession.state.sock
+  row=await sessionControl(BOT_TOKEN,'claimPhase5MediaTest')
+  if(!row?.id)return
+  const claim={id:row.id,attemptCount:row.attempt_count}
+  const expectedPhone=canonicalInternationalPhone(row.expectedPhone)
+  const send=approvedPhase5MediaSender(socket,row,expectedPhone)
+  const registration=await socket.onWhatsApp(row.to_jid.split('@')[0])
+  if(!Array.isArray(registration)||!registration.some(r=>r?.exists&&String(r.jid||'')===row.to_jid))throw Error('Test recipient registration not verified')
+  if(socket!==clientSession.state.sock||clientSession.state.connection!=='open')throw Error('Test sender changed')
+  const media=row.media_json.map(item=>({image:Buffer.from(item.base64,'base64'),mimeType:item.mimeType,caption:item.caption}))
+  deliveryStarted=true
+  const sent=await sendCaptionedPhotos(send,row.to_jid,row.message,media,'phase5-media-test:'+row.approvalId)
+  if(sent.mediaCount!==1||sent.messageIds.length!==1)throw Error('Unexpected media acknowledgement')
+  await store('clientOutboxSent',{...claim,messageId:sent.messageIds[0]})
+  logger.info({outboxId:row.id},'Approved Phase 5 media test acknowledged')
+ }catch(error){
+  if(row?.id)await store(deliveryStarted?'clientOutboxReview':'clientOutboxSuppress',{id:row.id,attemptCount:row.attempt_count,error:String(error?.message||error).slice(0,1000)}).catch(()=>null)
+  logger.warn('Approved Phase 5 media test not confirmed')
+ }finally{phase5MediaTestRunning=false}
+}
 let clientDrainRunning=false
 async function drainClientOutbox() {
   if (sendingPaused() || clientDrainRunning || !clientSession.state.sock || clientSession.state.connection !== 'open') return
@@ -1253,4 +1279,5 @@ app.listen(PORT, '0.0.0.0', () => {
   })
   setInterval(() => scheduleSiteDrain(0), 15000).unref()
   setInterval(() => scheduleClientDrain(0), 10000).unref()
+  setInterval(()=>void processApprovedPhase5MediaTest(),5000).unref()
 })
