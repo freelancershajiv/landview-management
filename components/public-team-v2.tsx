@@ -131,7 +131,7 @@ function ProfileDetails({ member, compact = false }: { member: PublicTeamMember;
       {(() => {
         const name = text(member.name).toLowerCase().replace(/^(?:(?:engr|eng|engineer|arch|architect)\.?\s+)+/i, "").replace(/[^a-z0-9]+/g, " ").trim();
         const href = name === "md shajiv ahammad" ? DEVELOPER_PROFILE_PATH
-          : ["jamal ahmed bhuiyan", "jamal ahmed bhuiyan rony"].includes(name) ? "/team/jamal-ahmed-bhuiyan"
+          : ["jamal ahmed bhuiyan", "jamal ahmed bhuiyan rony", "jamal ahamed bhuiyan", "jamal ahamed bhuiyan rony"].includes(name) ? "/team/jamal-ahmed-bhuiyan"
           : name === "borhan uddin" ? "/team/borhan-uddin" : "";
         return href ? <Link href={href}>Full Professional Profile</Link> : null;
       })()}
