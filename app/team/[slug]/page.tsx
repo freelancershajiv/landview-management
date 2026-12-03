@@ -8,7 +8,7 @@ import "../team-v2.css";
 export const dynamic = "force-dynamic";
 
 const profiles: Record<string, { name: string; names: string[] }> = {
-  "jamal-ahmed-bhuiyan": { name: "Engr. Jamal Ahmed Bhuiyan (Rony)", names: ["jamal ahmed bhuiyan", "jamal ahmed bhuiyan rony"] },
+  "jamal-ahmed-bhuiyan": { name: "Engr. Jamal Ahmed Bhuiyan (Rony)", names: ["jamal ahmed bhuiyan", "jamal ahmed bhuiyan rony", "jamal ahamed bhuiyan", "jamal ahamed bhuiyan rony"] },
   "borhan-uddin": { name: "Engr. Borhan Uddin", names: ["borhan uddin"] },
 };
 
