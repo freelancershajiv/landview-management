@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { selectRows } from "@/lib/supabase-data";
 import { looksLikeGoogleMapsLocation, parseGoogleMapsCoordinates, resolveGoogleMapsLocation } from "@/lib/google-maps-location";
 
@@ -233,15 +234,21 @@ export async function mapPublicProjectRow(row: any): Promise<PublicProjectSeo> {
   return { ...project, ...readiness(row, project) };
 }
 
-export const getPublicProjectsForSeo = cache(async function getPublicProjectsForSeo(): Promise<PublicProjectSeo[]> {
-  try {
+// Cache only the mapped, published data across public page/API requests.
+const loadPublicList = unstable_cache(async (): Promise<PublicProjectSeo[]> => {
     const rows = await selectRows("projects", {
+      select: "approval_stage_status,completion_year,cover_image_url,design_stage_status,district,division,floors,gallery_images,lifecycle_phase,local_body_name,local_body_type,location,location_tag,number_of_stories_text,plot_area,project_area_text,project_category,project_code,project_name,project_type,public_description,public_project_title,public_services,road_holding,site_latitude,site_longitude,supervision_stage_status,upazila_thana,village_area,ward_no",
       filters: { public_display: true },
       order: "public_display_order:asc,updated_at:desc",
       limit: 1000,
     });
 
     return await Promise.all(rows.map(mapPublicProjectRow));
+}, ["landview-public-project-list-v1"], { revalidate: 60 });
+
+export const getPublicProjectsForSeo = cache(async function getPublicProjectsForSeo(): Promise<PublicProjectSeo[]> {
+  try {
+    return await loadPublicList();
   } catch (error) {
     console.warn("LAND VIEW public projects Supabase read failed", {
       message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
