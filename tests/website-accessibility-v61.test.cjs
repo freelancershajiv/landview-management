@@ -14,13 +14,13 @@ function contrast(a,b) {
 }
 test("public accent and muted text pass WCAG AA on known dark surfaces",()=>{
   const css=read("app/public-home-v2.css");
-  assert.match(css,/--ph-accent-text: #ff6b71/);
-  for(const color of ["#ff6b71","#a6b3bd"])
+  assert.match(css,/--ph-accent-text: #91e76a/);
+  for(const color of ["#91e76a","#a6b3bd"])
     for(const background of ["#07101a","#0b151f","#101d28","#132430"])
       assert.ok(contrast(color,background)>=4.5,"Insufficient contrast on "+background);
   assert.doesNotMatch(css,/color:#63727e/);
   assert.doesNotMatch(css,/color:#59656e/);
-  assert.match(read("app/brand-palette-original.css"),/--lv-brand-primary: #d61f26/);
+  assert.match(read("app/brand-palette-original.css"),/--lv-brand-primary: #206c19/);
 });
 
 test("mobile images use responsive Drive thumbnails without changing source provider",()=>{

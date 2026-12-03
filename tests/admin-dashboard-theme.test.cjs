@@ -60,9 +60,9 @@ test("dashboard semantic text and tinted action pairs meet AA in both supplied p
       ["success","surface-panel",3],["danger","surface-panel",3]
     ]) assert.ok(contrast(rgb(value(fg)),rgb(value(bg)))>=min, fg+" / "+bg);
     for (const name of ["brand-soft","brand-soft-strong"]) {
-      const alpha = body.match(new RegExp("--lv-"+name+":\\s*rgba\\(214,31,38,([.0-9]+)\\)"));
+      const alpha = body.match(new RegExp("--lv-"+name+":\\s*rgba\\(([0-9]+),([0-9]+),([0-9]+),([.0-9]+)\\)"));
       assert.ok(alpha,"Missing tint "+name);
-      assert.ok(contrast(rgb(value("text-strong")),blend(value("brand-primary"),value("surface-panel"),Number(alpha[1])))>=4.5,name);
+      assert.ok(contrast(rgb(value("text-strong")),rgb(value("surface-panel")).map((v,i)=>v*(1-Number(alpha[4]))+Number(alpha[i+1])*Number(alpha[4])))>=4.5,name);
     }
   }
 });

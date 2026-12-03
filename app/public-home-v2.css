@@ -6,9 +6,9 @@
   --ph-line: rgba(255,255,255,.11);
   --ph-soft: #9eabb5;
   --ph-copy: #d8dee3;
-  --ph-accent: var(--lv-brand-primary, #d61f26);
+  --ph-accent: var(--lv-brand-primary, #206c19);
   --ph-accent-hover: var(--lv-brand-primary-hover, #b8181e);
-  --ph-accent-text: #ff6b71; /* Public dark surfaces need readable accent text; primary red unchanged */
+  --ph-accent-text: #91e76a;
   min-height: 100vh;
   overflow: hidden;
   background: var(--ph-bg);
@@ -32,7 +32,7 @@
 .ph-text-link { color:var(--ph-accent-text); font-size:11px; font-weight:900; letter-spacing:.06em; text-transform:uppercase; }
 
 /* Hero */
-.ph-hero { position:relative; background:radial-gradient(circle at 78% 24%, rgba(214,31,38,.14), transparent 27%), linear-gradient(118deg,#07101a,#0b1722 50%,#050b10); }
+.ph-hero { position:relative; background:radial-gradient(circle at 78% 24%, rgba(41,123,28,.14), transparent 27%), linear-gradient(118deg,#07101a,#0b1722 50%,#050b10); }
 .ph-hero::before { content:""; position:absolute; inset:0; opacity:.16; pointer-events:none; background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px); background-size:58px 58px; }
 .ph-hero-grid { position:relative; z-index:2; display:grid; grid-template-columns:.9fr 1.1fr; min-height:600px; }
 .ph-hero-copy { align-self:center; padding:78px 56px 78px 0; }
@@ -126,7 +126,7 @@
 .ph-why-item p { margin:10px 0 0; color:#8d99a3; font-size:11px; line-height:1.65; }
 
 /* Client portal */
-.ph-portal { padding:70px 0; background:radial-gradient(circle at 85% 45%,rgba(214,31,38,.16),transparent 25%),#08121b; border-top:1px solid rgba(214,31,38,.24); border-bottom:1px solid rgba(214,31,38,.24); }
+.ph-portal { padding:70px 0; background:radial-gradient(circle at 85% 45%,rgba(41,123,28,.16),transparent 25%),#08121b; border-top:1px solid rgba(41,123,28,.24); border-bottom:1px solid rgba(41,123,28,.24); }
 .ph-portal-grid { display:grid; grid-template-columns:1fr .95fr; gap:60px; align-items:center; }
 .ph-portal h2 { margin:12px 0 0; font:500 clamp(34px,4vw,52px)/1 Georgia,"Times New Roman",serif; }
 .ph-portal-copy>p { max-width:650px; margin:18px 0 0; color:#a4afb7; font-size:12px; line-height:1.8; }
@@ -144,7 +144,7 @@
 /* Team */
 .ph-team-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .ph-team-card { min-height:205px; display:grid; grid-template-columns:105px 1fr; gap:18px; padding:18px; border:1px solid var(--ph-line); background:#101d28; }
-.ph-team-photo { width:105px; height:130px; overflow:hidden; display:grid; place-items:center; border:1px solid rgba(214,31,38,.45); background:#09131b; color:#fff; font:500 25px Georgia,"Times New Roman",serif; }
+.ph-team-photo { width:105px; height:130px; overflow:hidden; display:grid; place-items:center; border:1px solid rgba(41,123,28,.45); background:#09131b; color:#fff; font:500 25px Georgia,"Times New Roman",serif; }
 .ph-team-photo img { width:100%; height:100%; object-fit:cover; }
 .ph-team-card small { display:block; color:var(--ph-accent-text); font-size:9px; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
 .ph-team-card h3 { margin:8px 0 0; font:500 20px/1.1 Georgia,"Times New Roman",serif; }
@@ -165,7 +165,7 @@
 .ph-faq-list p { max-width:760px; margin:-3px 0 20px; color:#8e9ba5; font-size:11px; line-height:1.75; }
 
 /* Contact and footer */
-.ph-contact { padding:82px 0; background:linear-gradient(120deg,#101d28,#07101a); border-top:1px solid rgba(214,31,38,.28); }
+.ph-contact { padding:82px 0; background:linear-gradient(120deg,#101d28,#07101a); border-top:1px solid rgba(41,123,28,.28); }
 .ph-contact-grid { display:grid; grid-template-columns:1fr .85fr; gap:65px; align-items:center; }
 .ph-contact h2 { margin:12px 0 0; font:500 clamp(36px,4vw,55px)/1 Georgia,"Times New Roman",serif; }
 .ph-contact-copy p { max-width:610px; margin:17px 0 25px; color:#9ba7b0; font-size:12px; line-height:1.8; }
@@ -252,10 +252,10 @@
 .public-home-v2 .ph-hero-visual { min-height:510px; margin-left:-5%; clip-path:polygon(12% 0,100% 0,100% 100%,0 100%); }
 .public-home-v2 .ph-hero-visual::after { background:linear-gradient(0deg,#07111e88,transparent 34%); }
 .public-home-v2 .ph-featured-badge { color:#fff; width:min(300px,calc(100% - 44px)); background:#07111edf; }
-.public-home-v2 .ph-featured-badge small { color:#ff9a9f; }
+.public-home-v2 .ph-featured-badge small { color:#91e76a; }
 .public-home-v2 .ph-featured-badge span { color:#dce5ed; }
 .public-home-v2 .ph-journey { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:clamp(12px,3vw,44px); padding:15px 18px; background:var(--ph-band); color:#fff; font-size:17px; font-weight:700; letter-spacing:.025em; }
-.public-home-v2 .ph-journey span+span::before { content:""; display:inline-block; background:#f03442; width:7px; height:7px; border-radius:50%; margin-right:clamp(12px,3vw,44px); vertical-align:middle; }
+.public-home-v2 .ph-journey span+span::before { content:""; display:inline-block; background:#59bc29; width:7px; height:7px; border-radius:50%; margin-right:clamp(12px,3vw,44px); vertical-align:middle; }
 .public-home-v2 .ph-service-overview { border-bottom:1px solid var(--ph-line); }
 .public-home-v2 .ph-overview-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:24px 0; }
 .public-home-v2 .ph-overview-item { display:grid; grid-template-columns:64px minmax(0,1fr); gap:15px; padding:6px 24px; color:var(--ph-ink); }
@@ -304,3 +304,15 @@
 .public-home-v2[lang="bn-BD"] .ph-hero h1 { font-size:clamp(38px,4.5vw,67px) !important; line-height:1.23; }
 .public-home-v2[lang="bn-BD"] :is(.ph-kicker,.ph-stat span,.ph-btn,.ph-text-link,.ph-journey) { letter-spacing:0; text-transform:none; }
 @media(max-width:620px){.public-home-v2[lang="bn-BD"] .ph-hero h1{font-size:clamp(36px,9vw,52px) !important;}}
+
+.public-home-v2 .ph-hero-copy > .ph-hero-brand-statement {
+  display: inline-block;
+  max-width: 100%;
+  padding: .44em 1em;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(var(--ph-bg), var(--ph-bg)) padding-box,
+    linear-gradient(90deg, var(--ph-ink) 50%, #44a719 50%) border-box;
+  color: var(--ph-ink);
+  font-size: clamp(14px, 1.15vw, 18px);
+}

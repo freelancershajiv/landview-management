@@ -23,7 +23,7 @@ import "./admin-mobile-authority.css";
 import "../color-system-authority.css";
 // Phase 3 keeps one final compatibility bridge after nested Admin styles.
 import "../color-system-compatibility.css";
-// Keep the restored original signature red final in the Admin cascade.
+// Keep the shared brand palette final in the Admin cascade.
 import "../brand-palette-original.css";
 // Final screen-only typography authority. Keep after route/mobile/theme layers.
 import "./admin-typography-authority.css";

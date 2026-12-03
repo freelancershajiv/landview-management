@@ -4,23 +4,23 @@
 @import "./private-control-system.css";
 
 @media screen {
-  /* One semantic private palette. Preserve the existing LAND VIEW red. */
+  /* One semantic private palette. Business-card navy and green. */
   html:not([data-theme="dark"]) :is(.portal-admin,.portal-employee,.portal-client,.lv-client-shell,.pf-redesign) {
     color-scheme: light;
-    --lv-brand-primary: #d61f26 !important;
-    --lv-brand-primary-hover: #ad171d !important;
-    --lv-brand-text: #d61f26 !important;
-    --lv-brand-soft: rgba(214,31,38,.09) !important;
-    --lv-brand-soft-strong: rgba(214,31,38,.15) !important;
-    --lv-brand-border: rgba(214,31,38,.34) !important;
-    --lv-brand-ring: rgba(214,31,38,.18) !important;
-    --lv-surface-page: #eef2f5 !important;
+    --lv-brand-primary: #206c19 !important;
+    --lv-brand-primary-hover: #165316 !important;
+    --lv-brand-text: #206c19 !important;
+    --lv-brand-soft: rgba(41,123,28,.09) !important;
+    --lv-brand-soft-strong: rgba(41,123,28,.15) !important;
+    --lv-brand-border: rgba(41,123,28,.34) !important;
+    --lv-brand-ring: rgba(41,123,28,.18) !important;
+    --lv-surface-page: #f3f5f8 !important;
     --lv-surface-panel: #fbfcfd !important;
     --lv-surface-elevated: #ffffff !important;
     --lv-surface-muted: #f5f7f9 !important;
     --lv-surface-subtle: #e9eef2 !important;
     --lv-surface-hover: #f1f4f6 !important;
-    --lv-text-strong: #15202b !important;
+    --lv-text-strong: #0b1839 !important;
     --lv-text-primary: #26323e !important;
     --lv-text-secondary: #566472 !important;
     --lv-text-muted: #5d6a76 !important;
@@ -50,16 +50,16 @@
   }
   html[data-theme="dark"] :is(.portal-admin,.portal-employee,.portal-client,.lv-client-shell,.pf-redesign) {
     color-scheme: dark;
-    --lv-brand-primary: #d61f26 !important;
-    --lv-brand-primary-hover: #ad171d !important;
-    --lv-brand-text: #ef4a50 !important;
-    --lv-brand-soft: rgba(214,31,38,.11) !important;
-    --lv-brand-soft-strong: rgba(214,31,38,.18) !important;
-    --lv-brand-border: rgba(239,74,80,.40) !important;
-    --lv-brand-ring: rgba(239,74,80,.22) !important;
-    --lv-surface-page: #0b0f13 !important;
-    --lv-surface-panel: #11171d !important;
-    --lv-surface-elevated: #161d24 !important;
+    --lv-brand-primary: #206c19 !important;
+    --lv-brand-primary-hover: #165316 !important;
+    --lv-brand-text: #91e76a !important;
+    --lv-brand-soft: rgba(41,123,28,.11) !important;
+    --lv-brand-soft-strong: rgba(41,123,28,.18) !important;
+    --lv-brand-border: rgba(145,231,106,.40) !important;
+    --lv-brand-ring: rgba(145,231,106,.22) !important;
+    --lv-surface-page: #091222 !important;
+    --lv-surface-panel: #101e33 !important;
+    --lv-surface-elevated: #172942 !important;
     --lv-surface-muted: #0f141a !important;
     --lv-surface-subtle: #1a222a !important;
     --lv-surface-hover: #182028 !important;
@@ -70,7 +70,7 @@
     --lv-border-soft: #26313b !important;
     --lv-border-default: #303c47 !important;
     --lv-border-strong: #43515d !important;
-    --lv-control-bg: #11171d !important;
+    --lv-control-bg: #101e33 !important;
     --lv-control-bg-hover: #182028 !important;
     --lv-control-border: #394754 !important;
     --lv-control-placeholder: #84909b !important;
@@ -973,8 +973,8 @@
     [style*="background-color: rgb(214, 31, 38)"],
     [style*="background: rgb(169, 44, 51)"],
     [style*="background-color: rgb(169, 44, 51)"],
-    [style*="background: #d61f26" i],
-    [style*="background-color: #d61f26" i],
+    [style*="background: #206c19" i],
+    [style*="background-color: #206c19" i],
     [style*="background: #a92c33" i],
     [style*="background-color: #a92c33" i],
     [style*="background: #c9232b" i]
@@ -1001,8 +1001,8 @@
     [style*="background-color: rgb(214, 31, 38)"],
     [style*="background: rgb(169, 44, 51)"],
     [style*="background-color: rgb(169, 44, 51)"],
-    [style*="background: #d61f26" i],
-    [style*="background-color: #d61f26" i],
+    [style*="background: #206c19" i],
+    [style*="background-color: #206c19" i],
     [style*="background: #a92c33" i],
     [style*="background-color: #a92c33" i],
     [style*="background: #c9232b" i]

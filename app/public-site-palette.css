@@ -1,16 +1,16 @@
 :root {
-  --public-site-bg: #faf8f4;
-  --public-site-bg-2: #f1efea;
+  --public-site-bg: #fcfdfd;
+  --public-site-bg-2: #eff3f6;
   --public-site-panel: #fff;
   --public-site-panel-2: #eaeef2;
   --public-site-line: #d8dce1;
   --public-site-soft: #526070;
   --public-site-copy: #31435a;
-  --public-site-ink: #0b203d;
-  --public-site-accent: #b90016;
-  --public-site-accent-hover: #950013;
-  --public-site-accent-text: #b90016;
-  --public-site-band: #0b203d;
+  --public-site-ink: #0b1839;
+  --public-site-accent: #206c19;
+  --public-site-accent-hover: #165316;
+  --public-site-accent-text: #206c19;
+  --public-site-band: #0b1839;
 }
 
 html[data-theme="dark"] {
@@ -22,9 +22,9 @@ html[data-theme="dark"] {
   --public-site-soft: #b7c3d1;
   --public-site-copy: #d5deea;
   --public-site-ink: #f2f5f9;
-  --public-site-accent: #c90021;
-  --public-site-accent-hover: #a7001c;
-  --public-site-accent-text: #ff8188;
+  --public-site-accent: #206c19;
+  --public-site-accent-hover: #165316;
+  --public-site-accent-text: #91e76a;
   --public-site-band: #07111e;
 }
 

@@ -1,5 +1,5 @@
-/* LAND VIEW official navy/gold logo integration */
-.public-brand-copy strong em { color: var(--theme-ink-_d7a11b, #d7a11b) !important; }
+/* LAND VIEW official navy/green logo integration */
+.public-brand-copy strong em { color: var(--public-site-accent-text) !important; }
 .public-brand img,
 .masthead-brand img,
 .portal-brand img,
@@ -18,7 +18,7 @@
 /* Keep the official slogan consistent with the supplied lockup. */
 .lv-footer-copy small { font-size: 0 !important; }
 .lv-footer-copy small::after {
-  content: 'Designing Today. Building Tomorrow.';
+  content: 'Design · Interior · Development';
   font-size: 10px;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -26,4 +26,19 @@
 
 @media (max-width: 700px) {
   .lv-footer-brand { width: 210px !important; min-height: 125px !important; }
+}
+
+@media screen {
+  html body img[src="/land-view-logo.svg"] {
+    box-sizing: border-box;
+    background: white;
+    padding: 2px;
+    border-radius: 5px;
+    filter: none !important;
+    object-fit: contain;
+  }
+  html body .public-site-footer {
+    border-bottom: 4px solid;
+    border-image: linear-gradient(90deg,#43ad18 18%,#0b1839 18%) 1;
+  }
 }

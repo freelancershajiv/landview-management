@@ -30,7 +30,7 @@ import "./mobile-foundation.css";
 import "./color-system-authority.css";
 // Phase 3 compatibility bridge: one final layer replaces five overlapping color overrides.
 import "./color-system-compatibility.css";
-// Final brand palette: restore the original bright LAND VIEW signature red.
+// Final brand palette: apply the LAND VIEW business-card colors.
 import "./brand-palette-original.css";
 // Final foreground authority prevents route-specific button label contrast regressions.
 import "./button-contrast-authority.css";

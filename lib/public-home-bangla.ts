@@ -10,7 +10,7 @@ export const banglaPublicCopy: Record<string,string> = {
   "Municipality Approval Contract": "পৌরসভার অনুমোদন সংক্রান্ত কাজ",
   "Designing Better.": "উন্নত নকশা।",
   "Building Safer.": "নিরাপদ নির্মাণ।",
-  "From concept to construction.": "পরিকল্পনা থেকে নির্মাণ পর্যন্ত।",
+  "Design · Interior · Development": "ডিজাইন · ইন্টেরিয়র · ডেভেলপমেন্ট",
   "Architectural & Structural Design Consultancy in Feni": "ফেনিতে আর্কিটেকচার ও স্ট্রাকচারাল ডিজাইন কনসালটেন্সি",
   "FENI, BANGLADESH": "ফেনি, বাংলাদেশ",
   "LAND VIEW ENGINEERS & ARCHITECTS": "ল্যান্ড ভিউ ইঞ্জিনিয়ার্স অ্যান্ড আর্কিটেক্টস",

@@ -310,14 +310,14 @@ const headerCss = `
     .public-site .lv-hero-services article:last-child { border-bottom: 0 !important; }
   }
 
-  .public-header { --pub-bg:#faf8f4; --pub-ink:#0b203d; --pub-line:#d7d9dc; --pub-red:#b90016; }
-  html[data-theme="dark"] .public-header { --pub-bg:#101b2c; --pub-ink:#f5f7fa; --pub-line:#374558; --pub-red:#ff8188; }
+  .public-header { --pub-bg:var(--public-site-bg); --pub-ink:var(--public-site-ink); --pub-line:#d7d9dc; --pub-red:var(--public-site-accent); }
+  html[data-theme="dark"] .public-header { --pub-bg:#101b2c; --pub-ink:#f5f7fa; --pub-line:#374558; --pub-red:var(--public-site-accent-text); }
   html body .public-header { background:var(--pub-bg) !important; color:var(--pub-ink) !important; border-bottom:1px solid var(--pub-line) !important; }
   html body .public-header .public-nav-inner { width:min(100% - 48px,1560px) !important; min-height:72px !important; gap:12px; justify-content:space-between; }
   html body .public-header .public-brand { min-width:0 !important; flex-shrink:0; gap:9px; color:var(--pub-ink) !important; }
   html body .public-header .public-brand img { width:48px !important; height:48px !important; filter:none; }
-  html body .public-header .public-brand-copy strong { font:900 clamp(17px,1.55vw,25px)/1 Arial,Helvetica,sans-serif !important; letter-spacing:.035em !important; color:var(--pub-ink) !important; }
-  html body .public-header .public-brand-copy strong em { color:inherit !important; }
+  html body .public-header .public-brand-copy strong { font:700 clamp(17px,1.55vw,25px)/1 Georgia,serif !important; letter-spacing:.035em !important; color:var(--pub-ink) !important; }
+  html body .public-header .public-brand-copy strong em { color:var(--public-site-accent-text) !important; }
   html body .public-header .public-brand-copy span { font-size:9px !important; letter-spacing:.13em !important; color:var(--pub-ink) !important; }
   html body .public-header .public-nav { margin-left:auto; gap:0; }
   html body .public-header .public-nav a { min-height:72px !important; padding:0 clamp(5px,.6vw,11px) !important; font-size:12px !important; text-transform:none; letter-spacing:0 !important; color:var(--pub-ink) !important; white-space:nowrap; }
@@ -325,7 +325,7 @@ const headerCss = `
   html body .public-header .public-header-actions { gap:8px; margin-left:0; flex-shrink:0; }
   html body .public-header :is(.public-header-login,.public-header-client,.public-header-cta) { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:0 10px; font-size:12px; font-weight:800; text-transform:none; letter-spacing:0; border-radius:4px; white-space:nowrap; }
   html body .public-header :is(.public-header-login,.public-header-client) { border:1px solid var(--pub-line); color:var(--pub-ink) !important; background:transparent !important; }
-  html body .public-header .public-header-cta { background:#b90016 !important; border-color:#b90016 !important; color:#fff !important; }
+  html body .public-header .public-header-cta { background:var(--public-site-accent) !important; border-color:var(--public-site-accent) !important; color:#fff !important; }
   html body .public-header .public-menu-button { border-color:var(--pub-line); background:transparent; border-radius:4px; }
   html body .public-header .public-menu-button span { background:var(--pub-ink); }
   html body .public-header .lv-theme-switch { position:static !important; min-width:40px; min-height:40px; width:40px; padding:0 !important; border-radius:4px; border:1px solid var(--pub-line); color:var(--pub-ink) !important; background:transparent !important; box-shadow:none; }
@@ -396,7 +396,7 @@ export default function PublicHeader({locale="en"}:{locale?:"en"|"bn"}={}) {
           <div className="public-container public-nav-inner">
             <Link href={`${homePath}#home`} className="public-brand" onClick={() => setOpen(false)}>
               <img src="/land-view-logo.svg" alt="LAND VIEW logo" />
-              <div className="public-brand-copy"><strong>LAND <em>VIEW</em></strong><span>ENGINEERS &amp; ARCHITECTS</span></div>
+              <div className="public-brand-copy"><strong>LAND <em>VIEW</em></strong><span>ARCHITECTS &amp; ENGINEERS</span></div>
             </Link>
             <nav aria-label="Primary navigation" id="public-navigation" className={`public-nav ${open ? "open" : ""}`}>
               {publicNavigation.map((item) => <Link key={item.href} href={publicHref(item.href, locale)} onClick={() => setOpen(false)}>{item[locale]}</Link>)}

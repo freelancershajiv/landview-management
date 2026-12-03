@@ -45,8 +45,8 @@ test("the historical .primary-only white-text collision cannot return", () => {
   assert.doesNotMatch(legacy, /\.lv-command-btn\.primary,\.primary,/);
   assert.match(legacy, /do not match bare \.primary/);
   assert.match(css, /data-lv-button="tab-active"/);
-  assert.match(css, /--lv-ui-btn-soft-text: #a81820/);
-  assert.match(css, /--lv-ui-btn-soft-text: #ff858a/);
+  assert.match(css, /--lv-ui-btn-soft-text: #225e1c/);
+  assert.match(css, /--lv-ui-btn-soft-text: #91e76a/);
 });
 
 function rgb(hex) {
@@ -68,13 +68,13 @@ function contrast(fg,bg) {
 
 test("filled, soft, neutral and semantic buttons meet WCAG AA normal text in both themes", () => {
   const pairs = [
-    ["light primary","#ffffff","#d61f26"],
-    ["dark primary","#ffffff","#d61f26"],
+    ["light primary","#ffffff","#206c19"],
+    ["dark primary","#ffffff","#206c19"],
     ["light primary hover","#ffffff","#ad171d"],
-    ["light selected tab","#a81820",blend("#d61f26","#fbfcfd",.15)],
-    ["dark selected tab","#ff858a",blend("#d61f26","#11171d",.18)],
+    ["light selected tab","#225e1c",blend("#206c19","#fbfcfd",.15)],
+    ["dark selected tab","#91e76a",blend("#206c19","#101e33",.18)],
     ["light secondary","#26323e","#ffffff"],
-    ["dark secondary","#dfe5e9","#11171d"],
+    ["dark secondary","#dfe5e9","#101e33"],
     ["light success","#2d7350","#edf7f1"],
     ["dark success","#7bc79b","#173827"],
     ["light danger","#a92c33","#fff0f1"],

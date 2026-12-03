@@ -16,8 +16,8 @@
 
 @media screen {
   /* The mobile dock lives beside (not inside) the portal shell. */
-  html:not([data-theme="dark"]) { --lv-ui-btn-soft-text: #a81820; }
-  html[data-theme="dark"] { --lv-ui-btn-soft-text: #ff858a; }
+  html:not([data-theme="dark"]) { --lv-ui-btn-soft-text: #225e1c; }
+  html[data-theme="dark"] { --lv-ui-btn-soft-text: #91e76a; }
 
   :is(.portal-admin,.portal-employee,.portal-client,.lv-client-shell,.pf-redesign) {
     --lv-ui-btn-solid: var(--lv-brand-primary);
@@ -29,14 +29,14 @@
     --lv-ui-btn-outline: var(--lv-brand-text);
     --lv-ui-btn-soft: var(--lv-brand-soft);
     --lv-ui-btn-soft-hover: var(--lv-brand-soft-strong);
-    --lv-ui-btn-soft-text: #a81820; /* AA on light selected red tint */
+    --lv-ui-btn-soft-text: #225e1c; /* AA on light selected tint */
     --lv-ui-btn-success-solid: var(--lv-success-solid);
     --lv-ui-btn-danger-solid: var(--lv-danger-solid);
   }
 
   /* A dark tint needs lighter ink, not the brand foreground used by filled buttons. */
   html[data-theme="dark"] :is(.portal-admin,.portal-employee,.portal-client,.lv-client-shell,.pf-redesign) {
-    --lv-ui-btn-soft-text: #ff858a;
+    --lv-ui-btn-soft-text: #91e76a;
   }
 
   /* The repeated data attribute is intentional: this central declaration
@@ -218,7 +218,7 @@
   .lv-mobile-dock a.active,
   .lv-mobile-dock a[aria-current="page"],
   .portal-admin .lv-clean-mobile-quick a {
-    color: var(--lv-ui-btn-soft-text, #a81820) !important;
+    color: var(--lv-ui-btn-soft-text, #225e1c) !important;
     -webkit-text-fill-color: currentColor !important;
   }
 }
