@@ -166,7 +166,7 @@
 
   :is(.public-site,.portal-admin,.portal-employee,.portal-client,.pf-redesign)
   :is(button,a,[role="button"]):focus-visible {
-    outline: 2px solid var(--lv-brand-primary, #d61f26) !important;
+    outline: 2px solid var(--lv-brand-primary, #206c19) !important;
     outline-offset: 2px;
   }
 }
