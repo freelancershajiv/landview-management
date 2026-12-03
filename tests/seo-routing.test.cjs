@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const ts=require('typescript');
 const {NextRequest}=require('next/server');
 const moduleProxy={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require,URL,process:{env:{}}});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require,URL,Headers,process:{env:{}}});
 function route(path,host='www.landview.com.bd',token=''){
  return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`landview_session_v2=${token}`}:{})}}));
 }
