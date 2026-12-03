@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearStoredSession, landViewApi, type SessionUser } from "@/lib/api";
 import { roleDefaultPermissions } from "@/lib/role-permissions";
+import { hasCapability, type Capability } from "@/lib/permissions";
 
 type PermissionMap = Record<string, boolean>;
 type WorkspaceAccess = {
@@ -19,6 +20,7 @@ type NavItem = {
   icon: string;
   permission?: string;
   adminOnly?: boolean;
+  capability?: Capability;
 };
 
 type SidebarEntry =
@@ -118,7 +120,7 @@ const SIDEBAR: SidebarEntry[] = [
       { href: "/admin/access", label: "Permissions", icon: "⚿", adminOnly: true },
       { href: "/admin/compliance", label: "Compliance", icon: "✓", adminOnly: true },
       { href: "/admin/security", label: "Security", icon: "◆", adminOnly: true },
-      { href: "/admin/whatsapp", label: "WhatsApp", icon: "●", permission: "dashboard.view" },
+      { href: "/admin/whatsapp", label: "WhatsApp", icon: "●", permission: "dashboard.view", capability: "whatsapp.manage" },
     ],
   },
 ];
@@ -245,6 +247,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   }, [sidebarCollapsed]);
 
   const canSee = (item: NavItem) => {
+    if (item.capability && !hasCapability(role, item.capability)) return false;
     if (item.adminOnly) return isAdmin;
     if (all) return true;
     return Boolean(item.permission && permissions[item.permission]);
@@ -255,7 +258,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     const items = entry.items.filter(canSee);
     return items.length ? [{ ...entry, items }] : [];
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [all, isAdmin, permissions]);
+  }), [all, isAdmin, permissions, role]);
 
   // Search only pages the current role can actually open.
   const searchablePages = useMemo(

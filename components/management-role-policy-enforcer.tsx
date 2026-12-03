@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { hasCapability } from "@/lib/permissions";
 
 function normalizeRole(value: unknown) {
@@ -21,28 +21,13 @@ function hideButtons(labels: string[]) {
 
 export default function ManagementRolePolicyEnforcer({ role: rawRole }: { role?: string }) {
   const pathname = usePathname();
-  const router = useRouter();
   const role = normalizeRole(rawRole);
 
   useEffect(() => {
     if (!role || role === "admin") return;
 
-    const blockedRoutes: Array<[string, Parameters<typeof hasCapability>[1]]> = [
-      ["/admin/access", "access.manage"],
-      ["/admin/accounts/entry", "accounts.createEntry"],
-      ["/admin/security", "security.manage"],
-      ["/admin/whatsapp", "whatsapp.manage"],
-      ["/admin/website-curation", "website.manage"],
-    ];
-
-    const blocked = blockedRoutes.some(([prefix, capability]) =>
-      (pathname === prefix || pathname.startsWith(`${prefix}/`)) && !hasCapability(role, capability)
-    );
-    if (blocked) {
-      router.replace("/admin");
-      return;
-    }
-
+    // Route authorization is handled by server layouts. This compatibility
+    // layer only hides legacy controls; mutation APIs remain authoritative.
     const apply = () => {
       if (pathname === "/admin/accounts" || pathname.startsWith("/admin/accounts/")) {
         if (!hasCapability(role, "accounts.reorder")) {
@@ -88,7 +73,7 @@ export default function ManagementRolePolicyEnforcer({ role: rawRole }: { role?:
     const observer = new MutationObserver(apply);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [pathname, role, router]);
+  }, [pathname, role]);
 
   return null;
 }
