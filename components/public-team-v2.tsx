@@ -128,7 +128,13 @@ function ProfileDetails({ member, compact = false }: { member: PublicTeamMember;
     {specialities.length ? <div className="tv2-block"><span className="tv2-label">Professional profile</span><div className="tv2-tags">{specialities.slice(0, compact ? 4 : 7).map((item, index) => <span key={`${item}-${index}`}>{item}</span>)}</div></div> : null}
     <div className="tv2-card-actions">
       {member.linkedInUrl ? <a href={member.linkedInUrl} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a> : null}
-      {text(member.name).toLowerCase() === "md shajiv ahammad" ? <Link href={DEVELOPER_PROFILE_PATH}>Full Professional Profile</Link> : null}
+      {(() => {
+        const name = text(member.name).toLowerCase().replace(/^(?:(?:engr|eng|engineer|arch|architect)\.?\s+)+/i, "").replace(/[^a-z0-9]+/g, " ").trim();
+        const href = name === "md shajiv ahammad" ? DEVELOPER_PROFILE_PATH
+          : ["jamal ahmed bhuiyan", "jamal ahmed bhuiyan rony"].includes(name) ? "/team/jamal-ahmed-bhuiyan"
+          : name === "borhan uddin" ? "/team/borhan-uddin" : "";
+        return href ? <Link href={href}>Full Professional Profile</Link> : null;
+      })()}
       <Link href="/projects">View Projects</Link>
     </div>
   </div>;
