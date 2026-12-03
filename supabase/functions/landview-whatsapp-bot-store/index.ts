@@ -37,12 +37,28 @@ async function sha256(value: string) {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Share only currently running token lookups within this isolate. Never cache
+// authorization decisions after completion: sequential requests recheck revocation.
+const tokenChecks = new Map<string, Promise<boolean>>();
+async function verifyTokenHash(hash: string): Promise<boolean> {
+  const existing = tokenChecks.get(hash);
+  if (existing) return existing;
+  const pending = (async () => {
+    const rows = await db(`whatsapp_bot_tokens?select=enabled&token_hash=eq.${encodeURIComponent(hash)}&enabled=eq.true&limit=1`, { method: "GET", signal: AbortSignal.timeout(15000) });
+    return Array.isArray(rows) && rows.length === 1 && rows[0]?.enabled === true;
+  })();
+  // Bound the number of concurrent distinct hashes kept in memory; never skip verification.
+  if (tokenChecks.size >= 64) return pending;
+  tokenChecks.set(hash, pending);
+  try { return await pending; }
+  finally { if (tokenChecks.get(hash) === pending) tokenChecks.delete(hash); }
+}
+
 async function authenticate(req: Request) {
   const token = String(req.headers.get("x-land-view-bot-token") || "").trim();
   if (!token || token.length > 512) throw new Error("UNAUTHORIZED");
   const hash = await sha256(token);
-  const rows = await db(`whatsapp_bot_tokens?select=token_hash&token_hash=eq.${encodeURIComponent(hash)}&enabled=eq.true&limit=1`, { method: "GET" }) as any[];
-  if (!Array.isArray(rows) || !rows.length) throw new Error("UNAUTHORIZED");
+  if (!(await verifyTokenHash(hash))) throw new Error("UNAUTHORIZED");
 }
 
 function clean(value: unknown, max = 5000) {

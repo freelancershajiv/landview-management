@@ -5,14 +5,30 @@ async function db(path:string,init:RequestInit={}){
  const key=secretKey(),headers=new Headers(init.headers);headers.set("apikey",key);headers.set("content-type","application/json");if(key.split(".").length===3)headers.set("authorization","Bearer "+key);
  const r=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/"+path,{...init,headers,signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error("Session database operation failed");return r.json();
 }
+// Share only currently running token lookups within this isolate. Never cache
+// authorization decisions after completion: sequential requests recheck revocation.
+const tokenChecks = new Map<string, Promise<boolean>>();
+async function verifyTokenHash(hash: string): Promise<boolean> {
+  const existing = tokenChecks.get(hash);
+  if (existing) return existing;
+  const pending = (async () => {
+    const rows = await db(`whatsapp_bot_tokens?select=enabled&token_hash=eq.${encodeURIComponent(hash)}&enabled=eq.true&limit=1`, { method: "GET", signal: AbortSignal.timeout(15000) });
+    return Array.isArray(rows) && rows.length === 1 && rows[0]?.enabled === true;
+  })();
+  // Bound the number of concurrent distinct hashes kept in memory; never skip verification.
+  if (tokenChecks.size >= 64) return pending;
+  tokenChecks.set(hash, pending);
+  try { return await pending; }
+  finally { if (tokenChecks.get(hash) === pending) tokenChecks.delete(hash); }
+}
+
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return respond({success:false,error:"Method not allowed"},405);
  try{
   const token=String(req.headers.get("x-land-view-bot-token")||"").trim();if(!token||token.length>512)return respond({success:false,error:"Unauthorized"},401);
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
   const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
-  const rows=await db("whatsapp_bot_tokens?select=token_hash&token_hash=eq."+hash+"&enabled=eq.true&limit=1");
-  if(!Array.isArray(rows)||!rows.length)return respond({success:false,error:"Unauthorized"},401);
+  if(!await verifyTokenHash(hash))return respond({success:false,error:"Unauthorized"},401);
   const i=await req.json();const action=String(i.action||"");
   if(action==="conversationSettings"){const operation=String(i.operation||"");if(!["get","update"].includes(operation))return respond({success:false,error:"Unsupported conversation operation"},400);return respond({success:true,data:await db("rpc/landview_whatsapp_conversation_settings",{method:"POST",body:JSON.stringify({p_action:operation,p_input:i.payload||{}})})});}
   if(action==="dashboard")return respond({success:true,data:await db("rpc/landview_whatsapp_dashboard_summary",{method:"POST",body:"{}"})});
