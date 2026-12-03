@@ -61,3 +61,9 @@ test('account and project finance stay on app host; public routes remain canonic
  }
  for(const path of ['/bn','/feni','/guides/building-design-feni','/case-studies','/team/md-shajiv-ahammad']) assert.equal(route(path,'app.landview.com.bd').headers.get('location'),'https://www.landview.com.bd'+path);
 });
+
+test('login preserves the requested project and query parameters',()=>{
+ const path='/projectmanagement/income?projectId=LV-157&view=month';
+ const login=new URL(route(path,'app.landview.com.bd').headers.get('location'));
+ assert.equal(login.searchParams.get('next'),path);
+});

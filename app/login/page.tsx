@@ -2,6 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { clearStoredSession, saveSessionCache } from "@/lib/api";
+import { portalDestination, safePortalReturnPath } from "@/lib/portal-return-path";
 
 type PortalType = "admin" | "employee" | "client";
 const PORTAL_KEY = "land_view_portal_type";
@@ -19,7 +20,7 @@ function portalForRole(role:string):PortalType|null{
   return null;
 }
 function roleMatchesPortal(role:string, portal:PortalType){ return portalForRole(role) === portal; }
-function portalPath(portal:PortalType){ return portal === "admin" ? "/admin" : portal === "employee" ? "/employee" : "/client"; }
+function portalPath(portal:PortalType){ return portalDestination(portal, new URLSearchParams(window.location.search).get("next")); }
 
 async function quickPost(action:string, body:Record<string,unknown> = {}){
   const response = await fetch("/api/landview", {
@@ -98,7 +99,10 @@ export default function LoginPage(){
 
     try{
       const stored = localStorage.getItem(PORTAL_KEY) as PortalType | null;
-      if(stored === "employee" || stored === "client") setPortal(stored);
+      const requested = safePortalReturnPath(new URLSearchParams(window.location.search).get("next"));
+      if (requested && /^\/client(?:\/|\?|$)/.test(requested)) setPortal("client");
+      else if (requested && /^\/(?:admin|employee|account)(?:\/|\?|$)/.test(requested)) setPortal("employee");
+      else if(stored === "employee" || stored === "client") setPortal(stored);
     }catch{}
     setQuickConfigured(false);
     void restoreExistingSession();
@@ -131,7 +135,7 @@ export default function LoginPage(){
       if(portal === "employee" && rolePortal === "admin"){
         saveSessionCache({authenticated:true,user:result.user});
         try{ localStorage.setItem(PORTAL_KEY,"employee"); }catch{}
-        window.location.replace("/admin");
+        window.location.replace(portalPath("admin"));
         return;
       }
       if(!roleMatchesPortal(role,portal)){
@@ -152,7 +156,7 @@ export default function LoginPage(){
       if(!data?.user) throw new Error("PIN login session is unavailable.");
       saveSessionCache({authenticated:true,user:data.user});
       try{localStorage.setItem(PORTAL_KEY,"admin");}catch{}
-      window.location.replace("/admin");
+      window.location.replace(portalPath("admin"));
     }catch(err:any){ clearStoredSession(); setPin(""); setError(err?.message || "Incorrect Admin PIN."); }
     finally{ setQuickBusy(false); }
   }

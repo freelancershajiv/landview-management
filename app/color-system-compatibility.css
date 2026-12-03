@@ -12,13 +12,13 @@
     body,.public-site,.lv-login,.portal-admin,.portal-employee,.portal-client,
     .lv-client-shell,.pf-redesign
   ) {
-    --lv-brand-primary: #7f2027 !important;
-    --lv-brand-primary-hover: #68191f !important;
-    --lv-brand-text: #731c23 !important;
-    --lv-brand-soft: rgba(127,32,39,.08) !important;
-    --lv-brand-soft-strong: rgba(127,32,39,.14) !important;
-    --lv-brand-border: rgba(127,32,39,.34) !important;
-    --lv-brand-ring: rgba(127,32,39,.18) !important;
+    --lv-brand-primary: #206c19 !important;
+    --lv-brand-primary-hover: #165316 !important;
+    --lv-brand-text: #206c19 !important;
+    --lv-brand-soft: rgba(41,123,28,.09) !important;
+    --lv-brand-soft-strong: rgba(41,123,28,.15) !important;
+    --lv-brand-border: rgba(41,123,28,.34) !important;
+    --lv-brand-ring: rgba(41,123,28,.18) !important;
     --lv-danger-primary: #a92c33;
     --lv-danger-border: rgba(169,44,51,.32);
     --lv-on-action: #fff;
@@ -29,13 +29,13 @@
     body,.public-site,.lv-login,.portal-admin,.portal-employee,.portal-client,
     .lv-client-shell,.pf-redesign
   ) {
-    --lv-brand-primary: #8b232a !important;
-    --lv-brand-primary-hover: #a12b33 !important;
-    --lv-brand-text: #c95f64 !important;
-    --lv-brand-soft: rgba(139,35,42,.10) !important;
-    --lv-brand-soft-strong: rgba(139,35,42,.17) !important;
-    --lv-brand-border: rgba(171,53,61,.38) !important;
-    --lv-brand-ring: rgba(171,53,61,.20) !important;
+    --lv-brand-primary: #206c19 !important;
+    --lv-brand-primary-hover: #165316 !important;
+    --lv-brand-text: #91e76a !important;
+    --lv-brand-soft: rgba(41,123,28,.11) !important;
+    --lv-brand-soft-strong: rgba(41,123,28,.18) !important;
+    --lv-brand-border: rgba(145,231,106,.40) !important;
+    --lv-brand-ring: rgba(145,231,106,.22) !important;
     --lv-danger-primary: #b94a50;
     --lv-danger-border: rgba(201,91,97,.34);
     --lv-on-action: #fff;
@@ -87,7 +87,7 @@
     color: var(--lv-brand-text) !important;
   }
 
-  /* Semantic statuses and destructive actions stay distinct from brand red. */
+  /* Semantic statuses and destructive actions stay distinct from brand green. */
   :is(.success,.status-success,[data-status="success"],[data-tone="good"]) { color: var(--lv-success) !important; }
   :is(.warning,.status-warning,[data-status="warning"],[data-tone="watch"]) { color: var(--lv-warning) !important; }
   :is(.danger,.status-danger,.error,[data-status="danger"],[data-tone="bad"]) { color: var(--lv-danger) !important; }

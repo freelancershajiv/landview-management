@@ -2,7 +2,7 @@
    ------------------------------------------------------------
    Loaded after legacy/global and route-specific theme layers.
    Purpose:
-   - one calm LAND VIEW red across public + app surfaces
+   - one LAND VIEW green across public + app surfaces
    - lower-glare light surfaces with preserved depth
    - accessible muted text
    - separate semantic foreground colors from solid button colors
@@ -44,14 +44,14 @@
     --lv-control-border: #c8d2da;
     --lv-control-placeholder: #60707d;
 
-    /* LAND VIEW action red: calm enough for long sessions and AA with white text. */
-    --lv-brand-primary: #96383e;
-    --lv-brand-primary-hover: #812f34;
-    --lv-brand-soft: rgba(150, 56, 62, .09);
-    --lv-brand-soft-strong: rgba(150, 56, 62, .15);
-    --lv-brand-border: rgba(150, 56, 62, .32);
-    --lv-brand-ring: rgba(150, 56, 62, .18);
-    --lv-brand-text: #842f35;
+    /* LAND VIEW action green: suitable for long sessions and AA with white text. */
+    --lv-brand-primary: #206c19;
+    --lv-brand-primary-hover: #165316;
+    --lv-brand-soft: rgba(41,123,28,.09);
+    --lv-brand-soft-strong: rgba(41,123,28,.15);
+    --lv-brand-border: rgba(41,123,28,.34);
+    --lv-brand-ring: rgba(41,123,28,.18);
+    --lv-brand-text: #206c19;
 
     /* Semantic foreground colors. */
     --lv-success: #2d7350;
@@ -102,14 +102,14 @@
     --lv-control-border: #394754;
     --lv-control-placeholder: #84909b;
 
-    /* Dark-mode red remains restrained and passes AA with white button text. */
-    --lv-brand-primary: #a14a4e;
-    --lv-brand-primary-hover: #b25358;
-    --lv-brand-soft: rgba(161, 74, 78, .11);
-    --lv-brand-soft-strong: rgba(161, 74, 78, .18);
-    --lv-brand-border: rgba(190, 91, 96, .36);
-    --lv-brand-ring: rgba(190, 91, 96, .18);
-    --lv-brand-text: #d7868a;
+    /* Dark-mode green remains restrained and passes AA with white button text. */
+    --lv-brand-primary: #206c19;
+    --lv-brand-primary-hover: #165316;
+    --lv-brand-soft: rgba(41,123,28,.11);
+    --lv-brand-soft-strong: rgba(41,123,28,.18);
+    --lv-brand-border: rgba(145,231,106,.40);
+    --lv-brand-ring: rgba(145,231,106,.22);
+    --lv-brand-text: #91e76a;
 
     /* Bright semantic colors are foreground-only in dark mode. */
     --lv-success: #7bc79b;

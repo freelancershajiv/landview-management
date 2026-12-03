@@ -1,4 +1,4 @@
-/* LAND VIEW admin-wide brand theme — black / charcoal / white / signature red. */
+/* LAND VIEW admin-wide brand theme — navy / neutral / white / brand green. */
 @media screen {
   .portal-admin {
     --lv-black: var(--theme-bg-_07080a, #07080a);
@@ -12,8 +12,8 @@
     --lv-muted-2: var(--theme-ink-_6f7781, #6f7781);
     --lv-border: var(--theme-line-_292f37, #292f37);
     --lv-border-strong: var(--theme-line-_3a424c, #3a424c);
-    --lv-accent: #d61f26;
-    --lv-accent-dark: #aa1218;
+    --lv-accent: var(--lv-brand-primary);
+    --lv-accent-dark: var(--lv-brand-primary-hover);
     --lv-danger: #ff5d63;
     --lv-warning: var(--theme-ink-_d99b3d, #d99b3d);
     --lv-good: var(--theme-ink-_58b77b, #58b77b);
@@ -100,7 +100,7 @@
 
   .portal-admin .utility-item b,
   .portal-admin .utility-avatar {
-    color: #ff5960 !important;
+    color: var(--lv-brand-text) !important;
   }
 
   .portal-admin .utility-avatar {
@@ -123,7 +123,7 @@
 
   .portal-admin .utility-logout:hover,
   .portal-admin .mobile-menu:hover {
-    border-color: var(--theme-line-_d61f26, #d61f26) !important;
+    border-color: var(--lv-brand-primary) !important;
     background: var(--theme-bg-rgba_214_31_38__10_, rgba(214,31,38,.10)) !important;
   }
 
@@ -207,15 +207,15 @@
   }
 
   .portal-admin .primary-nav a:hover::before {
-    background: #ff6b70 !important;
+    background: var(--lv-brand-text) !important;
   }
 
   .portal-admin .primary-nav a.active,
   .portal-admin .primary-nav a[aria-current="page"] {
     color: var(--theme-ink-_fff, #fff) !important;
-    border-color: var(--theme-line-rgba_229_47_54__62_, rgba(229,47,54,.62)) !important;
-    background: linear-gradient(180deg,var(--theme-bg-rgba_225_42_49__24_, rgba(225,42,49,.24)),var(--theme-bg-rgba_153_18_24__18_, rgba(153,18,24,.18))) !important;
-    box-shadow: inset 0 -2px var(--theme-shadow-_df2229, #df2229), 0 8px 24px var(--theme-shadow-rgba_214_31_38__13_, rgba(214,31,38,.13)) !important;
+    border-color: var(--lv-brand-border) !important;
+    background: linear-gradient(180deg,var(--lv-brand-soft-strong),var(--lv-brand-soft)) !important;
+    box-shadow: inset 0 -2px var(--lv-brand-primary), 0 8px 24px var(--theme-shadow-rgba_214_31_38__13_, rgba(214,31,38,.13)) !important;
     transform: none !important;
   }
 
@@ -224,7 +224,7 @@
     width: 6px !important;
     height: 6px !important;
     left: 10px !important;
-    background: #ff5f65 !important;
+    background: var(--lv-brand-text) !important;
     box-shadow: 0 0 0 4px var(--theme-shadow-rgba_223_34_41__11_, rgba(223,34,41,.11)), 0 0 14px var(--theme-shadow-rgba_255_75_81__45_, rgba(255,75,81,.45)) !important;
   }
 
@@ -248,7 +248,7 @@
   }
 
   .portal-admin :where(a):hover {
-    color: #ff5b61;
+    color: var(--lv-brand-text);
   }
 
   .portal-admin :where(input,select,textarea) {
@@ -259,9 +259,9 @@
   }
 
   .portal-admin :where(input,select,textarea):focus {
-    border-color: var(--theme-line-_d61f26, #d61f26) !important;
+    border-color: var(--lv-brand-primary) !important;
     outline: none !important;
-    box-shadow: 0 0 0 3px var(--theme-shadow-rgba_214_31_38__12_, rgba(214,31,38,.12)) !important;
+    box-shadow: 0 0 0 3px var(--lv-brand-ring) !important;
   }
 
   .portal-admin :where(input,textarea)::placeholder {
@@ -273,14 +273,14 @@
   }
 
   .portal-admin :where(.btn-primary,.btn-accent,button[type="submit"],[class*="primaryButton" i],[class*="printButton" i]) {
-    border-color: var(--theme-line-_e22d34, #e22d34) !important;
-    background: linear-gradient(180deg,#d61f26,#a9151b) !important;
+    border-color: var(--lv-brand-primary) !important;
+    background: linear-gradient(180deg,var(--lv-brand-primary),var(--lv-brand-primary-hover)) !important;
     color: #fff !important;
     box-shadow: 0 9px 24px var(--theme-shadow-rgba_214_31_38__20_, rgba(214,31,38,.20)) !important;
   }
 
   .portal-admin :where(.btn-primary,.btn-accent,button[type="submit"],[class*="primaryButton" i],[class*="printButton" i]):hover:not(:disabled) {
-    background: linear-gradient(180deg,#cb1c23,#a9151b) !important;
+    background: var(--lv-brand-primary-hover) !important;
     transform: translateY(-1px) !important;
   }
 
@@ -293,7 +293,7 @@
   }
 
   .portal-admin :where([class*="eyebrow" i],[class*="kicker" i]) {
-    color: #ff6267 !important;
+    color: var(--lv-brand-text) !important;
   }
 
   .portal-admin :where([class*="card" i],[class*="panel" i],[class*="tile" i],[class*="metric" i],[class*="summary" i]) {
@@ -383,7 +383,7 @@
     color: var(--theme-ink-_fff, #fff) !important;
     border-color: var(--theme-line-rgba_214_31_38__48_, rgba(214,31,38,.48)) !important;
     background: linear-gradient(180deg,var(--theme-bg-rgba_214_31_38__18_, rgba(214,31,38,.18)),var(--theme-bg-rgba_214_31_38__09_, rgba(214,31,38,.09))) !important;
-    box-shadow: inset 0 -2px var(--theme-shadow-_d61f26, #d61f26), 0 5px 15px var(--theme-shadow-rgba_214_31_38__08_, rgba(214,31,38,.08)) !important;
+    box-shadow: inset 0 -2px var(--lv-brand-primary), 0 5px 15px var(--theme-shadow-rgba_214_31_38__08_, rgba(214,31,38,.08)) !important;
   }
 
   .portal-admin :where([class*="totalDueCard" i]) {
@@ -403,7 +403,7 @@
   }
 
   .portal-admin ::selection {
-    background: #d61f26;
+    background: var(--lv-brand-primary);
     color: #fff;
   }
 
@@ -554,21 +554,21 @@
   }
 
   .portal-admin .primary-nav a:hover::before {
-    background: #ff666c !important;
+    background: var(--lv-brand-text) !important;
   }
 
   .portal-admin .primary-nav a.active,
   .portal-admin .primary-nav a[aria-current="page"],
   .portal-admin .estimate-nav-trigger.active {
     color: var(--theme-ink-_fff, #fff) !important;
-    border-color: var(--theme-line-rgba_214_31_38__34_, rgba(214,31,38,.34)) !important;
-    background: linear-gradient(90deg,var(--theme-bg-rgba_214_31_38__20_, rgba(214,31,38,.20)),var(--theme-bg-rgba_214_31_38__06_, rgba(214,31,38,.06))) !important;
-    box-shadow: inset 3px 0 var(--theme-shadow-_d61f26, #d61f26) !important;
+    border-color: var(--lv-brand-border) !important;
+    background: linear-gradient(90deg,var(--lv-brand-soft-strong),var(--lv-brand-soft)) !important;
+    box-shadow: inset 3px 0 var(--lv-brand-primary) !important;
   }
 
   .portal-admin .primary-nav a.active::before,
   .portal-admin .primary-nav a[aria-current="page"]::before {
-    background: #ff5f65 !important;
+    background: var(--lv-brand-text) !important;
     box-shadow: 0 0 0 3px var(--theme-shadow-rgba_223_34_41__10_, rgba(223,34,41,.10)), 0 0 12px var(--theme-shadow-rgba_255_75_81__35_, rgba(255,75,81,.35)) !important;
   }
 
@@ -770,12 +770,12 @@
   .portal-admin .estimate-nav-trigger.active .nav-icon,
   .portal-admin .primary-nav a:hover .nav-icon,
   .portal-admin .estimate-nav-trigger:hover .nav-icon {
-    color: #ff666c !important;
+    color: var(--lv-brand-text) !important;
   }
 
   .portal-admin .primary-nav a.active,
   .portal-admin .primary-nav a[aria-current="page"] {
-    box-shadow: inset 3px 0 var(--theme-shadow-_d61f26, #d61f26), 0 8px 24px var(--theme-shadow-rgba_0_0_0__08_, rgba(0,0,0,.08)) !important;
+    box-shadow: inset 3px 0 var(--lv-brand-primary), 0 8px 24px var(--theme-shadow-rgba_0_0_0__08_, rgba(0,0,0,.08)) !important;
   }
 
   .portal-admin .sidebar-footer {
@@ -841,7 +841,7 @@
   }
 
   .portal-admin .mobile-menu:hover {
-    color: #ff6369 !important;
+    color: var(--lv-brand-text) !important;
   }
 
   .portal-admin .global-search {

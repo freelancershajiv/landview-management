@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ACTING_USER_COOKIE, QUICK_USER_COOKIE, SESSION_COOKIE, readSignedActingWorkspaceUser } from "@/lib/local-session";
 import { hasCapability, type Capability } from "@/lib/permissions";
+import { safePortalReturnPath } from "@/lib/portal-return-path";
 
 export type PortalRole = "admin" | "manager" | "employee" | "client";
 
@@ -51,8 +52,9 @@ function trustedHosts() {
   );
 }
 
-function loginRedirect(): never {
-  redirect("/login");
+function loginRedirect(returnPath?: string | null): never {
+  const safe = safePortalReturnPath(returnPath);
+  redirect(safe ? `/login?next=${encodeURIComponent(safe)}` : "/login");
 }
 
 function roleOf(user: SessionUser | null | undefined) {
@@ -143,7 +145,7 @@ export async function requirePortalSession(allowedRoles: PortalRole[]) {
   // login-fast/session-refresh mint. Reading legacy v1 cookies here can let a
   // stale admin identity override a freshly authenticated employee session.
   const sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!sessionCookie) loginRedirect();
+  if (!sessionCookie) loginRedirect(requestHeaders.get("x-landview-return-path"));
 
   // Fast path: normal login and Quick PIN login both mint this server-signed,
   // HttpOnly identity cookie. Verify it locally instead of making another
@@ -179,7 +181,7 @@ export async function requirePortalSession(allowedRoles: PortalRole[]) {
     validation = await validateSession(`${origin}/api/landview?action=getSession`, cookieHeader);
   }
 
-  if (validation.kind === "auth") loginRedirect();
+  if (validation.kind === "auth") loginRedirect(requestHeaders.get("x-landview-return-path"));
   if (validation.kind !== "ok") {
     throw new Error("LAND VIEW could not validate the current session temporarily. Your sign-in has been preserved; refresh this page to retry.");
   }

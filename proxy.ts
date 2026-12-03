@@ -156,14 +156,17 @@ export function proxy(request: NextRequest) {
     // perform authoritative session + role validation.
     if (!request.cookies.get(COOKIE_NAME)?.value) {
       const login = new URL("/login", request.url);
-      login.searchParams.set("next", path);
+      login.searchParams.set("next", path + request.nextUrl.search);
       const redirect = NextResponse.redirect(login);
       redirect.headers.set("X-Robots-Tag", "noindex, nofollow");
       return redirect;
     }
   }
 
-  const response = NextResponse.next();
+  const forwarded = new Headers(request.headers);
+  forwarded.delete("x-landview-return-path");
+  if (isProtectedPath(path)) forwarded.set("x-landview-return-path", path + request.nextUrl.search);
+  const response = NextResponse.next({ request: { headers: forwarded } });
   if (host === "app.landview.com.bd" || isProtectedPath(path) || path === "/login" || path.startsWith("/verify/") || path.startsWith("/certificate/verify/")) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
