@@ -59,7 +59,7 @@ export default function ProjectOutsourcingShortcut() {
       onClick={() => contextProject ? goToOutsourcing(contextProject) : setOpen(true)}
       style={{
         position: "fixed", right: 22, bottom: 82, zIndex: 950, minHeight: 42, padding: "0 15px",
-        border: "1px solid rgba(214,31,38,.65)", borderRadius: 10, background: "#d61f26", color: "#fff",
+        border: "1px solid var(--lv-brand-border)", borderRadius: 10, background: "var(--lv-brand-primary)", color: "#fff",
         fontSize: 11, fontWeight: 950, letterSpacing: ".02em", cursor: "pointer", boxShadow: "0 12px 30px rgba(0,0,0,.28)",
       }}
       aria-label={contextProject ? `Add outsourcing for ${contextProject}` : "Add outsourcing from a project"}
@@ -89,7 +89,7 @@ export default function ProjectOutsourcingShortcut() {
           </label>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
             <button type="button" onClick={() => setOpen(false)} style={{ minHeight: 38, padding: "0 12px", border: "1px solid #36414a", borderRadius: 8, background: "#151d24", color: "#dbe3e8", fontWeight: 900, cursor: "pointer" }}>Cancel</button>
-            <button type="button" disabled={!projectCode || loading} onClick={() => goToOutsourcing(projectCode)} style={{ minHeight: 38, padding: "0 13px", border: "1px solid #d61f26", borderRadius: 8, background: "#d61f26", color: "#fff", fontWeight: 950, cursor: projectCode ? "pointer" : "not-allowed", opacity: projectCode ? 1 : .55 }}>Continue</button>
+            <button type="button" disabled={!projectCode || loading} onClick={() => goToOutsourcing(projectCode)} style={{ minHeight: 38, padding: "0 13px", border: "1px solid var(--lv-brand-primary)", borderRadius: 8, background: "var(--lv-brand-primary)", color: "#fff", fontWeight: 950, cursor: projectCode ? "pointer" : "not-allowed", opacity: projectCode ? 1 : .55 }}>Continue</button>
           </div>
         </div>
       </section>

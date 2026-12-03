@@ -1399,3 +1399,59 @@
     pointer-events: none !important;
   }
 }
+
+/* Screen colors for labels and surfaces audited in the management workspace. */
+@media screen {
+  #workspace-content :is(.wh-kicker, .wl-kicker, .ppm-kicker, .ta-kicker,
+      .mfp-kicker, .mun-kicker, .tws-eyebrow, .lv-action-kicker, .lv-section-label,
+      .project-public-portfolio-shortcut > div > span) {
+    color: var(--lv-brand-text) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  #workspace-content :is(.wh-preview, .rbac-note, .estimate-points li, .estimate-note,
+      .certShell .lookup, .pmx-header-label) {
+    background: var(--lv-surface-muted) !important;
+    color: var(--lv-text-primary) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  #workspace-content :is(.wh-preview strong, .rbac-note strong, .certShell .lookup label,
+      .certShell .field label, .certShell .smallTitle) {
+    color: var(--lv-text-strong) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  #workspace-content :is(.certShell .card, .rbac-page .empty) {
+    color: var(--lv-text-primary) !important;
+    background: var(--lv-surface-panel) !important;
+  }
+  #workspace-content :is(.certShell .hint, .certShell .muted, .ppm-step .ppm-arrow) {
+    color: var(--lv-text-secondary) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  #workspace-content :is(.project-operations-nav a.active, .estimate-open, .pr-btn.primary) {
+    background: var(--lv-brand-primary) !important;
+    color: white !important;
+  }
+  #workspace-content :is(.project-operations-nav a.active, .estimate-open, .pr-btn.primary),
+  #workspace-content :is(.project-operations-nav a.active, .estimate-open, .pr-btn.primary) > * {
+    color: white !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  /* This is a sheet of paper inside a themed editor. Its ink stays on paper. */
+  #landview-certificate-document.lv-cert {
+    background: #fff !important;
+    color: #172237 !important;
+  }
+  #landview-certificate-document.lv-cert * {
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  #landview-certificate-document .lv-cert-ref span { background: white; }
+  #landview-certificate-document :is(.lv-cert-red, .lv-cert-brandwords strong span) {
+    color: #206c19 !important;
+  }
+  #landview-certificate-document :is(.lv-cert-footer, .lv-cert-manifesto) {
+    background: #101c30 !important;
+    color: white !important;
+  }
+}

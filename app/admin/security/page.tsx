@@ -67,7 +67,7 @@ export default function SecuritySessionsPage(){
 
   return <main style={{padding:"28px 0 48px"}}>
     <section style={{border:"1px solid var(--theme-line-_303a43, #303a43)",background:"var(--theme-bg-_101820, #101820)",borderRadius:14,padding:22,marginBottom:18}}>
-      <span style={{fontSize:11,fontWeight:900,letterSpacing:".12em",color:"#ff6963"}}>SECURITY / SUPABASE AUTH</span>
+      <span style={{fontSize:11,fontWeight:900,letterSpacing:".12em",color:"var(--lv-brand-text)"}}>SECURITY / SUPABASE AUTH</span>
       <h1 style={{margin:"8px 0 8px",fontSize:30}}>Session Control</h1>
       <p style={{margin:0,color:"var(--theme-ink-_98a4ae, #98a4ae)",lineHeight:1.6}}>Supabase Auth is now the authoritative LAND VIEW login-session source. Active, refreshed, expired and terminated sessions are mirrored into the PostgreSQL session register automatically.</p>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:16}}>
