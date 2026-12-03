@@ -1,11 +1,13 @@
-import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import { getPublicProjectsForSeo } from "@/lib/public-projects-server";
 import { getPublicTeamForSeo } from "@/lib/public-team-server";
 import { getWebsiteContent } from "@/lib/website-content-server";
 
 // These sources contain only published public website data. Never share this
 // cache with the authenticated project, payment, or administration APIs.
-const loadPublicHomeSnapshot = unstable_cache(async () => {
+// The shared public source loaders already cache their published results.
+// Avoid a second persistent cache that extends the public data freshness window.
+const loadPublicHomeSnapshot = cache(async () => {
   const [allProjects, allTeam, content] = await Promise.all([
     getPublicProjectsForSeo(),
     getPublicTeamForSeo(),
@@ -47,7 +49,7 @@ const loadPublicHomeSnapshot = unstable_cache(async () => {
     districts: new Set(allProjects.map((project) => String(project.district || "").trim()).filter(Boolean)).size,
   };
   return { initialProjects: projects, initialTeam: team, initialContent: content, initialSummary: summary };
-}, ["landview-public-home-v6"], { revalidate: 60 });
+});
 
 export async function getPublicHomeInitialData() {
   try {
