@@ -678,7 +678,7 @@ async function processFinanceOutboxOnce() {
 }
 
 async function drainFinanceOutbox() {
-  if (financeDrainRunning) return
+  if (sendingPaused() || financeDrainRunning) return
   financeDrainRunning = true
   try {
     if (FINANCE_EMPLOYEE_ID === ADMIN_EMPLOYEE_ID) {
@@ -881,6 +881,7 @@ app.listen(PORT, '0.0.0.0', () => {
     const financeSession = employeeSessionFor(FINANCE_EMPLOYEE_ID)
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
-  setInterval(() => scheduleFinanceDrain(0), 15000).unref()
-  setInterval(() => void drainEmployeeQueue(), 30000).unref()
+  // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
+  setInterval(() => scheduleFinanceDrain(0), 60000).unref()
+  setInterval(() => void drainEmployeeQueue(), 60000).unref()
 })
