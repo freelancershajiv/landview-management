@@ -203,7 +203,7 @@ async function collectCandidates(rules: AutomationRule[]): Promise<Candidate[]> 
 export async function previewTodoAutomations() {
   const state = await listAutomationDashboard();
   const candidates = await collectCandidates(state.rules);
-  const eventRows = await selectRows("todo_automation_events", { order: "created_at:desc", limit: 5000 });
+  const eventRows = await selectRows("todo_automation_events", { select: "rule_key,event_key", order: "created_at:desc", limit: 5000 });
   const known = new Set(eventRows.map((r) => text(r.rule_key) + "|" + text(r.event_key)));
   const pending = candidates.filter((c) => !known.has(c.ruleKey + "|" + c.eventKey));
   const counts: Record<string, number> = {};
