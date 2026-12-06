@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { selectRows } from "@/lib/supabase-data";
 
 export type PublicTeamMember = {
@@ -58,9 +59,10 @@ export function normalizePublicTeamImageUrl(url?: string, size = "w1000") {
   return value;
 }
 
-export const getPublicTeamForSeo = cache(async function getPublicTeamForSeo(): Promise<PublicTeamMember[]> {
-  try {
+// Cache only the mapped, published data across public page/API requests.
+const loadPublicList = unstable_cache(async (): Promise<PublicTeamMember[]> => {
     const rows = await selectRows("employees", {
+      select: "department,designation,display_order,linkedin_url,name,photo_url,public_bio,public_title",
       filters: { public_display: true, status: "Active" },
       order: "display_order:asc,name:asc",
       limit: 1000,
@@ -93,6 +95,11 @@ export const getPublicTeamForSeo = cache(async function getPublicTeamForSeo(): P
       Number(a.displayOrder ?? 9999) - Number(b.displayOrder ?? 9999) ||
       cleanPublicTeamText(a.name).localeCompare(cleanPublicTeamText(b.name))
     );
+}, ["landview-public-team-list-v1"], { revalidate: 60 });
+
+export const getPublicTeamForSeo = cache(async function getPublicTeamForSeo(): Promise<PublicTeamMember[]> {
+  try {
+    return await loadPublicList();
   } catch (error) {
     console.warn("LAND VIEW public team Supabase read failed", {
       message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",

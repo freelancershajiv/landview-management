@@ -1251,6 +1251,7 @@ app.listen(PORT, '0.0.0.0', () => {
     logger.error({ err: siteSession.state.lastError }, 'Initial Admin WhatsApp connection failed')
     siteSession.scheduleReconnect(10000)
   })
-  setInterval(() => scheduleSiteDrain(0), 15000).unref()
-  setInterval(() => scheduleClientDrain(0), 10000).unref()
+  // Wake requests and reconnect hooks remain immediate; this is only the missed-wake fallback.
+  setInterval(() => scheduleSiteDrain(0), 60000).unref()
+  setInterval(() => scheduleClientDrain(0), 60000).unref()
 })

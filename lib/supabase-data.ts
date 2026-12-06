@@ -186,12 +186,16 @@ async function projectMaps() {
   const projects = await selectRows("projects", { limit: 5000 });
   return { projects, byId: new Map(projects.map(p => [p.id, p.project_code])) };
 }
+async function projectCodeMap() {
+  const projects = await selectRows("projects", { select: "id,project_code", limit: 5000 });
+  return { byId: new Map(projects.map(p => [p.id, p.project_code])) };
+}
 async function employeeMaps() {
-  const employees = await selectRows("employees", { limit: 1000 });
-  return { employees, byId: new Map(employees.map(e => [e.id, e.employee_code])) };
+  const employees = await selectRows("employees", { select: "id,employee_code", limit: 1000 });
+  return { byId: new Map(employees.map(e => [e.id, e.employee_code])) };
 }
 async function billTotals() {
-  const bills = (await selectRows("bills", { limit: 5000 })).filter(effectiveBill);
+  const bills = (await selectRows("bills", { select: "project_id,status,net_amount,amount,discount", limit: 5000 })).filter(effectiveBill);
   const map = new Map<string, number>();
   for (const b of bills) map.set(b.project_id, (map.get(b.project_id) || 0) + num(b.net_amount ?? (num(b.amount)-num(b.discount))));
   return { bills, map };
@@ -284,7 +288,7 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
   const requiredPermission = ACTION_PERMISSIONS[action];
   if (requiredPermission) await requireWorkspacePermission(user, requiredPermission);
   if (action === "getDashboard") {
-    const [{projects}, employees, documents, {bills,map}, payments] = await Promise.all([projectMaps(), selectRows("employees",{limit:1000}), selectRows("documents",{limit:5000}), billTotals(), selectRows("payments",{limit:5000})]);
+    const [{projects}, employees, documents, {bills,map}, payments] = await Promise.all([projectMaps(), selectRows("employees",{select:"id",limit:1000}), selectRows("documents",{select:"id",limit:5000}), billTotals(), selectRows("payments",{select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000})]);
     const validPayments = payments.filter(effectivePayment);
     const totalBill = bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0), totalPaid = validPayments.reduce((s,p)=>s+num(p.amount),0);
     const active = projects.filter(p=>currentProjectStage(p)!=="Completed");
@@ -309,15 +313,15 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
     if(!links.length) return []; const employees=await selectRows("employees",{inFilters:{id:links.map(l=>l.employee_id)},limit:1000}); return employees.map(employeeLegacy);
   }
   if (action === "getDocuments") {
-    const {byId}=await projectMaps(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("documents",{filters:{project_id:p.id},order:"created_at:desc",limit:5000});} else rows=await selectRows("documents",{order:"created_at:desc",limit:5000});
+    const {byId}=await projectCodeMap(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("documents",{select:"id,project_id,document_code,title,document_type,drive_file_id,drive_file_url,document_date,client_visible,created_at",filters:{project_id:p.id},order:"created_at:desc",limit:5000});} else rows=await selectRows("documents",{select:"id,project_id,document_code,title,document_type,drive_file_id,drive_file_url,document_date,client_visible,created_at",order:"created_at:desc",limit:5000});
     return rows.map(r=>documentLegacy(r,byId.get(r.project_id)||""));
   }
   if (action === "getSiteVisits") {
-    const [{byId}, {byId:empMap}]=await Promise.all([projectMaps(),employeeMaps()]); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("site_visits",{filters:{project_id:p.id},order:"visit_date:desc",limit:5000});} else rows=await selectRows("site_visits",{order:"visit_date:desc",limit:5000});
+    const [{byId}, {byId:empMap}]=await Promise.all([projectCodeMap(),employeeMaps()]); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("site_visits",{select:"visit_code,project_id,employee_id,visit_date,visit_purpose,purpose,visited_by,observations,action_required,status,notes,created_at,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url",filters:{project_id:p.id},order:"visit_date:desc",limit:5000});} else rows=await selectRows("site_visits",{select:"visit_code,project_id,employee_id,visit_date,visit_purpose,purpose,visited_by,observations,action_required,status,notes,created_at,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url",order:"visit_date:desc",limit:5000});
     return rows.map(r=>visitLegacy(r,byId.get(r.project_id)||"",empMap.get(r.employee_id)||""));
   }
   if (action === "getBillingDashboard") {
-    const [projects,{bills},payments]=await Promise.all([selectRows("projects",{limit:5000}),billTotals(),selectRows("payments",{limit:5000})]); const valid=payments.filter(effectivePayment); const totalBill=bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0),totalPaid=valid.reduce((s,p)=>s+num(p.amount),0);
+    const [projects,{bills},payments]=await Promise.all([selectRows("projects",{select:"id",limit:5000}),billTotals(),selectRows("payments",{select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000})]); const valid=payments.filter(effectivePayment); const totalBill=bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0),totalPaid=valid.reduce((s,p)=>s+num(p.amount),0);
     const { loadReceivableAuthority } = await import("@/lib/billing-receivable-authority");
     const authority = await loadReceivableAuthority();
     if (!authority.complete) throw new Error("Receivable ledger is incomplete.");
@@ -326,10 +330,10 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
   if (action === "getProjectBilling") { const r=await getProjectBilling(input.projectId||input.Project_ID); return {projectId:r.projectId,bills:r.bills,payments:r.payments,totalBill:r.totalBill,totalPaid:r.totalPaid,due:r.due}; }
   if (action === "getBillingRecords") { const r=await getProjectBilling(input.projectId||input.Project_ID); const cat=text(input.category).toLowerCase(); return !cat?r.bills:r.bills.filter((b:Row)=>categoryOf(b).toLowerCase().includes(cat)); }
   if (action === "getPayments") {
-    const {byId}=await projectMaps(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("payments",{filters:{project_id:p.id},order:"payment_date:desc",limit:5000});}else rows=await selectRows("payments",{order:"payment_date:desc",limit:5000}); return rows.map(r=>paymentLegacy(r,byId.get(r.project_id)||""));
+    const {byId}=await projectCodeMap(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("payments",{filters:{project_id:p.id},order:"payment_date:desc",limit:5000});}else rows=await selectRows("payments",{order:"payment_date:desc",limit:5000}); return rows.map(r=>paymentLegacy(r,byId.get(r.project_id)||""));
   }
   if (action === "getInvoices") {
-    const {byId}=await projectMaps(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("invoices",{filters:{project_id:p.id},order:"created_at:desc",limit:5000});}else rows=await selectRows("invoices",{order:"created_at:desc",limit:5000});
+    const {byId}=await projectCodeMap(); let rows:Row[]; if(input.projectId){const p=await projectRow(input.projectId);rows=await selectRows("invoices",{filters:{project_id:p.id},order:"created_at:desc",limit:5000});}else rows=await selectRows("invoices",{order:"created_at:desc",limit:5000});
     return rows.map(r=>({Invoice_ID:r.invoice_code||r.invoice_no||r.id,Invoice_No:r.invoice_no||r.invoice_code||"",Project_ID:byId.get(r.project_id)||"",Issue_Date:r.issue_date||"",Due_Date:r.due_date||"",Amount:num(r.amount),Status:r.status||"",PDF_URL:r.pdf_url||r.download_url||"",Download_URL:r.download_url||"",File_ID:r.pdf_file_id||r.drive_file_id||"",Folder_URL:r.invoice_folder_url||"",Created_At:r.created_at||""}));
   }
   if (action === "getBillingBook") {
@@ -413,11 +417,15 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
     };
   }
   if (action === "getChairmanPendingApprovals") {
-    const {byId}=await projectMaps(); const rows=await selectRows("payments",{order:"payment_date:desc",limit:5000}); return rows.filter(r=>text(r.approval_status).toLowerCase()==="approved").map(r=>({Approval_Key:`payment:${r.payment_code}`,Source:"Payments",Source_ID:r.payment_code,Transaction_Type:r.transaction_type||"Income",Transaction_Date:r.payment_date||"",Project_ID:byId.get(r.project_id)||"",Description:r.notes||r.payment_for||"Client payment",Amount:num(r.amount),Category:r.income_category||r.payment_for||"Client Payment",Approval_Status:"Approved",Notes:r.review_notes||r.notes||"",Reviewed_By:r.reviewed_by||r.approved_by||"Master Admin",Reviewed_At:r.reviewed_at||r.approved_at||""}));
+    const {byId}=await projectCodeMap(); const rows=await selectRows("payments",{order:"payment_date:desc",limit:5000}); return rows.filter(r=>text(r.approval_status).toLowerCase()==="approved").map(r=>({Approval_Key:`payment:${r.payment_code}`,Source:"Payments",Source_ID:r.payment_code,Transaction_Type:r.transaction_type||"Income",Transaction_Date:r.payment_date||"",Project_ID:byId.get(r.project_id)||"",Description:r.notes||r.payment_for||"Client payment",Amount:num(r.amount),Category:r.income_category||r.payment_for||"Client Payment",Approval_Status:"Approved",Notes:r.review_notes||r.notes||"",Reviewed_By:r.reviewed_by||r.approved_by||"Master Admin",Reviewed_At:r.reviewed_at||r.approved_at||""}));
   }
   if (action === "getErpRecords") {
-    const module=text(input.module).toLowerCase(); const [{byId:projectMap},{byId:empMap}]=await Promise.all([projectMaps(),employeeMaps()]);
+    const module=text(input.module).toLowerCase();
     if(module==="clients") return (await selectRows("clients",{limit:5000})).map(clientLegacy);
+    const [{byId:projectMap},{byId:empMap}]=await Promise.all([
+      ["tasks","expenses","approvals"].includes(module) ? projectCodeMap() : {byId:new Map()},
+      ["tasks","attendance","leave"].includes(module) ? employeeMaps() : {byId:new Map()},
+    ]);
     if(module==="tasks") return (await selectRows("tasks",{order:"updated_at:desc",limit:5000})).map(r=>taskLegacy(r,projectMap.get(r.project_id)||"",empMap.get(r.assigned_employee_id)||""));
     if(module==="attendance") return (await selectRows("attendance",{order:"attendance_date:desc",limit:5000})).map(r=>({Attendance_ID:r.attendance_code,Employee_ID:empMap.get(r.employee_id)||"",Date:r.attendance_date,Check_In:r.check_in||"",Check_Out:r.check_out||"",Work_Hours:r.work_hours??"",Status:r.status||"",Notes:r.notes||""}));
     if(module==="leave") return (await selectRows("leave_requests",{order:"created_at:desc",limit:5000})).map(r=>({Leave_ID:r.leave_code,Employee_ID:empMap.get(r.employee_id)||"",Leave_Type:r.leave_type||"",Start_Date:r.start_date||"",End_Date:r.end_date||"",Reason:r.reason||"",Status:r.status||"",Reviewed_By:r.reviewed_by||"",Reviewed_At:r.reviewed_at||""}));
@@ -426,7 +434,7 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
     throw new Error(`ERP module ${module} is still handled by the Google compatibility service.`);
   }
   if (action === "getFinanceSheet") {
-    const tab=text(input.tab); const {byId}=await projectMaps(); const now=new Date().toISOString();
+    const tab=text(input.tab); const {byId}=await projectCodeMap(); const now=new Date().toISOString();
     if(tab==="Workflow"){const {byId:empMap}=await employeeMaps();const tasks=await selectRows("tasks",{order:"updated_at:desc",limit:5000});const headers=["Task_ID","Project_ID","Task_Title","Assigned_Employee_ID","Priority","Status","Start_Date","Due_Date","Progress","Description"];const rows=tasks.map(t=>[t.task_code,byId.get(t.project_id)||"",t.task_title||"",empMap.get(t.assigned_employee_id)||"",t.priority||"",t.status||"",t.start_date||"",t.due_date||"",t.progress??0,t.description||""]);return{tab,tabs:["Workflow"],headers,rows,totals:{gross:0,discount:0,billed:0,paid:0,due:0,projects:0},url:"",updatedAt:now};}
     const billTabs:Row={"Design Bill":"Engineering Bill","Supervision Bill":"Supervision Bill","Others Bill":"Other Services Bill"}; if(billTabs[tab]){const all=(await selectRows("bills",{limit:5000})).filter(effectiveBill).filter(b=>categoryOf(b)===billTabs[tab]);const headers=["FILE ID","Service Name","Rate (BDT)","QTY","Amount (BDT)","Bill ID"];const rows=all.map(b=>[byId.get(b.project_id)||"",b.description||billTabs[tab],b.unit_price??"",b.quantity??"",num(b.amount),b.bill_code]);return{tab,tabs:Object.keys(billTabs),headers,rows,totals:{gross:all.reduce((s,b)=>s+num(b.amount),0),discount:all.reduce((s,b)=>s+num(b.discount),0),billed:all.reduce((s,b)=>s+num(b.net_amount),0),paid:0,due:0,projects:new Set(all.map(b=>b.project_id)).size},url:"",updatedAt:now};}
     const paymentTabs:Row={"Design Deposit":"Engineering Bill","S Deposit":"Supervision Bill","Others Bill Deposit":"Other Services Bill"}; if(paymentTabs[tab]){const all=(await selectRows("payments",{limit:5000})).filter(effectivePayment).filter(p=>categoryOf(p)===paymentTabs[tab]);const headers=["FILE ID","Date","Details","Amount","Verification","Income ID"];const rows=all.map(p=>[byId.get(p.project_id)||"",p.payment_date||"",[p.payment_method,p.reference_no].filter(Boolean).join(" · ")||"Client Payment",num(p.amount),p.approval_status||"Approved",p.payment_code]);return{tab,tabs:Object.keys(paymentTabs),headers,rows,totals:{gross:0,discount:0,billed:0,paid:all.reduce((s,p)=>s+num(p.amount),0),due:0,projects:new Set(all.map(p=>p.project_id)).size},url:"",updatedAt:now};}
