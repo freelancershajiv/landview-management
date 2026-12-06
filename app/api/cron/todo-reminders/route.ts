@@ -129,7 +129,7 @@ async function queueEmployeeWhatsApp(todo: TodoItem, employee: Row, kind: "remin
 
   const scheduleKey = `${text(todo.due_date, 20)}:${text(todo.due_time, 20)}:${Number(todo.reminder_minutes_before || 0)}`;
   const dedupeKey = `todo-${kind}:${text(todo.todo_code, 80)}:${scheduleKey}`.slice(0, 240);
-  const existing = await selectRows("whatsapp_client_outbox", { filters: { dedupe_key: dedupeKey }, limit: 1 });
+  const existing = await selectRows("whatsapp_client_outbox", { select: "status,last_error", filters: { dedupe_key: dedupeKey }, limit: 1 });
   if (existing.length) {
     const state = text(existing[0].status, 40).toLowerCase();
     if (state === "failed") throw new Error(text(existing[0].last_error, 700) || "WhatsApp delivery exhausted its retry limit.");
@@ -171,12 +171,12 @@ export async function GET(request: NextRequest) {
   let shouldWake = false;
 
   try {
-    const [todos, employees] = await Promise.all([
-      listTodoItems(),
-      selectRows("employees", { order: "employee_code:asc", limit: 5000 }),
-    ]);
-    const employeeById = new Map(employees.map((row) => [text(row.id, 80), row]));
+    // A cheap existence check avoids loading the entire task board when reminders are disabled.
+    const enabled = await selectRows("todo_items", { select: "id", filters: { reminder_enabled: true }, limit: 1 });
+    const todos = enabled.length ? await listTodoItems() : [];
     const candidates = todos.filter((todo) => todo.status !== "Done" && todo.reminder_enabled === true).slice(0, 2000);
+    const employees = candidates.length ? await selectRows("employees", { select: "id,name,status,phone_number", order: "employee_code:asc", limit: 5000 }) : [];
+    const employeeById = new Map(employees.map((row) => [text(row.id, 80), row]));
     scanned = candidates.length;
 
     for (const todo of candidates) {
