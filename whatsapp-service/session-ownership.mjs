@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto'
+// Production lease is 75s; the local ownership deadline stays at 60s.
+// A 20s renewal cadence plus the existing 20s request timeout leaves 20s
+// of local margin under normal scheduling. Explicit transition renewals remain immediate.
+const HEARTBEAT_INTERVAL_MS = 20_000
 const URL = 'https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-whatsapp-session-control'
 export async function sessionControl(token,action,input={},fetcher=fetch){
  const r=await fetcher(URL,{method:'POST',headers:{'content-type':'application/json','x-land-view-bot-token':token},body:JSON.stringify({action,...input}),signal:AbortSignal.timeout(20_000)})
@@ -27,7 +31,7 @@ export function createSessionOwnership({token,sessionId,connection,onLost,reques
   if(!r?.owned)return r
   if(closing){await call('release',id).catch(()=>{});return {owned:false}}
   ownerId=id;until=started+60_000
-  clear();timer=setInterval(()=>void heartbeat(),15000);timer.unref?.()
+  clear();timer=setInterval(()=>void heartbeat(),HEARTBEAT_INTERVAL_MS);timer.unref?.()
   return {owned:true}
  }
  function boundStore(){
