@@ -14,6 +14,11 @@ const LEGACY_TOKEN_KEYS = ["land_view_session_token", "land_view_token", "landvi
 const SESSION_CACHE_KEY = "land_view_session_cache_v1";
 const SESSION_CACHE_TTL_MS = 5 * 60 * 1000;
 
+// Only concurrent reads are coalesced; no persistent response cache.
+const pendingReads = new Map<string, Promise<unknown>>();
+let pendingMutations = 0;
+const coalescedActions = new Set(["getProjects","getProject","getEmployees","getProjectEmployees","getDocuments","getSiteVisits","getErpRecords"]);
+
 let activeApiRequests = 0;
 const apiRequestWaiters: Array<() => void> = [];
 
@@ -71,6 +76,7 @@ export function readSessionCache(): SessionData | null {
 
 export function clearStoredSession() {
   if (typeof window === "undefined") return;
+  pendingReads.clear();
   for (const key of LEGACY_TOKEN_KEYS) localStorage.removeItem(key);
   localStorage.removeItem(SESSION_CACHE_KEY);
 }
@@ -138,18 +144,30 @@ async function get<T>(action: string, params: Record<string, unknown> = {}) {
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }
-  const response = await fetchWithTimeout(url.toString(), { method: "GET", cache: "no-store" });
-  return parseResponse<T>(response);
+  const key = url.toString();
+  const load = async () => parseResponse<T>(await fetchWithTimeout(key, { method: "GET", cache: "no-store" }));
+  if (!coalescedActions.has(action) || pendingMutations > 0) return load();
+  const existing = pendingReads.get(key);
+  if (existing) return structuredClone(await existing) as T;
+  if (pendingReads.size >= 32) return load();
+  const pending = load();
+  pendingReads.set(key, pending);
+  try { return structuredClone(await pending); }
+  finally { if (pendingReads.get(key) === pending) pendingReads.delete(key); }
 }
 
 async function post<T>(action: string, body: Record<string, unknown> = {}) {
-  const response = await fetchWithTimeout(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({ action, ...body }),
-  });
-  return parseResponse<T>(response);
+  pendingReads.clear();
+  pendingMutations += 1;
+  try {
+    const response = await fetchWithTimeout(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ action, ...body }),
+    });
+    return await parseResponse<T>(response);
+  } finally { pendingMutations -= 1; pendingReads.clear(); }
 }
 
 function isGoogleMapsLocation(value: unknown) {
