@@ -108,7 +108,9 @@ async function accessibleProjects(user: Row) {
 
   throw new Error("This account role cannot access Site Visits.");
 }
-async function loadVisits(user: Row, projectCode?: string) {
+// Keep the existing full-list contract unless pagination is explicitly requested.
+async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: number; offset: number}) {
+  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count", order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
   const access = await accessibleProjects(user);
   const employeeId = roleOf(user) === "employee" ? access.employee?.id : null;
   if (roleOf(user) === "employee" && !employeeId) throw new Error("Employee record not found.");
@@ -117,13 +119,17 @@ async function loadVisits(user: Row, projectCode?: string) {
 
   if (access.all) {
     if (projectCode) {
-      const project = await selectRows("projects", { filters: { project_code: normalizeProjectCode(projectCode) }, limit: 1 });
+      const project = await selectRows("projects", { select: "id,project_code,project_name,client_name_snapshot,location,whatsapp_updates_enabled,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_status", filters: { project_code: normalizeProjectCode(projectCode) }, limit: 1 });
       if (!project.length) throw new Error("Project not found.");
       projects = project;
-      rows = await selectRows("site_visits", { filters: { project_id: project[0].id }, order: "visit_date:desc", limit: 5000 });
+      rows = await selectRows("site_visits", { filters: { project_id: project[0].id }, ...visitOptions });
     } else {
-      rows = await selectRows("site_visits", { order: "visit_date:desc", limit: 5000 });
-      projects = await selectRows("projects", { limit: 5000 });
+      rows = await selectRows("site_visits", { ...visitOptions });
+      const projectIds = Array.from(new Set(rows.map(row => row.project_id).filter(Boolean)));
+      // Batch by referenced project IDs; never pass an empty in-filter to the gateway.
+      for (let i = 0; i < projectIds.length; i += 100) {
+        projects.push(...await selectRows("projects", { select: "id,project_code,project_name,client_name_snapshot,location,whatsapp_updates_enabled,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_status", inFilters: { id: projectIds.slice(i, i + 100) }, limit: 100 }));
+      }
     }
   } else {
     if (projectCode) {
@@ -132,20 +138,20 @@ async function loadVisits(user: Row, projectCode?: string) {
       if (!project) throw new Error("Access denied for this project.");
       projects = [project];
       if (roleOf(user) === "employee") {
-        rows = await selectRows("site_visits", { filters: { project_id: project.id, employee_id: employeeId }, order: "visit_date:desc", limit: 5000 });
+        rows = await selectRows("site_visits", { filters: { project_id: project.id, employee_id: employeeId }, ...visitOptions });
       } else {
-        rows = await selectRows("site_visits", { filters: { project_id: project.id }, order: "visit_date:desc", limit: 5000 });
+        rows = await selectRows("site_visits", { filters: { project_id: project.id }, ...visitOptions });
       }
     } else if (roleOf(user) === "employee") {
-      rows = await selectRows("site_visits", { filters: { employee_id: employeeId }, order: "visit_date:desc", limit: 5000 });
+      rows = await selectRows("site_visits", { filters: { employee_id: employeeId }, ...visitOptions });
     } else if (access.ids.length) {
-      rows = await selectRows("site_visits", { inFilters: { project_id: access.ids }, order: "visit_date:desc", limit: 5000 });
+      rows = await selectRows("site_visits", { inFilters: { project_id: access.ids }, ...visitOptions });
     }
   }
 
   const projectMap = new Map(projects.map(row => [String(row.id), row]));
   const employeeIds = Array.from(new Set(rows.map(row => row.employee_id).filter(Boolean)));
-  const employees = employeeIds.length ? await selectRows("employees", { inFilters: { id: employeeIds }, limit: 1000 }) : [];
+  const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
   const employeeMap = new Map(employees.map(row => [String(row.id), row]));
 
   const clientOutbox = new Map<string, Row>();
@@ -219,8 +225,17 @@ export async function GET(request: NextRequest) {
       })));
     }
 
-    const visits = await loadVisits(user, clean(request.nextUrl.searchParams.get("projectId"), 80) || undefined);
-    return ok(visits);
+    const projectCode = clean(request.nextUrl.searchParams.get("projectId"), 80) || undefined;
+    const pageParam = request.nextUrl.searchParams.get("page");
+    const sizeParam = request.nextUrl.searchParams.get("pageSize");
+    if (pageParam !== null || sizeParam !== null) {
+      const page = Number(pageParam ?? "1");
+      const pageSize = Number(sizeParam ?? "50");
+      if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize) || (page - 1) * pageSize > 1000000) return deny("Invalid pagination.", 400);
+      const visits = await loadVisits(user, projectCode, { limit: pageSize + 1, offset: (page - 1) * pageSize });
+      return ok({ items: visits.slice(0, pageSize), page, pageSize, hasMore: visits.length > pageSize });
+    }
+    return ok(await loadVisits(user, projectCode));
   } catch (error: any) {
     const message = error?.message || "Could not load site visits.";
     const status = /session expired/i.test(message) ? 401 : /access denied|cannot access|Employee record not found/i.test(message) ? 403 : /only available while the project|GPS accuracy|project does not have a verified site location|registered project site/i.test(message) ? 409 : /Device location|required for every Site Visit|invalid/i.test(message) ? 400 : 500;
