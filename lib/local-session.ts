@@ -14,6 +14,7 @@ export const DEVICE_COOKIE = "landview_device";
 export const ACTING_USER_COOKIE = "landview_acting_user_v1";
 
 const SESSION_READ_CACHE_MS = 5_000;
+const SESSION_READ_CACHE_MAX = 256;
 const SESSION_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 export type WorkspaceUser = Record<string, unknown>;
@@ -93,6 +94,17 @@ export function sessionMaxAge(_remembered: boolean): number {
   return SESSION_MAX_AGE_SECONDS;
 }
 
+// This unverified claim can ONLY reject an expired/malformed token or shorten a
+// cache entry. Every new identity still requires authoritative Supabase validation.
+export function accessTokenExpiresAt(token: string): number {
+  try {
+    const parts=token.split(".");
+    if(parts.length!==3||parts.some(part=>!part||!/^[A-Za-z0-9_-]+$/.test(part)))return 0;
+    const payload=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+    return typeof payload.exp==="number"&&Number.isSafeInteger(payload.exp)&&payload.exp>0?payload.exp*1000:0;
+  } catch { return 0; }
+}
+
 function cacheKey(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -103,41 +115,55 @@ function clearTokenCache(token: string) {
   sessionReadInflight.delete(key);
 }
 
-async function readSupabaseAuthUser(token: string): Promise<WorkspaceUser | null> {
+async function readSupabaseAuthUser(token: string, strict=false): Promise<WorkspaceUser | null> {
+  const expiry=accessTokenExpiresAt(token);
+  if(expiry<=Date.now())return null;
   const key = cacheKey(token);
   const cached = sessionReadCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.user;
   if (cached) sessionReadCache.delete(key);
 
   const inflight = sessionReadInflight.get(key);
-  if (inflight) return inflight;
+  if (inflight) {
+    try { const user=await inflight; return expiry>Date.now()?user:null; }
+    catch(error){if(strict)throw error;return null;}
+  }
 
   const promise = (async () => {
     try {
       const data = await supabaseAuthGateway<{ authenticated: boolean; user: WorkspaceUser }>("getUser", { accessToken: token });
-      if (!data?.authenticated || !data.user) return null;
-      sessionReadCache.set(key, { user: data.user, expiresAt: Date.now() + SESSION_READ_CACHE_MS });
+      if (!data?.authenticated || !data.user || expiry<=Date.now()) return null;
+      const expiresAt=Math.min(expiry,Date.now()+SESSION_READ_CACHE_MS);
+      if(sessionReadCache.size>=SESSION_READ_CACHE_MAX){
+        for(const [entryKey,entry] of sessionReadCache)if(entry.expiresAt<=Date.now())sessionReadCache.delete(entryKey);
+      }
+      if(sessionReadCache.size<SESSION_READ_CACHE_MAX)sessionReadCache.set(key,{user:data.user,expiresAt});
       return data.user;
-    } catch {
-      return null;
+    } catch(error) {
+      if([400,401,403].includes(Number((error as {status?:number})?.status))&&(error as {code?:string})?.code!=="gateway_auth")return null;
+      throw error;
     }
   })();
   sessionReadInflight.set(key, promise);
   try {
-    return await promise;
+    const user=await promise;
+    return expiry>Date.now()?user:null;
+  } catch(error){
+    if(strict)throw error;
+    return null;
   } finally {
     if (sessionReadInflight.get(key) === promise) sessionReadInflight.delete(key);
   }
 }
 
-export async function requireOriginalLocalSession(request: NextRequest): Promise<WorkspaceUser | null> {
+export async function requireOriginalLocalSession(request: NextRequest, strict=false): Promise<WorkspaceUser | null> {
   const token = request.cookies.get(SESSION_COOKIE)?.value?.trim() || "";
   if (!token) return null;
-  return readSupabaseAuthUser(token);
+  return readSupabaseAuthUser(token,strict);
 }
 
-export async function requireLocalSession(request: NextRequest): Promise<WorkspaceUser | null> {
-  const original = await requireOriginalLocalSession(request);
+export async function requireLocalSession(request: NextRequest, strict=false): Promise<WorkspaceUser | null> {
+  const original = await requireOriginalLocalSession(request,strict);
   if (!original) return null;
   if (roleOf(original) !== "admin") return original;
 

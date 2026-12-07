@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAuthGateway } from "@/lib/supabase-auth";
+import { refreshAuthSession, isInvalidRefreshSession } from "@/lib/supabase-auth";
 import {
   QUICK_USER_COOKIE,
   REFRESH_COOKIE,
@@ -40,11 +40,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await supabaseAuthGateway<{
-      accessToken: string;
-      refreshToken: string;
-      user: Record<string, unknown>;
-    }>("refresh", { refreshToken });
+    const data = await refreshAuthSession(refreshToken);
     if (!data?.accessToken || !data?.refreshToken || !data?.user) throw new Error("Supabase Auth returned an incomplete refresh session.");
 
     const maxAge = sessionMaxAge(remembered);
@@ -58,8 +54,7 @@ export async function GET(request: NextRequest) {
     if (remembered) response.cookies.set(REMEMBER_COOKIE, "1", cookieOptions(maxAge));
     return response;
   } catch (error: any) {
-    const status = Number(error?.status || 0);
-    const invalidSession = status === 400 || status === 401 || status === 403;
+    const invalidSession = isInvalidRefreshSession(error);
 
     // Only an explicit authentication failure should destroy the local login.
     // Temporary Supabase/Vercel/network failures must preserve the refresh token
