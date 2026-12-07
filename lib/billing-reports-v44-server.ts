@@ -3,6 +3,7 @@ import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { selectRows } from "@/lib/supabase-data";
 import { loadReceivableAuthority } from "@/lib/billing-receivable-authority";
 import { compileFinancialReportV44 } from "@/lib/billing-reports-v44";
+import { billingReview } from "@/lib/billing-v5-review";
 
 const FINANCE_ROLES = new Set(["admin","manager","accounts"]);
 export async function buildBillingReportV44(request: NextRequest) {
@@ -14,5 +15,5 @@ export async function buildBillingReportV44(request: NextRequest) {
       select:"id,project_code,project_name,client_name_snapshot",limit:5000,
     }),loadReceivableAuthority(),
   ]);
-  return compileFinancialReportV44(authority, projects);
+  return {...compileFinancialReportV44(authority, projects),review:billingReview(authority,projects)};
 }

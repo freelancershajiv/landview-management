@@ -29,6 +29,7 @@ export type FinancialReportV44 = {
     unverifiedImportDateCount: number; unverifiedImportDateAmount: number;
   };
   aging: AgeAmountsV44;
+  review?: import("@/lib/billing-v5-review").BillingReviewRow[];
   months: ReportMonthV44[];
   projects: ReportProjectV44[];
 };
