@@ -16,7 +16,9 @@ test("all current Billing sections and future statement links use a single finan
   assert.match(financeLayout,/import "\.\/billing-v4-accessibility\.css"/);
   const project=read("app/admin/finance/project/page.tsx");
   for(const section of ['label: "Overview"','label: "Project Billing"','label: "Outstanding Dues"','label: "Reports"']) assert.ok(nav.includes(section));
-  for(const path of ["/workspace","/bills","/invoice-center","/project-statement","/writeoffs","/invoices"]) assert.ok(project.includes('link("'+path+'")'),"Missing contextual billing route "+path);
+  for(const path of ["/workspace","/bills","/project-statement","/writeoffs"]) assert.ok(project.includes('link("'+path+'")'),"Missing contextual billing route "+path);
+  assert.match(project,/invoice-center\?q=/);
+  assert.match(project,/import\("\.\.\/invoices\/page"\)/);
   assert.match(nav,/path: "\/due-bills"/);
   assert.match(nav,/root\+"\/reconciliation"/);
   assert.match(project,/import\("\.\.\/service-payments\/receive-payment"\)/);

@@ -39,3 +39,24 @@ test("engineering auto allocation is explicit, capped and reviewed before save",
   assert.match(payment,/onClick=\{autoAllocate\}/);
   assert.match(payment,/Review the service allocations before saving/);
 });
+
+test("invoice and receipt tools stay in the selected project",()=>{
+  const invoice=read(root+"invoices/page.tsx");
+  assert.match(project,/BillingDocumentScope\.Provider value=\{\{projectId:data\.project\.code/);
+  assert.match(invoice,/fixedProjectId && `LV-\$\{id\}` !== fixedProjectId/);
+  assert.match(invoice,/fixedProjectId \? null : readBillingSnapshot/);
+  assert.match(invoice,/More document options/);
+  assert.match(project,/Verified receipts/);
+  assert.match(project,/invoice-center\?q=/);
+});
+test("dues and reports use one canonical workspace entry and overview loads on demand",()=>{
+  const due=read(root+"due-bills/page.tsx");
+  const reports=read(root+"reports/page.tsx");
+  const home=read("components/billing-project-jump.tsx");
+  assert.match(due,/\/api\/billing\/due-bills/);
+  assert.match(due,/\/admin\/billing\/project\?fileId=/);
+  assert.doesNotMatch(due,/\/admin\/finance\/service-payments\?fileId=/);
+  assert.match(reports,/\/api\/billing\/reports-v44/);
+  assert.match(home,/onClick=\{\(\)=>void loadSummary\(\)\}/);
+  assert.match(home,/summary\.operationalCollections/);
+});

@@ -1,11 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import type { FinancialReportV44 } from "@/lib/billing-reports-v44";
 import { useRouter } from "next/navigation";
 export default function BillingProjectJump() {
   const [entered,setEntered] = useState("");
   const [error,setError] = useState("");
   const router = useRouter();
+  const [summary,setSummary]=useState<FinancialReportV44["summary"]|null>(null);
+  const [snapshot,setSnapshot]=useState("");
+  const [summaryLoading,setSummaryLoading]=useState(false);
+  const [summaryError,setSummaryError]=useState("");
+  async function loadSummary(){
+    if(summaryLoading)return;
+    setSummaryLoading(true);setSummaryError("");setSummary(null);
+    try{
+      const res=await fetch("/api/billing/reports-v44",{cache:"no-store",credentials:"same-origin"});
+      const json=await res.json().catch(()=>null);
+      if(!res.ok||!json?.success||!json.data?.summary)throw new Error(String(json?.error||"Could not load financial summary."));
+      setSummary(json.data.summary);setSnapshot(json.data.snapshotAt);
+    }catch(e){setSummaryError(e instanceof Error?e.message:"Could not load financial summary.");}
+    finally{setSummaryLoading(false);}
+  }
+  const money=(n:number)=>"৳"+n.toLocaleString("en-BD",{maximumFractionDigits:2});
   function open() {
     const match=entered.trim().toUpperCase().match(/^(?:LV[\s_-]*)?0*(\d{1,8})$/);
     if (!match || Number(match[1])===0) {setError("Enter a valid File ID, such as LV-157.");return;}
@@ -23,8 +40,10 @@ export default function BillingProjectJump() {
       .lv-billing5-home .links{display:grid;grid-template-columns:1fr 1fr;gap:12px}
       .lv-billing5-home .links a{text-decoration:none;display:grid;gap:5px;font-weight:700}
       .lv-billing5-home .links small{color:var(--lv-text-secondary);font-weight:400}
-      @media(max-width:600px){.lv-billing5-home .links{grid-template-columns:1fr}}
+      .lv-billing5-summary{padding:16px;border:1px solid var(--lv-border-default);background:var(--lv-surface-panel);border-radius:12px}.lv-billing5-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.lv-billing5-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}.lv-billing5-summary-grid>div{padding:12px;border:1px solid var(--lv-border-default);border-radius:8px}.lv-billing5-summary-grid small,.lv-billing5-summary-grid strong{display:block}.lv-billing5-summary-grid strong{font-size:19px;margin-top:6px;overflow-wrap:anywhere}
+      @media(max-width:600px){.lv-billing5-home .links{grid-template-columns:1fr}.lv-billing5-summary-grid strong{font-size:16px}}
     `}</style>
+    <section className="lv-billing5-summary"><div className="lv-billing5-summary-head"><h2>Financial overview</h2><button type="button" disabled={summaryLoading} onClick={()=>void loadSummary()}>{summaryLoading?"Loading…":summary?"Refresh totals":"Load totals"}</button></div><p>Load verified totals on demand to avoid unnecessary full-ledger requests.</p>{summaryError&&<p role="alert">{summaryError}</p>}{summary&&<><div className="lv-billing5-summary-grid">{([["Net billed",summary.netBilled],["Client payment credits",summary.creditedPayments],["Operational collections",summary.operationalCollections],["Outstanding dues",summary.collectibleDue]] as [string,number][]).map(([label,value])=><div key={label}><small>{label}</small><strong>{money(value)}</strong></div>)}</div><p>Snapshot: {new Date(snapshot).toLocaleString("en-BD",{timeZone:"Asia/Dhaka"})} · {summary.projectsWithDue} projects with dues.</p></>}</section>
     <form onSubmit={e=>{e.preventDefault();open();}}>
       <h2>Open project billing</h2><p>Manage bills, payments and documents from one project.</p>
       <label htmlFor="lv-billing5-file">File ID</label>

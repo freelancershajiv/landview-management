@@ -120,7 +120,7 @@ function InvoiceCenter() {
   return <main className="ic">
     <style>{styles}</style>
     <header className="ic-head">
-      <div><small>FINANCE / INVOICE SYSTEM 3.0</small><h1>Invoice Center</h1>
+      <div><h1>Invoice Register</h1>
         <p>One authoritative view of invoice allocations, project dues and client reminders. Existing billing pages remain the source for issuing bills and payments.</p></div>
       <div className="ic-head-actions">
         <Link href="/admin/finance/invoices">Generate PDF</Link>
@@ -173,8 +173,8 @@ function InvoiceCenter() {
             <td data-mobile-label="Project due" className={row.projectCollectibleDue > 0.009 ? "ic-due" : "ic-paid"}>{money(row.projectCollectibleDue)}</td>
             <td data-mobile-label="Status"><span className={"ic-status is-" + row.status}>{statusNames[row.status]}</span></td>
             <td data-mobile-label="Actions"><div className="ic-row-actions">
-              <Link href={"/admin/finance/invoices?fileId=" + encodeURIComponent(row.projectCode)}>Invoice / PDF</Link>
-              <Link href={"/admin/finance/service-payments?fileId=" + encodeURIComponent(row.projectCode)}>Payment</Link>
+              <Link href={"/admin/billing/project?fileId=" + encodeURIComponent(row.projectCode)}>Open billing</Link>
+              
               {report.remindersEnabled && row.reminderEligible && <button type="button" disabled={Boolean(sending) || notified.includes(row.projectCode)}
                 onClick={() => void sendReminder(row)}>{sending === row.projectCode ? "Queueing…" : notified.includes(row.projectCode) ? "Queued" : "WhatsApp reminder"}</button>}
             </div></td>

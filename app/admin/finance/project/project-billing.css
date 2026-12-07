@@ -13,3 +13,5 @@
 @media(max-width:600px){.lvb5-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.lvb5-kpi strong{font-size:16px}.lvb5-search input{max-width:none}.lvb5-search label{width:100%}.lvb5-actions a{flex:1 1 120px}.lvb5-tabs button{flex:1}.lvb5 h1{font-size:23px}}
 
 .lvb5-action-view{display:grid;gap:14px;min-width:0}.lvb5-action-view>.lvb5{width:100%}@media(max-width:600px){.lvb5-actions button{flex:1 1 120px}}
+
+.lvb5-documents button{justify-self:start}.lvb5-receipt-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--lv-border-subtle);padding:12px 0;font-size:13px}

@@ -18,16 +18,16 @@ test("Due Bills mobile cards use the same filtered invoice allocation data as de
   }
 });
 
-test("Mobile due actions navigate to original billing, receiving and statements", () => {
+test("Mobile due actions navigate to unified project billing and retain follow-up", () => {
   const card = due.slice(due.indexOf('<div className="due-mobile-cards"'), due.indexOf('<div className="due-table-wrap">'));
   for (const href of [
-    "/admin/billing/project?fileId=",
-    "/admin/finance/service-payments?fileId=",
-    "/admin/finance/invoices?fileId="
+    "/admin/billing/project?fileId="
   ]) {
     assert.ok(card.includes(href), "missing billing destination " + href);
   }
   assert.match(card, /encodeURIComponent\(row\.projectId\)/);
+  assert.match(card, /LinkedWorkAction/);
+  assert.doesNotMatch(card, /Service Discount|Write Off|\/admin\/finance\/service-payments/);
   assert.doesNotMatch(card, /\bfetch\(|\bpost\(|\bput\(/i);
 });
 
