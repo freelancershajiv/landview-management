@@ -777,7 +777,7 @@ app.get('/employee/status', async (req, res) => {
 // Startup independently restores persisted pairings; never create a fresh
 // pairing, override a reset/backoff, or return QR/phone/credential details.
 app.post('/employee/restore', employeeJson, (req, res) => {
-  if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  if (String(req.get('x-land-view-bot-token') || '').trim() !== BOT_TOKEN) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   res.set('cache-control', 'no-store')
   const employeeId = String(req.body?.employeeId || '').trim().toUpperCase()
   if (!/^EMP-\d{4,8}$/.test(employeeId)) return res.status(400).json({ ok: false, error: 'Invalid employee ID.' })
@@ -806,6 +806,13 @@ app.get('/finance/status', async (req, res) => {
   } catch (error) {
     return res.status(Number(error?.status) || 500).json({ ok: false, error: String(error?.message || error) })
   }
+})
+
+// Wake only an already durable employee queue. No sender or message input.
+app.post('/employee/wake', (req, res) => {
+  if (String(req.get('x-land-view-bot-token') || '').trim() !== BOT_TOKEN) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  void drainEmployeeQueue()
+  return res.status(202).json({ ok: true, queued: true })
 })
 
 app.post('/finance/wake', employeeJson, async (req, res) => {
@@ -915,14 +922,19 @@ app.use(async (req, res) => {
 })
 
 let employeeDrainRunning = false
-async function drainEmployeeQueue() {
-  if (sendingPaused() || employeeDrainRunning) return
+let employeeDrainWakePending = false
+async function drainEmployeeQueue(fallback = false) {
+  if (sendingPaused() || shuttingDown) return
+  if (employeeDrainRunning) { if (!fallback) employeeDrainWakePending = true; return }
   employeeDrainRunning = true
   try {
     const response = await fetch('https://app.landview.com.bd/api/internal/site-visit-whatsapp-drain', { method: 'POST', headers: { 'x-land-view-bot-token': BOT_TOKEN }, signal: AbortSignal.timeout(290000) })
     if (!response.ok) logger.warn({ status: response.status }, 'Employee WhatsApp queue worker unavailable')
   } catch (error) { logger.warn({ err: String(error?.message || error).slice(0,200) }, 'Employee WhatsApp queue worker interrupted') }
-  finally { employeeDrainRunning = false }
+  finally {
+    employeeDrainRunning = false
+    if (employeeDrainWakePending) { employeeDrainWakePending = false; void drainEmployeeQueue() }
+  }
 }
 startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
@@ -934,5 +946,5 @@ app.listen(PORT, '0.0.0.0', () => {
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
   setInterval(() => scheduleFinanceDrain(0, true), 60000).unref()
-  setInterval(() => void drainEmployeeQueue(), 60000).unref()
+  setInterval(() => void drainEmployeeQueue(true), 60000).unref()
 })
