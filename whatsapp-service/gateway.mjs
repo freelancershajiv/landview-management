@@ -330,8 +330,15 @@ function createEmployeeSession(employeeId) {
       const awaitingPairing = !authState.creds.registered
       state.savedPairing = !awaitingPairing
       if (restoreOnly && awaitingPairing) {
-        await drainRetiredAuth(state)
+        // Pairing vanished since the last successful connection. Retire this
+        // instance and its lease; explicit pairing can create a fresh instance.
+        stopping = true
         state.connection = 'idle'
+        try { await drainRetiredAuth(state) }
+        finally {
+          await ownership.release()
+          if (employeeSessions.get(employeeId)?.state === state) employeeSessions.delete(employeeId)
+        }
         return
       }
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
