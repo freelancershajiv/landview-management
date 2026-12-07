@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { ACTING_USER_COOKIE, QUICK_USER_COOKIE, SESSION_COOKIE, readSignedActingWorkspaceUser } from "@/lib/local-session";
+import { ACTING_USER_COOKIE, QUICK_USER_COOKIE, SESSION_COOKIE, readSignedActingWorkspaceUser, accessTokenExpiresAt } from "@/lib/local-session";
 import { hasCapability, type Capability } from "@/lib/permissions";
 
 export type PortalRole = "admin" | "manager" | "employee" | "client";
@@ -143,7 +143,7 @@ export async function requirePortalSession(allowedRoles: PortalRole[]) {
   // login-fast/session-refresh mint. Reading legacy v1 cookies here can let a
   // stale admin identity override a freshly authenticated employee session.
   const sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!sessionCookie) loginRedirect();
+  if (!sessionCookie || accessTokenExpiresAt(sessionCookie)<=Date.now()) loginRedirect();
 
   // Fast path: normal login and Quick PIN login both mint this server-signed,
   // HttpOnly identity cookie. Verify it locally instead of making another

@@ -1,0 +1,277 @@
+import { createRemoteJWKSet, decodeJwt, jwtVerify } from "npm:jose@6.1.0";
+
+const TEAM_SLUG = "land-view";
+const PROJECT_NAME = "landview-management";
+const AUDIENCE = "https://supabase.landview.internal";
+const TEAM_ISSUER = `https://oidc.vercel.com/${TEAM_SLUG}`;
+const GLOBAL_ISSUER = "https://oidc.vercel.com";
+// Set the existing recovery verifier via a server-side secret before deploying this source.
+const ADMIN_RECOVERY_HASH = Deno.env.get("LANDVIEW_ADMIN_RECOVERY_HASH") || "";
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
+async function verifyVercelOidc(req: Request) {
+  const raw = req.headers.get("authorization") || "";
+  const token = raw.startsWith("Bearer ") ? raw.slice(7).trim() : "";
+  if (!token) throw new Error("Missing Vercel OIDC token.");
+  const decoded = decodeJwt(token);
+  const issuer = String(decoded.iss || "");
+  if (issuer !== TEAM_ISSUER && issuer !== GLOBAL_ISSUER) throw new Error("Untrusted OIDC issuer.");
+  let payload: Record<string, unknown> | null = null;
+  let lastError: unknown = null;
+  for (const jwksUrl of [new URL("/.well-known/jwks", issuer), new URL(`${issuer.replace(/\/$/, "")}/.well-known/jwks`)]) {
+    try { payload = (await jwtVerify(token, createRemoteJWKSet(jwksUrl), { issuer, audience: AUDIENCE })).payload as Record<string, unknown>; break; }
+    catch (error) { lastError = error; }
+  }
+  if (!payload) throw lastError instanceof Error ? lastError : new Error("OIDC verification failed.");
+  const subject = String(payload.sub || "");
+  const prefix = `owner:${TEAM_SLUG}:project:${PROJECT_NAME}:environment:`;
+  if (!subject.startsWith(prefix)) throw new Error("OIDC token is not from the LAND VIEW project.");
+  const environment = subject.slice(prefix.length);
+  if (environment !== "production" && environment !== "preview") throw new Error("Unsupported Vercel environment.");
+}
+
+function serverKey() {
+  const modern = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (modern) { try { const keys = JSON.parse(modern); if (keys?.default) return String(keys.default); } catch {} }
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  throw new Error("Supabase server key is unavailable.");
+}
+function baseUrl() { return Deno.env.get("SUPABASE_URL") || ""; }
+async function api(path: string, init: RequestInit = {}, bearer?: string) {
+  const key = serverKey();
+  const headers = new Headers(init.headers || {});
+  headers.set("apikey", key);
+  headers.set("content-type", "application/json");
+  headers.set("authorization", `Bearer ${bearer || key}`);
+  const response = await fetch(`${baseUrl()}${path}`, { ...init, headers });
+  const body = await response.text();
+  let data: any = null;
+  try { data = body ? JSON.parse(body) : null; } catch { data = { message: body.slice(0,500) }; }
+  if (!response.ok) { const err: any = new Error(String(data?.msg || data?.message || data?.error_description || data?.error || `Supabase Auth HTTP ${response.status}`)); err.status = response.status; err.code = String(data?.error_code || data?.code || ""); throw err; }
+  return data;
+}
+async function rest(path: string, init: RequestInit = {}) {
+  const key = serverKey();
+  const headers = new Headers(init.headers || {});
+  headers.set("apikey", key);
+  headers.set("content-type", "application/json");
+  headers.set("authorization", `Bearer ${key}`);
+  const response = await fetch(`${baseUrl()}/rest/v1/${path}`, { ...init, headers });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`Database ${response.status}: ${body.slice(0,500)}`);
+  return body ? JSON.parse(body) : null;
+}
+
+function clean(value: unknown, max = 160) { return String(value ?? "").trim().slice(0,max); }
+function lower(value: unknown) { return clean(value,500).toLowerCase(); }
+function phoneDigits(value: unknown) { return String(value ?? "").replace(/\D/g, ""); }
+function phoneMatches(a: unknown, b: unknown) {
+  const aa = phoneDigits(a), bb = phoneDigits(b);
+  if (!aa || !bb) return false;
+  if (aa === bb) return true;
+  const n = Math.min(10, aa.length, bb.length);
+  return n >= 8 && aa.slice(-n) === bb.slice(-n);
+}
+function legacyUser(row: any) {
+  return { userId:row.user_key, User_ID:row.user_key, username:row.username, Username:row.username, name:row.full_name, Name:row.full_name, role:row.role, Role:row.role, employeeId:row.employee_code||"", Employee_ID:row.employee_code||"", projectIds:row.project_ids||"", Project_IDs:row.project_ids||"", mustChangePassword:Boolean(row.must_change_password), Must_Change_Password:Boolean(row.must_change_password), Active:row.active?"TRUE":"FALSE" };
+}
+async function allAppUsers(includeInactive = false) {
+  return await rest(`app_users?select=*&order=user_key.asc&limit=1000${includeInactive ? "" : "&active=eq.true"}`) || [];
+}
+async function findAppUser(userId: string) {
+  const wanted = lower(userId);
+  if (!wanted) return null;
+  const rows = await allAppUsers(false);
+  return rows.find((row:any) => [row.user_key,row.username,row.employee_code].some(value => lower(value) === wanted)) || null;
+}
+async function findAppUserAny(userId: string) {
+  const wanted = lower(userId);
+  if (!wanted) return null;
+  const rows = await allAppUsers(true);
+  return rows.find((row:any) => [row.user_key,row.username,row.employee_code].some(value => lower(value) === wanted)) || null;
+}
+async function findAppUserByAuthId(authUserId: string) {
+  const rows = await rest(`app_users?select=*&active=eq.true&auth_user_id=eq.${encodeURIComponent(authUserId)}&limit=1`);
+  return rows?.[0] || null;
+}
+async function requireAccessUser(accessToken: string) {
+  if (!accessToken) throw new Error("Authentication required.");
+  const authUser = await api("/auth/v1/user", { method:"GET" }, accessToken);
+  const appUser = await findAppUserByAuthId(String(authUser?.id || ""));
+  if (!appUser) throw new Error("LAND VIEW account is not active.");
+  return { authUser, appUser };
+}
+async function updateAppUser(userKey: string, changes: Record<string, unknown>) {
+  return await rest(`app_users?user_key=eq.${encodeURIComponent(userKey)}`, { method:"PATCH", headers:{ Prefer:"return=representation" }, body:JSON.stringify({ ...changes, updated_at:new Date().toISOString() }) });
+}
+function randomPassword() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+  const bytes = new Uint8Array(20); crypto.getRandomValues(bytes);
+  return Array.from(bytes,b => alphabet[b % alphabet.length]).join("");
+}
+function roleValue(value: unknown) {
+  const role = lower(value);
+  if (!["admin","manager","accounts","employee","client"].includes(role)) throw new Error("Invalid LAND VIEW role.");
+  return role;
+}
+function internalEmail(userKey: string) {
+  const slug = userKey.toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"") || crypto.randomUUID();
+  return `${slug}@users.landview.internal`;
+}
+async function sha256(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function useAdminRecovery(appUser:any,password:string) {
+  if (appUser?.user_key !== "admin") return false;
+  if ((await sha256(password)) !== ADMIN_RECOVERY_HASH) return false;
+  const authUser = await api(`/auth/v1/admin/users/${encodeURIComponent(appUser.auth_user_id)}`);
+  if (authUser?.app_metadata?.bootstrap_recovery_used === true) throw new Error("This one-time recovery code has already been used.");
+  const appMetadata = { ...(authUser?.app_metadata || {}), bootstrap_recovery_used:true, bootstrap_recovery_at:new Date().toISOString() };
+  await api(`/auth/v1/admin/users/${encodeURIComponent(appUser.auth_user_id)}`, { method:"PUT", body:JSON.stringify({ password, app_metadata:appMetadata }) });
+  await updateAppUser(appUser.user_key,{ must_change_password:true });
+  return true;
+}
+
+async function signIn(userId: string, password: string) {
+  const appUser = await findAppUser(userId);
+  if (!appUser?.auth_email || !appUser?.auth_user_id) throw new Error("Unknown LAND VIEW User ID.");
+  let session:any;
+  try {
+    session = await api("/auth/v1/token?grant_type=password", { method:"POST", body:JSON.stringify({ email:appUser.auth_email, password }) });
+  } catch (error) {
+    const recovered = await useAdminRecovery(appUser,password);
+    if (!recovered) throw error;
+    session = await api("/auth/v1/token?grant_type=password", { method:"POST", body:JSON.stringify({ email:appUser.auth_email, password }) });
+  }
+  if (String(session?.user?.id || "") !== String(appUser.auth_user_id)) throw new Error("Account mapping mismatch.");
+  const fresh = await findAppUser(appUser.user_key) || appUser;
+  return { accessToken:session.access_token, refreshToken:session.refresh_token, expiresIn:session.expires_in, tokenType:session.token_type, user:legacyUser(fresh) };
+}
+async function refresh(refreshToken:string) {
+  const session = await api("/auth/v1/token?grant_type=refresh_token", { method:"POST", body:JSON.stringify({ refresh_token:refreshToken }) });
+  const appUser = await findAppUserByAuthId(String(session?.user?.id || ""));
+  if (!appUser) throw new Error("LAND VIEW account is not active.");
+  return { accessToken:session.access_token, refreshToken:session.refresh_token, expiresIn:session.expires_in, tokenType:session.token_type, user:legacyUser(appUser) };
+}
+async function clientProjectLogin(projectId:string,mobile:string) {
+  const projectCode = clean(projectId,60).toUpperCase();
+  const projects = await rest(`projects?select=id,project_code,project_name,client_name_snapshot,phone_number_snapshot&project_code=eq.${encodeURIComponent(projectCode)}&limit=1`);
+  const project = projects?.[0];
+  if (!project || !phoneMatches(project.phone_number_snapshot,mobile)) throw new Error("Project ID or mobile number did not match our records.");
+  const userKey = `client:${projectCode.toLowerCase()}`;
+  const username = projectCode;
+  const email = internalEmail(userKey);
+  let appUser = await findAppUserAny(userKey);
+  let authId = String(appUser?.auth_user_id || "");
+  const password = randomPassword();
+  if (!authId) {
+    const listed = await api("/auth/v1/admin/users?page=1&per_page=1000");
+    const authUsers = Array.isArray(listed?.users) ? listed.users : (Array.isArray(listed) ? listed : []);
+    const existingAuth = authUsers.find((u:any) => lower(u?.email) === lower(email));
+    if (existingAuth?.id) {
+      authId = String(existingAuth.id);
+      await api(`/auth/v1/admin/users/${encodeURIComponent(authId)}`, {
+        method:"PUT",
+        body:JSON.stringify({ password, email_confirm:true, app_metadata:{...(existingAuth.app_metadata||{}),user_key:userKey,role:"client",project_code:projectCode}, user_metadata:{...(existingAuth.user_metadata||{}),full_name:project.client_name_snapshot||projectCode} })
+      });
+    } else {
+      const created = await api("/auth/v1/admin/users", { method:"POST", body:JSON.stringify({ email,password,email_confirm:true,app_metadata:{user_key:userKey,role:"client",project_code:projectCode},user_metadata:{full_name:project.client_name_snapshot||projectCode} }) });
+      authId = String(created.id || "");
+      if (!authId) throw new Error("Could not provision client authentication.");
+    }
+  } else {
+    await api(`/auth/v1/admin/users/${encodeURIComponent(authId)}`, { method:"PUT", body:JSON.stringify({ password }) });
+  }
+  const row = { user_key:userKey, username, full_name:project.client_name_snapshot||projectCode, role:"client", employee_code:null, project_ids:projectCode, active:true, auth_user_id:authId, auth_email:appUser?.auth_email||email, must_change_password:false, updated_at:new Date().toISOString() };
+  if (appUser) await rest(`app_users?user_key=eq.${encodeURIComponent(userKey)}`, { method:"PATCH", headers:{ Prefer:"return=representation" }, body:JSON.stringify(row) });
+  else await rest("app_users", { method:"POST", headers:{ Prefer:"return=representation" }, body:JSON.stringify(row) });
+  appUser = { ...(appUser||{}), ...row };
+  const session = await api("/auth/v1/token?grant_type=password", { method:"POST", body:JSON.stringify({ email:row.auth_email,password }) });
+  return { accessToken:session.access_token, refreshToken:session.refresh_token, expiresIn:session.expires_in, tokenType:session.token_type, user:legacyUser(appUser) };
+}
+
+async function handle(input:Record<string,any>) {
+  const action = clean(input.action,50);
+  if (action === "health") return { backend:"supabase-auth", ok:true };
+  if (action === "signIn") return await signIn(clean(input.userId||input.username),String(input.password||""));
+  if (action === "clientProjectLogin") return await clientProjectLogin(clean(input.projectId),clean(input.mobile,50));
+  if (action === "refresh") return await refresh(String(input.refreshToken||""));
+  if (action === "getUser") { const {appUser}=await requireAccessUser(String(input.accessToken||"")); return {authenticated:true,user:legacyUser(appUser)}; }
+  if (action === "changeOwnPassword") {
+    const password = String(input.password||input.newPassword||"");
+    if (password.length < 10) throw new Error("New password must contain at least 10 characters.");
+    const {authUser,appUser}=await requireAccessUser(String(input.accessToken||""));
+    await api(`/auth/v1/admin/users/${encodeURIComponent(authUser.id)}`, { method:"PUT", body:JSON.stringify({ password }) });
+    await updateAppUser(appUser.user_key,{ must_change_password:false });
+    return {changed:true,user:legacyUser({...appUser,must_change_password:false})};
+  }
+  if (action === "listUsers") {
+    const {appUser}=await requireAccessUser(String(input.accessToken||""));
+    if (appUser.role !== "admin") throw new Error("Admin permission required.");
+    return (await allAppUsers(true)).map(legacyUser);
+  }
+  if (action === "createUser") {
+    const {appUser:actor}=await requireAccessUser(String(input.accessToken||""));
+    if (actor.role !== "admin") throw new Error("Admin permission required.");
+    const record = input.user && typeof input.user === "object" ? input.user : input;
+    const username=clean(record.Username||record.username||record.User_ID||record.userId,80), fullName=clean(record.Name||record.name,160), role=roleValue(record.Role||record.role||"employee"), password=String(record.Password||record.password||"");
+    if (!username || !fullName || password.length < 10) throw new Error("Name, username and a password of at least 10 characters are required.");
+    if (await findAppUserAny(username)) throw new Error("This username already exists.");
+    const userKey=username,email=internalEmail(userKey);
+    const created=await api("/auth/v1/admin/users",{method:"POST",body:JSON.stringify({email,password,email_confirm:true,app_metadata:{user_key:userKey,role},user_metadata:{full_name:fullName}})});
+    const employeeCode=clean(record.Employee_ID||record.employeeId,80)||null;
+    const rows=await rest("app_users",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({user_key:userKey,username,full_name:fullName,role,employee_code:employeeCode,project_ids:clean(record.Project_IDs||record.projectIds,3000)||null,active:true,auth_user_id:created.id,auth_email:email,must_change_password:true})});
+    return {created:true,user:legacyUser(rows?.[0]||{user_key:userKey,username,full_name:fullName,role,employee_code:employeeCode,active:true,must_change_password:true})};
+  }
+  if (action === "adminResetPassword") {
+    const {appUser}=await requireAccessUser(String(input.accessToken||""));
+    if (appUser.role !== "admin") throw new Error("Admin permission required.");
+    const target=await findAppUser(clean(input.userId));
+    if (!target?.auth_user_id) throw new Error("Target account is not activated.");
+    const password=String(input.password||"")||randomPassword();
+    if (password.length < 10) throw new Error("Temporary password must contain at least 10 characters.");
+    await api(`/auth/v1/admin/users/${encodeURIComponent(target.auth_user_id)}`,{method:"PUT",body:JSON.stringify({password})});
+    await updateAppUser(target.user_key,{must_change_password:true});
+    return {reset:true,userId:target.user_key,username:target.username,temporaryPassword:password};
+  }
+  if (action === "adminDeleteUser") {
+    const {appUser}=await requireAccessUser(String(input.accessToken||""));
+    if (appUser.role !== "admin") throw new Error("Admin permission required.");
+    const userId=clean(input.userId);
+    if (!userId) throw new Error("User ID is required.");
+    if (lower(userId) === lower(appUser.user_key)) throw new Error("You cannot delete your own admin account.");
+    const target=await findAppUserAny(userId);
+    if (!target) throw new Error("Target account was not found.");
+    if (target.role === "admin") throw new Error("Admin accounts cannot be deleted from Access Control.");
+    if (target.auth_user_id) await api(`/auth/v1/admin/users/${encodeURIComponent(target.auth_user_id)}`,{method:"DELETE"});
+    await rest(`app_permissions?user_key=eq.${encodeURIComponent(target.user_key)}`,{method:"DELETE"});
+    await rest(`app_users?user_key=eq.${encodeURIComponent(target.user_key)}`,{method:"DELETE"});
+    return {deleted:true,userId:target.user_key};
+  }
+  if (action === "logout") { const token=String(input.accessToken||""); if(token)await api("/auth/v1/logout?scope=local",{method:"POST"},token).catch(()=>null); return {loggedOut:true}; }
+  throw new Error(`Unsupported auth action: ${action}`);
+}
+
+Deno.serve(async (req:Request)=>{
+  if(req.method!=="POST")return json({success:false,error:"Method not allowed."},405);
+  // Keep transport authentication distinct from the end-user session.
+  try { await verifyVercelOidc(req); }
+  catch(error:unknown) {
+    const message=error instanceof Error?error.message:String(error);
+    if(/jwt\s+issued\s+at\s+future|iat.*future/i.test(message))return json({success:false,error:message,code:"gateway_auth"},401);
+    return json({success:false,error:"Authentication gateway verification failed.",code:"gateway_auth"},401);
+  }
+  try { const input=await req.json() as Record<string,any>; return json({success:true,data:await handle(input)}); }
+  catch(error:any){
+    const message=error instanceof Error?error.message:String(error),status=Number(error?.status||0),code=String(error?.code||"");
+    if(status===403&&code==="bad_jwt")return json({success:false,error:"Session expired.",code:"invalid_session"},401);
+    if(/admin permission required/i.test(message))return json({success:false,error:message},403);
+    const authLike=status===400||status===401||/password|credentials|authentication|required|inactive|mapping mismatch|did not match|unknown land view/i.test(message);
+    return json({success:false,error:message},authLike?401:500);
+  }
+});

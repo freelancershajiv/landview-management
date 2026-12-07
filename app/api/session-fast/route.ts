@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAuthGateway } from "@/lib/supabase-auth";
+import { refreshAuthSession, isInvalidRefreshSession } from "@/lib/supabase-auth";
 import {
   ACTING_USER_COOKIE,
   QUICK_USER_COOKIE,
@@ -48,11 +48,7 @@ async function refreshPersistentSession(request: NextRequest) {
   const remembered = request.cookies.get(REMEMBER_COOKIE)?.value === "1";
 
   try {
-    const data = await supabaseAuthGateway<{
-      accessToken: string;
-      refreshToken: string;
-      user: Record<string, unknown>;
-    }>("refresh", { refreshToken });
+    const data = await refreshAuthSession(refreshToken);
 
     if (!data?.accessToken || !data?.refreshToken || !data?.user) {
       throw new Error("Supabase Auth returned an incomplete refresh session.");
@@ -86,8 +82,7 @@ async function refreshPersistentSession(request: NextRequest) {
     if (remembered) response.cookies.set(REMEMBER_COOKIE, "1", cookieOptions(maxAge));
     return response;
   } catch (error: any) {
-    const status = Number(error?.status || 0);
-    const invalidSession = status === 400 || status === 401 || status === 403;
+    const invalidSession = isInvalidRefreshSession(error);
 
     if (invalidSession) {
       const response = NextResponse.json(
@@ -110,7 +105,7 @@ async function refreshPersistentSession(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireLocalSession(request);
+    const user = await requireLocalSession(request,true);
     if (!user) {
       const refreshed = await refreshPersistentSession(request);
       if (refreshed) return refreshed;
@@ -146,9 +141,7 @@ export async function GET(request: NextRequest) {
       message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
     });
 
-    const refreshed = await refreshPersistentSession(request);
-    if (refreshed) return refreshed;
-
+    // Transient validation errors must not rotate or clear a valid refresh token.
     return NextResponse.json(
       { success: false, error: "Could not validate session. Your login has been preserved." },
       { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
