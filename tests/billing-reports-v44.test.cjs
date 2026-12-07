@@ -144,7 +144,7 @@ test("printable A4 management report uses same authorized snapshot",()=>{
  assert.match(print,/function documentHtml/);
 });
 test("financial reports are wired into Billing and provide safe CSV exports",()=>{
- assert.match(nav,/href: "\/admin\/billing\/reports"/);
+ assert.match(nav,/path: "\/reports", label: "Reports"/);
  assert.match(layout,/<BillingNavigation \/>/);
  assert.match(ui,/\/api\/billing\/reports-v44/);
  assert.match(ui,/\/api\/billing\/reports-v44\/print\?autoprint=1/);

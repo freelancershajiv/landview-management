@@ -21,7 +21,7 @@ test("Due Bills mobile cards use the same filtered invoice allocation data as de
 test("Mobile due actions navigate to original billing, receiving and statements", () => {
   const card = due.slice(due.indexOf('<div className="due-mobile-cards"'), due.indexOf('<div className="due-table-wrap">'));
   for (const href of [
-    "/admin/finance/workspace?fileId=",
+    "/admin/billing/project?fileId=",
     "/admin/finance/service-payments?fileId=",
     "/admin/finance/invoices?fileId="
   ]) {

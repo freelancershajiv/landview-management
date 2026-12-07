@@ -7,23 +7,21 @@ const financeLayout=read("app/admin/finance/layout.tsx");
 const css=read("app/admin/finance/billing-v4-accessibility.css");
 const workspace=read("app/admin/finance/workspace/page.tsx");
 const due=read("app/admin/finance/due-bills/page.tsx");
-const payment=read("app/admin/finance/service-payments/page.tsx");
+const payment=read("app/admin/finance/service-payments/receive-payment.tsx");
 const writeoffs=read("app/admin/finance/writeoffs/page.tsx");
 const nav=read("components/billing-navigation.tsx");
 const billManager=read("app/admin/finance/bills/page.tsx");
 
 test("all current Billing sections and future statement links use a single finance layout",()=>{
   assert.match(financeLayout,/import "\.\/billing-v4-accessibility\.css"/);
-  assert.match(nav,/\/admin\/billing\/workspace/);
-  assert.match(nav,/\/admin\/billing\/bills/);
-  assert.match(nav,/\/admin\/billing\/invoice-center/);
-  assert.match(nav,/\/admin\/billing\/service-payments/);
-  assert.match(nav,/\/admin\/billing\/project-statement/);
-  assert.match(nav,/\/admin\/billing\/due-bills/);
-  assert.match(nav,/\/admin\/billing\/writeoffs/);
-  assert.match(nav,/\/admin\/billing\/reconciliation/);
-  assert.match(nav,/\/admin\/billing\/invoices/);
-  assert.match(nav,/\/admin\/billing\/full-bill-editor/);
+  const project=read("app/admin/finance/project/page.tsx");
+  for(const section of ['label: "Overview"','label: "Project Billing"','label: "Outstanding Dues"','label: "Reports"']) assert.ok(nav.includes(section));
+  for(const path of ["/workspace","/bills","/invoice-center","/project-statement","/writeoffs","/invoices"]) assert.ok(project.includes('link("'+path+'")'),"Missing contextual billing route "+path);
+  assert.match(nav,/path: "\/due-bills"/);
+  assert.match(nav,/root\+"\/reconciliation"/);
+  assert.match(project,/import\("\.\.\/service-payments\/receive-payment"\)/);
+  assert.match(project,/import\("\.\.\/full-bill-editor\/full-bill-editor"\)/);
+  for(const route of ["service-payments","full-bill-editor"]) assert.ok(fs.existsSync("app/admin/finance/"+route+"/page.tsx"));
 });
 
 test("solid red Billing tabs cannot use soft-red tab-active semantics",()=>{

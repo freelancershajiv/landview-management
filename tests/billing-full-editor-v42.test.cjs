@@ -6,7 +6,7 @@ const read = path => fs.readFileSync(path, "utf8");
 const sql = read("supabase/migrations/20261121190000_billing_v42_atomic_full_bill_revision.sql");
 const edge = read("supabase/functions/landview-data/index.ts");
 const api = read("app/api/billing/full-revision-v42/route.ts");
-const page = read("app/admin/finance/full-bill-editor/page.tsx");
+const page = read("app/admin/finance/full-bill-editor/full-bill-editor.tsx");
 
 test("Billing V4.2 sends every changed service in one protected request", () => {
   assert.match(page, /\/api\/billing\/full-revision-v42/);
