@@ -9,6 +9,24 @@ import "../services-v2.css";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
+const feniSearchTitles: Record<string, string> = {
+  "architectural-design": "Architectural Design & Building Plans in Feni",
+  "structural-design": "Structural Design & RCC Engineering in Feni",
+  "electrical-design": "Electrical Design & Drawing Consultancy in Feni",
+  "digital-survey": "Digital Land Survey Support in Feni",
+  "soil-test": "Soil Test & Geotechnical Investigation Support in Feni",
+  "plan-approval": "Building Plan Approval Drawing Support in Feni",
+};
+const feniSearchDescriptions: Record<string, string> = {
+  "architectural-design": "Architectural design, building plans, elevations and coordinated drawings for residential and commercial projects in Feni. Discuss your site with LAND VIEW.",
+  "structural-design": "Structural design and RCC engineering in Feni: foundation coordination, beam, column and slab analysis, reinforcement details and structural drawings.",
+  "electrical-design": "Building electrical design and drawing consultancy in Feni. LAND VIEW coordinates lighting, power outlets, distribution layouts and architectural drawings.",
+  "digital-survey": "Digital land and site survey support in Feni for building planning, site measurements and design documentation. Discuss your plot with LAND VIEW.",
+  "soil-test": "Soil investigation and testing coordination for projects in Feni, with geotechnical information used to support appropriate foundation and structural design.",
+  "plan-approval": "Building plan approval drawings and technical document coordination in Feni. LAND VIEW supports preparation for the responsible authority's review.",
+};
+
+
 export function generateStaticParams() {
   return publicServices.map((service) => ({ slug: service.slug }));
 }
@@ -18,13 +36,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const service = getPublicService(slug);
   if (!service) return {};
   const url = `https://www.landview.com.bd/services/${service.slug}`;
+  const title = feniSearchTitles[service.slug] || `${service.name} in Feni`;
+  const description = feniSearchDescriptions[service.slug] || service.description;
   return {
-    title: `${service.name} in Feni`,
-    description: service.description,
+    title,
+    description,
     keywords: service.keywords,
     alternates: { canonical: url },
-    openGraph: { title: `${service.name} in Feni | LAND VIEW`, description: service.description, url, siteName: "LAND VIEW Engineers & Architects", type: "article" },
-    twitter: { card: "summary_large_image", title: `${service.name} in Feni | LAND VIEW`, description: service.description },
+    openGraph: { title: `${title} | LAND VIEW`, description, url, siteName: "LAND VIEW Engineers & Architects", type: "article" },
+    twitter: { card: "summary_large_image", title: `${title} | LAND VIEW`, description },
     robots: { index: true, follow: true },
   };
 }
@@ -40,6 +60,7 @@ export default async function ServicePage({ params }: PageProps) {
   const whatsappMessage = `Hello LAND VIEW, I would like to discuss ${service.name}. Project location: ____. Project type: ____. Proposed floors: ____. Available drawings/site information: ____.`;
   const whatsappUrl = `https://wa.me/8801902500400?text=${encodeURIComponent(whatsappMessage)}`;
 
+  const searchTitle = feniSearchTitles[service.slug];
   const provider = businessSchema;
   const serviceSchema = { "@context": "https://schema.org", "@type": "Service", "@id": `${url}#service`, name: service.name, description: service.description, url, serviceType: service.name, areaServed: provider.areaServed, provider };
   const breadcrumbSchema = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: "https://www.landview.com.bd" }, { "@type": "ListItem", position: 2, name: "Services", item: "https://www.landview.com.bd/services" }, { "@type": "ListItem", position: 3, name: service.name, item: url }] };
@@ -58,7 +79,7 @@ export default async function ServicePage({ params }: PageProps) {
           <div className="sv2-detail-grid">
             <div>
               <div className="sv2-service-icon" aria-hidden="true">{service.icon}</div>
-              <h1>{service.name}<br />in Feni</h1>
+              <h1>{searchTitle || <>{service.name}<br />in Feni</>}</h1>
               <p>{service.description}</p>
               <div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">Discuss on WhatsApp</a><Link className="sv2-btn sv2-btn-outline" href="/projects">View Projects</Link></div>
             </div>
@@ -75,6 +96,13 @@ export default async function ServicePage({ params }: PageProps) {
             <p>{service.intro}</p>
             <div className="sv2-actions"><a className="sv2-btn sv2-btn-primary" href={whatsappUrl} target="_blank" rel="noopener noreferrer">Request Service Discussion</a><Link className="sv2-btn sv2-btn-outline" href="/contact">Contact Details</Link></div>
           </article>
+
+          {searchTitle ? <article className="sv2-panel sv2-wide">
+            <span className="sv2-panel-label">PLANNING A BUILDING IN FENI?</span>
+            <h2>Start with the site and the right design scope</h2>
+            <p>Prepare the plot location, proposed building use, floor count and any available survey or drawings. Discuss which services and documents are relevant before finalizing your project quotation. Requirements vary by site and the responsible authority.</p>
+            <div className="sv2-actions"><Link href="/guides/building-design-feni" className="sv2-btn sv2-btn-outline">Read the Feni building planning guide</Link><Link href="/feni" className="sv2-btn sv2-btn-outline">Feni office &amp; contact</Link></div>
+          </article> : null}
 
           <div className="sv2-side-stack">
             <aside className="sv2-panel"><span className="sv2-panel-label">SERVICE FOCUS</span><h2>What we coordinate</h2><ul className="sv2-check-list">{service.highlights.map((item) => <li key={item}>{item}</li>)}</ul></aside>

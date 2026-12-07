@@ -35,8 +35,14 @@ function sitemapImageUrl(raw: string | undefined): string | undefined {
 // finance/project-management records or altering project image storage.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const projects = await getPublicProjectsForSeo();
+  const seen = new Set<string>();
   return projects
-    .filter((project) => String(project.projectId || "").trim())
+    .filter((project) => {
+      const id = String(project.projectId || "").trim().toUpperCase();
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    })
     .map((project) => {
       const image = sitemapImageUrl(project.coverImageUrl);
       return {

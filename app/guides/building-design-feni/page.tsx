@@ -6,8 +6,8 @@ import styles from "./page.module.css";
 const canonical = "https://www.landview.com.bd/guides/building-design-feni";
 
 export const metadata: Metadata = {
-  title: { absolute: "Building Design in Feni: Planning Checklist | LAND VIEW" },
-  description: "Planning a building in Feni? Prepare your plot information, room requirements, survey, soil investigation, structural design, approval drawings and estimate with this practical checklist from LAND VIEW.",
+  title: { absolute: "Building Design in Feni | Plans, Soil & Approval | LAND VIEW" },
+  description: "Planning a building in Feni? Practical guidance on architectural drawings, structural design, soil investigation, plan approval and budgeting, with real LAND VIEW project examples.",
   alternates: { canonical },
   openGraph: {
     type: "article",
@@ -76,6 +76,7 @@ const questions = [
     question: "Who determines the documents needed for building approval in Feni?",
     answer: "The responsible approving authority determines its current requirements. LAND VIEW can discuss drawing and documentation support for the agreed project scope; approval itself is subject to the authority's review.",
   },
+  { question: "How much does building design in Feni cost?", answer: "Architectural and engineering consultancy fees depend on the plot, building use, number of floors, design complexity and the written scope of services. Ask for a project-specific quotation and confirm whether surveys, structural design, approval support and site visits are included." },
 ];
 
 export default function BuildingDesignFeniGuide() {
@@ -146,6 +147,23 @@ export default function BuildingDesignFeniGuide() {
             </div>
           </section>
 
+          <section className={styles.section} aria-labelledby="guide-feni-projects">
+            <h2 id="guide-feni-projects">Actual LAND VIEW building projects in Feni</h2>
+            <p>See how different design, investigation and approval needs arise on real sites. These examples come from publicly published project records, not hypothetical projects.</p>
+            <div className={styles.steps}>
+              <article className={styles.step}>
+                <h3>Six-storey residential project in Feni · LV-068</h3>
+                <p>The published project lists soil investigation and municipality approval coordination in its recorded scope. The site's own information determines which investigation and approval documents are needed.</p>
+                <div className={styles.links}><Link href="/projects/LV-068">View Feni residential project →</Link><Link href="/services/soil-test">Soil investigation support →</Link><Link href="/services/plan-approval">Plan approval drawings →</Link></div>
+              </article>
+              <article className={styles.step}>
+                <h3>Seven-storey residential project in Feni · LV-133</h3>
+                <p>The public project record lists architectural design, structural design, exterior visualization and electrical drawings, with a published supervision/construction stage.</p>
+                <div className={styles.links}><Link href="/projects/LV-133">View Feni design project →</Link><Link href="/services/architectural-design">Architectural design →</Link><Link href="/services/structural-design">Structural design →</Link></div>
+              </article>
+            </div>
+          </section>
+
           <section className={styles.section} aria-labelledby="guide-questions">
             <h2 id="guide-questions">Questions clients commonly ask</h2>
             <div className={styles.faq}>
@@ -165,6 +183,7 @@ export default function BuildingDesignFeniGuide() {
             <div className={styles.actions}>
               <Link href="/feni" className={styles.secondary}>Feni office details</Link>
               <Link href="/contact" className={styles.primary}>Contact LAND VIEW</Link>
+              <a className={styles.secondary} href={`https://wa.me/8801902500400?text=${encodeURIComponent("Hello LAND VIEW, I read your Building Design in Feni guide. My location is ____. I would like to discuss architectural and engineering design for my building.")}`} target="_blank" rel="noopener noreferrer">Ask about my site on WhatsApp</a>
             </div>
           </section>
         </div>

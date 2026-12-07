@@ -20,11 +20,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { projectId } = await params;
   const project = await getPublicProjectForSeo(projectId);
   if (!project) return { title: "Project | LAND VIEW" };
-  const title = project.title || project.projectId || "LAND VIEW Project";
+  const rawTitle = String(project.title || project.projectId || "LAND VIEW Project").trim();
+  const genericIdTitle = /^LV[- ]?\d{2,5}$/i.test(rawTitle);
+  const context = [project.stories && /^\d{1,2}$/.test(project.stories) ? `${project.stories}-Storey` : "", project.category, "Building Project", project.district ? `in ${project.district}` : ""].filter(Boolean).join(" ");
+  const title = genericIdTitle ? `${context} · ${rawTitle}` : project.district && !rawTitle.toLowerCase().includes(project.district.toLowerCase()) ? `${rawTitle} · ${project.district}` : rawTitle;
   const description = project.description || [project.category, project.stories ? `${project.stories} storeys` : "", project.location, project.services?.length ? `LAND VIEW services: ${project.services.join(", ")}` : ""].filter(Boolean).join(" · ");
   const canonical = `/projects/${encodeURIComponent(String(project.projectId || projectId))}`;
   return {
-    title: `${title} | LAND VIEW Project`,
+    title: { absolute: `${title} | LAND VIEW` },
     description,
     alternates: { canonical },
     openGraph: {
