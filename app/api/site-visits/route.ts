@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
-import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
+import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { publishSiteVisitToWhatsApp, clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
@@ -149,10 +149,8 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
     }
   }
 
-  const projectMap = new Map(projects.map(row => [String(row.id), row]));
   const employeeIds = Array.from(new Set(rows.map(row => row.employee_id).filter(Boolean)));
   const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
-  const employeeMap = new Map(employees.map(row => [String(row.id), row]));
 
   const clientOutbox = new Map<string, Row>();
   if (access.all) {
@@ -164,6 +162,12 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
       for (const item of outbox) clientOutbox.set(String(item.dedupe_key), item);
     }
   }
+  return mapVisits(user, rows, projects, employees, clientOutbox);
+}
+
+function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], clientOutbox:Map<string,Row>) {
+  const projectMap=new Map(projects.map(row=>[String(row.id),row]));
+  const employeeMap=new Map(employees.map(row=>[String(row.id),row]));
   return rows.map(row => {
     const project = projectMap.get(String(row.project_id));
     const employee = employeeMap.get(String(row.employee_id));
@@ -232,6 +236,29 @@ export async function GET(request: NextRequest) {
       const page = Number(pageParam ?? "1");
       const pageSize = Number(sizeParam ?? "50");
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize) || (page - 1) * pageSize > 1000000) return deny("Invalid pagination.", 400);
+      // The optimized conditional snapshot is limited to the same admin/manager
+      // all-project scope; employees, clients and project filters retain the legacy path.
+      if (!projectCode && ["admin","manager"].includes(roleOf(user))) {
+        const requestedRevision=request.nextUrl.searchParams.get("revision")||"";
+        const revision=/^[a-f0-9]{32}$/.test(requestedRevision)?requestedRevision:null;
+        let snapshot:Row|null=null;
+        try {
+          snapshot=await supabaseGateway("siteVisitPageSnapshot",{limit:pageSize+1,offset:(page-1)*pageSize,revision});
+        } catch(error) {
+          if(!/Unsupported Supabase data action: siteVisitPageSnapshot/.test(String(error)))throw error;
+        }
+        if(snapshot){
+          if(typeof snapshot.revision!=="string"||!/^[a-f0-9]{32}$/.test(snapshot.revision))throw new Error("Invalid site visit snapshot revision.");
+          if(snapshot.unchanged===true){
+            if(!revision||snapshot.revision!==revision)throw new Error("Invalid unchanged site visit snapshot.");
+            return ok({unchanged:true,revision,page,pageSize});
+          }
+          if(![snapshot.visits,snapshot.projects,snapshot.employees,snapshot.outbox].every(Array.isArray))throw new Error("Invalid site visit snapshot.");
+          const outbox=new Map<string,Row>(snapshot.outbox.map((row:Row)=>[String(row.dedupe_key),row]));
+          const visits=mapVisits(user,snapshot.visits,snapshot.projects,snapshot.employees,outbox);
+          return ok({items:visits.slice(0,pageSize),page,pageSize,hasMore:visits.length>pageSize,revision:snapshot.revision});
+        }
+      }
       const visits = await loadVisits(user, projectCode, { limit: pageSize + 1, offset: (page - 1) * pageSize });
       return ok({ items: visits.slice(0, pageSize), page, pageSize, hasMore: visits.length > pageSize });
     }
