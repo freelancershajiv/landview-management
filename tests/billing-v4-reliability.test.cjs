@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const read = (path) => fs.readFileSync(path, "utf8");
 const batch = read("app/api/billing/batch/route.ts");
 const full = read("app/admin/finance/direct-bill/direct-full-bill-workspace.tsx");
-const payment = read("app/admin/finance/service-payments/page.tsx");
+const payment = read("app/admin/finance/service-payments/receive-payment.tsx");
 const paymentApi = read("app/api/billing/write/route.ts");
 const status = read("app/api/billing/submission-status/route.ts");
 const nav = read("components/billing-navigation.tsx");
@@ -13,16 +13,17 @@ const layout = read("app/admin/finance/layout.tsx");
 const config = read("next.config.ts");
 const dock = read("components/admin-mobile-dock.tsx");
 const jump = read("components/billing-project-jump.tsx");
+const project = read("app/admin/finance/project/page.tsx");
 
 test("billing V4 has a canonical /admin/billing route with legacy redirects and existing route handlers", () => {
   assert.match(config, /source: "\/admin\/billing\/:path\*", destination: "\/admin\/finance\/:path\*"/);
   assert.match(config, /source: "\/admin\/finance\/:path\*", destination: "\/admin\/billing\/:path\*"/);
   assert.match(layout, /<BillingNavigation \/>/);
-  assert.match(nav, /\/admin\/billing\/service-payments/);
+  assert.match(project, /import\("\.\.\/service-payments\/receive-payment"\)/);
   assert.match(dock, /href: "\/admin\/billing"/);
   assert.match(home, /<BillingProjectJump \/>/);
-  assert.match(jump, /\/admin\/billing\/workspace\?fileId=/);
-  assert.match(nav, /\/admin\/billing\/allocation-corrections/);
+  assert.match(jump, /\/admin\/billing\/project\?fileId=/);
+  assert.match(project, /link\("\/allocation-corrections"\)/);
 });
 
 test("full bill submission inserts all service rows as one atomic server-side transaction", () => {
@@ -58,7 +59,7 @@ test("advance payments use canonical project/category safeguards and preserve pe
 });
 
 test("ledger and outsourcing remain separate and old financial data is not rewritten during navigation", () => {
-  assert.match(nav, /href: "\/admin\/accounts", label: "Accounts & Ledger"/);
+  assert.match(nav, /href="\/admin\/accounts">Accounts & ledger/);
   assert.match(read("components/management-shell-v5.tsx"), /label: "Billing & Accounts"/);
   assert.match(read("app/admin/finance/billing-v4-accessibility.css"), /@media screen/);
   assert.doesNotMatch(read("app/admin/finance/billing-v4-accessibility.css"), /@media print|create table|alter table/i);

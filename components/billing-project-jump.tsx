@@ -1,38 +1,55 @@
 "use client";
-
 import Link from "next/link";
-import { useMemo, useState } from "react";
-
-function normalizedId(input: string) {
-  const trimmed = input.trim().toUpperCase();
-  const match = trimmed.match(/^(?:LV[\s_-]*)?0*(\d{1,8})$/);
-  return match ? "LV-" + match[1].padStart(3, "0") : "";
-}
+import { useState } from "react";
+import type { FinancialReportV44 } from "@/lib/billing-reports-v44";
+import { useRouter } from "next/navigation";
 export default function BillingProjectJump() {
-  const [entered, setEntered] = useState("");
-  const code = useMemo(() => normalizedId(entered), [entered]);
-  const encoded = encodeURIComponent(code);
-  return <section className="bv4-jump" aria-label="Open a project's billing records">
+  const [entered,setEntered] = useState("");
+  const [error,setError] = useState("");
+  const router = useRouter();
+  const [summary,setSummary]=useState<FinancialReportV44["summary"]|null>(null);
+  const [snapshot,setSnapshot]=useState("");
+  const [summaryLoading,setSummaryLoading]=useState(false);
+  const [summaryError,setSummaryError]=useState("");
+  async function loadSummary(){
+    if(summaryLoading)return;
+    setSummaryLoading(true);setSummaryError("");setSummary(null);
+    try{
+      const res=await fetch("/api/billing/reports-v44",{cache:"no-store",credentials:"same-origin"});
+      const json=await res.json().catch(()=>null);
+      if(!res.ok||!json?.success||!json.data?.summary)throw new Error(String(json?.error||"Could not load financial summary."));
+      setSummary(json.data.summary);setSnapshot(json.data.snapshotAt);
+    }catch(e){setSummaryError(e instanceof Error?e.message:"Could not load financial summary.");}
+    finally{setSummaryLoading(false);}
+  }
+  const money=(n:number)=>"৳"+n.toLocaleString("en-BD",{maximumFractionDigits:2});
+  function open() {
+    const match=entered.trim().toUpperCase().match(/^(?:LV[\s_-]*)?0*(\d{1,8})$/);
+    if (!match || Number(match[1])===0) {setError("Enter a valid File ID, such as LV-157.");return;}
+    router.push("/admin/billing/project?fileId="+encodeURIComponent("LV-"+match[1].padStart(3,"0")));
+  }
+  return <section className="lv-billing5-home">
     <style>{`
-      .bv4-jump{padding:17px;border:1px solid var(--lv-border-default);border-radius:13px;background:var(--lv-surface-panel);display:grid;gap:12px}
-      .bv4-jump h2{font-size:17px;margin:0}.bv4-jump p{color:var(--lv-text-secondary);font-size:12px;line-height:1.5;margin:0}
-      .bv4-jump-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-      .bv4-jump input{flex:1 1 220px;max-width:430px;min-height:45px;padding:9px 12px;color:var(--lv-text-primary);background:var(--lv-surface-input);border:1px solid var(--lv-border-default);border-radius:8px;font:inherit;font-size:14px}
-      .bv4-jump-links{display:flex;gap:7px;flex-wrap:wrap}
-      .bv4-jump-links a{display:inline-flex;align-items:center;justify-content:center;min-height:41px;padding:8px 12px;font-size:12px;font-weight:800;text-decoration:none;border:1px solid var(--lv-border-default);border-radius:8px;background:var(--lv-surface-muted);color:var(--lv-text-primary)}
-      .bv4-jump-links a.primary{background:var(--lv-brand-primary);color:var(--lv-text-inverse);border-color:var(--lv-brand-border)}
-      .bv4-jump-links a[aria-disabled=true]{opacity:.45;pointer-events:none}
-      @media(max-width:650px){.bv4-jump-links a{flex:1 1 140px}.bv4-jump input{max-width:100%}}
+      .lv-billing5-home{display:grid;gap:16px;max-width:850px}
+      .lv-billing5-home form,.lv-billing5-home .links a{background:var(--lv-surface-panel);border:1px solid var(--lv-border-default);border-radius:12px;padding:18px;color:var(--lv-text-primary)}
+      .lv-billing5-home h2{margin:0 0 8px;font-size:18px}
+      .lv-billing5-home p{color:var(--lv-text-secondary);margin:0 0 12px;font-size:13px}
+      .lv-billing5-home .search{display:flex;flex-wrap:wrap;gap:8px}
+      .lv-billing5-home input{flex:1;min-width:150px;min-height:44px;padding:10px;border:1px solid var(--lv-border-default);border-radius:8px;background:var(--lv-surface-input);color:var(--lv-text-primary);font:inherit}
+      .lv-billing5-home button{min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--lv-brand-border);background:var(--lv-brand-primary);color:var(--lv-text-inverse)!important;cursor:pointer;font-weight:700}
+      .lv-billing5-home .links{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .lv-billing5-home .links a{text-decoration:none;display:grid;gap:5px;font-weight:700}
+      .lv-billing5-home .links small{color:var(--lv-text-secondary);font-weight:400}
+      .lv-billing5-summary{padding:16px;border:1px solid var(--lv-border-default);background:var(--lv-surface-panel);border-radius:12px}.lv-billing5-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.lv-billing5-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}.lv-billing5-summary-grid>div{padding:12px;border:1px solid var(--lv-border-default);border-radius:8px}.lv-billing5-summary-grid small,.lv-billing5-summary-grid strong{display:block}.lv-billing5-summary-grid strong{font-size:19px;margin-top:6px;overflow-wrap:anywhere}
+      @media(max-width:600px){.lv-billing5-home .links{grid-template-columns:1fr}.lv-billing5-summary-grid strong{font-size:16px}}
     `}</style>
-    <div><h2>Find project billing</h2><p>Enter a File ID to open its bills, invoices or receipts.</p></div>
-    <div className="bv4-jump-row">
-      <input aria-label="LAND VIEW File ID" value={entered} onChange={(event) => setEntered(event.target.value)} placeholder="e.g. LV-157" autoComplete="off" />
-      <span style={{ fontSize: 12, color: "var(--lv-text-secondary)" }}>{code ? `Selected: ${code}` : entered ? "Enter a valid LV number" : ""}</span>
-    </div>
-    <div className="bv4-jump-links">
-      <Link className="primary" aria-disabled={!code} tabIndex={code ? 0 : -1} href={code ? `/admin/billing/workspace?fileId=${encoded}` : "/admin/billing"}>Project Billing</Link>
-      <Link aria-disabled={!code} tabIndex={code ? 0 : -1} href={code ? `/admin/billing/invoices?fileId=${encoded}` : "/admin/billing"}>Invoices / Print</Link>
-      <Link aria-disabled={!code} tabIndex={code ? 0 : -1} href={code ? `/admin/billing/project-statement?fileId=${encoded}` : "/admin/billing"}>Statements & Receipts</Link>
-    </div>
+    <section className="lv-billing5-summary"><div className="lv-billing5-summary-head"><h2>Financial overview</h2><button type="button" data-lv-button="primary" disabled={summaryLoading} onClick={()=>void loadSummary()}>{summaryLoading?"Loading…":summary?"Refresh totals":"Load totals"}</button></div><p>Load verified totals on demand to avoid unnecessary full-ledger requests.</p>{summaryError&&<p role="alert">{summaryError}</p>}{summary&&<><div className="lv-billing5-summary-grid">{([["Net billed",summary.netBilled],["Client payment credits",summary.creditedPayments],["Operational collections",summary.operationalCollections],["Outstanding dues",summary.collectibleDue]] as [string,number][]).map(([label,value])=><div key={label}><small>{label}</small><strong>{money(value)}</strong></div>)}</div><p>Snapshot: {new Date(snapshot).toLocaleString("en-BD",{timeZone:"Asia/Dhaka"})} · {summary.projectsWithDue} projects with dues.</p></>}</section>
+    <form onSubmit={e=>{e.preventDefault();open();}}>
+      <h2>Open project billing</h2><p>Manage bills, payments and documents from one project.</p>
+      <label htmlFor="lv-billing5-file">File ID</label>
+      <div className="search"><input id="lv-billing5-file" value={entered} onChange={e=>{setEntered(e.target.value);setError("");}} placeholder="e.g. LV-157" autoComplete="off"/><button type="submit" data-lv-button="primary">Open project</button></div>
+      {error&&<p role="alert" style={{color:"var(--lv-danger)",marginTop:8}}>{error}</p>}
+    </form>
+    <div className="links"><Link href="/admin/billing/due-bills">Outstanding dues<small>Find projects with unpaid balances</small></Link><Link href="/admin/billing/reports">Financial reports<small>Review collections and billing totals</small></Link></div>
   </section>;
 }

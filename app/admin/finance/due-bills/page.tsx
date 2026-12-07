@@ -58,6 +58,8 @@ export default function DueBillsPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoaded(false);
+    setRows([]);
     setError("");
     loadDueBills().then((data) => {
       if (cancelled) return;
@@ -90,16 +92,16 @@ export default function DueBillsPage() {
   return <main className="due-page">
     
 
-    <header className="due-head"><div><small>LAND VIEW / RECEIVABLES</small><h1>Due Bills</h1><p>Invoice and allocation truth. Unallocated payments do not reduce unrelated invoice dues.</p></div><button className="due-refresh" disabled={loading} onClick={() => setRevision((value) => value + 1)}>{loading ? "Refreshing…" : "Refresh"}</button></header>
+    <header className="due-head"><div><h1>Outstanding Dues</h1><p>Current collectible balances by project.</p></div><button className="due-refresh" disabled={loading} onClick={() => setRevision((value) => value + 1)}>{loading ? "Refreshing…" : "Refresh"}</button></header>
     {error && <div className="due-error">{error}</div>}
 
-    <section className="due-summary">
+    {loaded && !loading && <section className="due-summary">
       <div className="due-stat"><span>Due Projects</span><strong>{visibleRows.length}</strong></div>
       <div className="due-stat"><span>Engineering Due</span><strong>{money(totals.engineering)}</strong></div>
       <div className="due-stat"><span>Supervision Due</span><strong>{money(totals.supervision)}</strong></div>
       <div className="due-stat"><span>Other Services Due</span><strong>{money(totals.other)}</strong></div>
       <div className="due-stat total"><span>Total Collectible Due</span><strong>{money(totals.total)}</strong></div>
-    </section>
+    </section>}
 
     <section>
       <div className="due-toolbar">
@@ -134,14 +136,14 @@ export default function DueBillsPage() {
             <span>Last payment: {row.lastPaymentAmount > .009 ? money(row.lastPaymentAmount) : "—"} · {displayDate(row.lastPaymentDate)}</span>
           </div>
           <div className="due-mobile-actions">
-            <Link className="due-link primary" data-lv-button="primary" href={`/admin/finance/workspace?fileId=${encodeURIComponent(row.projectId)}`}>Open Billing</Link>
-            <Link className="due-link" data-lv-button="secondary" href={`/admin/finance/service-payments?fileId=${encodeURIComponent(row.projectId)}`}>Receive</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/billing/full-bill-editor?fileId=${encodeURIComponent(row.projectId)}#bill-discount`}>Service Discount</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/billing/writeoffs?fileId=${encodeURIComponent(row.projectId)}`}>Write Off</Link>
-            <Link className="due-link" data-lv-button="secondary" href={`/admin/finance/invoices?fileId=${encodeURIComponent(row.projectId)}`}>Statement</Link><LinkedWorkAction projectCode={row.projectId} title={"Payment follow-up — "+row.projectId} source="Billing: Due Bills. Verify current collectible amount before contacting the client." label="Follow-up task"/>
+            <Link className="due-link primary" data-lv-button="primary" href={`/admin/billing/project?fileId=${encodeURIComponent(row.projectId)}`}>Open Billing</Link>
+
+            <details><summary>More</summary><LinkedWorkAction projectCode={row.projectId} title={"Payment follow-up — "+row.projectId} source="Billing: Due Bills. Verify current collectible amount before contacting the client." label="Follow-up task"/></details>
           </div>
         </article>)}
       </div>}
       <div className="due-table-wrap">
-        {loading && !loaded ? <div className="due-empty">Loading current Billing 2.0 receivables…</div> : visibleRows.length ? <table className="due-table">
+        {loading && !loaded ? <div className="due-empty">Loading current outstanding balances…</div> : visibleRows.length ? <table className="due-table">
           <thead><tr><th>File ID</th><th>Client / Project</th><th>Contact</th><th>Engineering Due</th><th>Supervision Due</th><th>Other Due</th><th>Total Due</th><th>Last Payment</th><th>Actions</th></tr></thead>
           <tbody>{visibleRows.map((row) => <tr key={row.projectId}>
             <td><span className="due-file">{row.projectId}</span></td>
@@ -152,9 +154,9 @@ export default function DueBillsPage() {
             <td className="due-number">{row.otherDue > .009 ? money(row.otherDue) : "—"}</td>
             <td className="due-number total">{money(row.totalDue)}{row.unallocatedAmount > .009 && <span className="due-note">{money(row.unallocatedAmount)} unallocated / advance</span>}</td>
             <td className="due-last"><strong>{row.lastPaymentAmount > .009 ? money(row.lastPaymentAmount) : "—"}</strong><span>{displayDate(row.lastPaymentDate)}</span></td>
-            <td><div className="due-actions"><Link className="due-link primary" data-lv-button="primary" href={`/admin/finance/workspace?fileId=${encodeURIComponent(row.projectId)}`}>Billing 2.0</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/finance/service-payments?fileId=${encodeURIComponent(row.projectId)}`}>Receive</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/billing/full-bill-editor?fileId=${encodeURIComponent(row.projectId)}#bill-discount`}>Service Discount</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/billing/writeoffs?fileId=${encodeURIComponent(row.projectId)}`}>Write Off</Link><Link className="due-link" data-lv-button="secondary" href={`/admin/finance/invoices?fileId=${encodeURIComponent(row.projectId)}`}>Statement</Link><LinkedWorkAction projectCode={row.projectId} title={"Payment follow-up — "+row.projectId} source="Billing: Due Bills. Verify current collectible amount before contacting the client." label="Follow-up task"/></div></td>
+            <td><div className="due-actions"><Link className="due-link primary" data-lv-button="primary" href={`/admin/billing/project?fileId=${encodeURIComponent(row.projectId)}`}>Open Billing</Link><details><summary>More</summary><LinkedWorkAction projectCode={row.projectId} title={"Payment follow-up — "+row.projectId} source="Billing: Due Bills. Verify current collectible amount before contacting the client." label="Follow-up task"/></details></div></td>
           </tr>)}</tbody>
-        </table> : <div className="due-empty">No due bills match this view.</div>}
+        </table> : <div className="due-empty">{error?"Balances unavailable. Refresh to retry.":"No due bills match this view."}</div>}
       </div>
     </section>
   </main>;
