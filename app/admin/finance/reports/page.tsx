@@ -144,6 +144,7 @@ export default function BillingReports44() {
  </div>
  </header>
  {error&&<div role="alert" className="br44-msg br44-error">{error}</div>}
+ {report?.review && <details className="br44-panel"><summary>Historical billing review · {report.review.length} projects</summary><p>Evidence only: these differences may overlap and do not establish new client debts. Review original records before any revision.</p><div className="br44-table-wrap"><table><thead><tr><th>Project</th><th>Discount above service charge</th><th>Settled allocation gap</th><th>Of which legacy import</th><th>Simple balance less collectible due</th></tr></thead><tbody>{report.review.map(r=><tr key={r.projectCode}><td><Link href={`/admin/billing/project?fileId=${encodeURIComponent(r.projectCode)}`}>{r.projectCode}</Link></td><td className="right">{r.discountExcess.toLocaleString("en-BD")}</td><td className="right">{r.settledAllocationGap.toLocaleString("en-BD")}</td><td className="right">{r.historicalAllocationGap.toLocaleString("en-BD")}</td><td className="right">{r.balanceDifference.toLocaleString("en-BD")}</td></tr>)}</tbody></table></div></details>}
  {notice&&<div role="status" className="br44-msg br44-success">{notice}</div>}
  {!report&&loading&&<div className="br44-panel" role="status">Reading project receivables and payment dates without changing financial records…</div>}
  {report&&summary&&<>

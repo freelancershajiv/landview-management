@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { landViewApi, type BillingBookData } from "@/lib/api";
+import type { ProjectStatementV43 } from "@/lib/project-statement-v43";
 import {
   BILL_CATEGORIES,
   BILL_SERVICE_CATALOG,
@@ -38,7 +39,7 @@ function field(record: ProjectRow, keys: string[]) {
 function normalizeProjectId(value: unknown) {
   const raw = text(value).toUpperCase();
   const match = raw.match(/^(?:LV[\s_-]*)?0*(\d+)$/i);
-  return match ? `LV-${Number(match[1])}` : raw;
+  return match ? `LV-${String(Number(match[1])).padStart(3,"0")}` : raw;
 }
 function money(value: number) {
   return new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 0 }).format(value || 0);
@@ -77,9 +78,17 @@ async function batchFingerprint(payload: Record<string, unknown>) {
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function loadScopedBillSnapshot(code: string): Promise<ProjectStatementV43> {
+  const response = await fetch("/api/billing/project-statement?projectId="+encodeURIComponent(code), {credentials:"same-origin",cache:"no-store"});
+  const json = await response.json().catch(()=>null);
+  if (!response.ok || !json?.success || json.data?.project?.code !== code) throw new Error(json?.error || "Could not verify project billing.");
+  return json.data;
+}
+
 export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }: { fixedProjectId?: string; onBusyChange?: (busy: boolean) => void } = {}) {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [book, setBook] = useState<BillingBookData | null>(null);
+  const [scopedSnapshot,setScopedSnapshot] = useState<ProjectStatementV43|null>(null);
   const [projectId, setProjectId] = useState(fixedProjectId || "");
   const [billDate, setBillDate] = useState(today());
   const [notes, setNotes] = useState("");
@@ -117,6 +126,13 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
         window.setTimeout(() => setPendingWarning(true), 0);
       }
     } catch { /* Browser storage disabled. */ }
+    if (fixedProjectId) {
+      setScopedSnapshot(null);
+      loadScopedBillSnapshot(queryId).then(snapshot => { if (!cancelled) setScopedSnapshot(snapshot); })
+        .catch((err: unknown) => { if (!cancelled) setError(err instanceof Error ? err.message : "Could not load the selected project."); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+      return () => { cancelled = true; };
+    }
     Promise.all([landViewApi.getProjects(), landViewApi.getBillingBook()])
       .then(([projectRows, billingBook]) => {
         if (cancelled) return;
@@ -138,14 +154,14 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
     return { id, clientName, projectName, phone, address, status };
   }).filter((project) => project.id).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })), [projects]);
 
-  const selectedProject = useMemo(() => projectOptions.find((project) => project.id === normalizeProjectId(projectId)), [projectOptions, projectId]);
+  const selectedProject = useMemo(() => fixedProjectId ? scopedSnapshot && scopedSnapshot.project.code === fixedProjectId ? { id:scopedSnapshot.project.code, clientName:scopedSnapshot.project.client, projectName:scopedSnapshot.project.name, phone:"", address:scopedSnapshot.project.location, status:"" } : undefined : projectOptions.find((project) => project.id === normalizeProjectId(projectId)), [projectOptions, projectId, fixedProjectId, scopedSnapshot]);
   const existing = useMemo(() => (book?.projects || []).find((project) => normalizeProjectId(project.projectId) === normalizeProjectId(projectId)), [book, projectId]);
   const activeLines = useMemo(() => lines.filter((line) => pricingFor(line).gross > 0), [lines]);
   const grossTotal = useMemo(() => activeLines.reduce((sum, line) => sum + pricingFor(line).gross, 0), [activeLines]);
   const discountTotal = useMemo(() => activeLines.reduce((sum, line) => sum + Math.max(0, numberValue(line.discount)), 0), [activeLines]);
   const netTotal = Math.max(0, grossTotal - discountTotal);
-  const existingBilled = numberValue(existing?.billed);
-  const existingPaid = numberValue(existing?.paid);
+  const existingBilled = scopedSnapshot?.totals.billedNetAfterAdjustments ?? numberValue(existing?.billed);
+  const existingPaid = scopedSnapshot?.totals.receivedPayments ?? numberValue(existing?.paid);
   const projectedDue = Math.max(0, existingBilled + netTotal - existingPaid);
 
   function updateLine(id: string, patch: Partial<ServiceLine>) {
@@ -228,8 +244,14 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
       setMessage(result.recovered
         ? `Existing full-bill submission was verified: ${result.count} service rows. No duplicate bill was created.`
         : `Full bill saved atomically: ${result.count} service rows ${status === "Draft" ? "drafted" : "issued"}. All rows succeeded in one transaction.`);
-      const updatedBook = await landViewApi.getBillingBook().catch(() => null);
-      if (updatedBook) setBook(updatedBook);
+      if (fixedProjectId) {
+        const updated = await loadScopedBillSnapshot(fixedProjectId).catch(() => null);
+        setScopedSnapshot(updated);
+        if (!updated) setError("Bill saved, but the refreshed balance could not be verified. Return to project billing and reopen the form.");
+      } else {
+        const updatedBook = await landViewApi.getBillingBook().catch(() => null);
+        if (updatedBook) setBook(updatedBook);
+      }
       setLines(freshLines()); setNotes("");
     } catch (err) {
       setError(`${err instanceof Error ? err.message : "Could not save the full bill."} Check the project Bill Manager; use the same unchanged batch to safely retry.`);
@@ -294,7 +316,7 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
 {!fixedProjectId && <div className="db-stat db-due"><span>Estimated due (before offsets)</span><strong>{money(projectedDue)}</strong></div>}
       </div>
       <p className="db-help">{!fixedProjectId && "Estimated due excludes project-level offsets. "}Save a draft to review service amounts and discounts before issuing.</p>
-      <div className="db-submit">{!fixedProjectId && <Link className="db-btn" href="/admin/finance">Cancel</Link>}<button type="button" className="db-btn draft" data-lv-button="warning" disabled={saving || loading} onClick={() => void createFullBill("Draft")}>{saving ? "Saving…" : `Save as Draft${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button><button type="button" className="db-btn primary" disabled={saving || loading} onClick={() => void createFullBill("Issued")}>{saving ? "Issuing…" : `Issue Now${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button></div>
+      <div className="db-submit">{!fixedProjectId && <Link className="db-btn" href="/admin/finance">Cancel</Link>}<button type="button" className="db-btn draft" data-lv-button="warning" disabled={saving || loading || !selectedProject} onClick={() => void createFullBill("Draft")}>{saving ? "Saving…" : `Save as Draft${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button><button type="button" className="db-btn primary" disabled={saving || loading || !selectedProject} onClick={() => void createFullBill("Issued")}>{saving ? "Issuing…" : `Issue Now${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button></div>
     </section>
   </div>;
 }

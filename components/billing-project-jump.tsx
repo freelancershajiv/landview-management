@@ -15,7 +15,7 @@ export default function BillingProjectJump() {
     if(summaryLoading)return;
     setSummaryLoading(true);setSummaryError("");setSummary(null);
     try{
-      const res=await fetch("/api/billing/reports-v44",{cache:"no-store",credentials:"same-origin"});
+      const res=await fetch("/api/billing/reports-v44?view=summary",{cache:"no-store",credentials:"same-origin"});
       const json=await res.json().catch(()=>null);
       if(!res.ok||!json?.success||!json.data?.summary)throw new Error(String(json?.error||"Could not load financial summary."));
       setSummary(json.data.summary);setSnapshot(json.data.snapshotAt);

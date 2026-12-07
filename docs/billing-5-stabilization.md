@@ -1,0 +1,7 @@
+# Phases 12–17: stabilization package
+Production read-only audit: 13 active service rows have discounts exceeding gross by BDT 65,500. 47 settled bills have allocation gaps BDT 494,500, including legacy imports; simple-balance differences BDT 48,000 overlap. 311 issued receipts matched effective payments, with no amount, project or token-path mismatch. No accounting data is changed. Report review flags are derived from the same canonical authority, not new receivables. Investigate historical evidence and approve exact corrections individually.
+Phase 13: receipt paths reject amount mismatches and ineffective payments; capped receipt lists fail closed. Actual authenticated print/PDF acceptance still required.
+Phase 14: project dashboard opens the selected unified billing workspace; link back to workflow/dashboard; canonical due list rejects incomplete source. Existing workflow gates are preserved.
+Phase 15: project-scoped Create Bill loads scoped statement instead of company-wide projects and billing book; refresh scoped balance after write. Overview requests summary-only response (reduces response payload, not database query cost).
+Phase 16: eliminate redundant full-book reads in embedded path; preserve compatibility routes and old historical date fields. No destructive cleanup.
+Phase 17: regression gate and CI/preview before release. Validate actual production logs and authenticated browser testing after deployment.

@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
         filters: { project_id: project.id }, order: "payment_date:desc", limit: 5000,
       }),
       selectRows("payment_receipts", {
-        select: "payment_id,receipt_code,receipt_path,status,voided_at,issued_at",
+        select: "payment_id,project_id,amount,receipt_code,receipt_path,status,voided_at,issued_at",
         filters: { project_id: project.id }, limit: 5000,
       }),
       selectRows("payment_invoice_allocations", {
@@ -69,7 +69,13 @@ export async function GET(request: NextRequest) {
       }),
     ]) as [Row[], Row[], Row[], Row[]];
 
-    const receiptsByPayment = new Map(receipts.map(row => [text(row.payment_id), row]));
+    if (payments.length >= 5000 || receipts.length >= 5000 || allocations.length >= 10000 || bills.length >= 5000) throw new Error("Receipt register incomplete.");
+    const receiptsByPayment = new Map<string,Row>();
+    for (const receipt of receipts) {
+      if (text(receipt.status).toLowerCase() !== "issued" || receipt.voided_at) continue;
+      const payment = payments.find(row => text(row.id) === text(receipt.payment_id));
+      if (payment && text(receipt.receipt_path) === text(payment.receipt_url)) receiptsByPayment.set(text(receipt.payment_id),receipt);
+    }
     const billDescriptions = new Map(bills.map(row => [text(row.bill_code), text(row.description)]));
     const allocationsByPayment = new Map<string, Row[]>();
     for (const item of allocations) {
@@ -85,8 +91,8 @@ export async function GET(request: NextRequest) {
         const receipt = receiptsByPayment.get(text(payment.id));
         const approval = text(payment.approval_status || payment.status || "Pending");
         const issued = receipt && text(receipt.status).toLowerCase() === "issued"
-          && !receipt.voided_at
-          && ["approved", "received", "paid", "verified", "complete", "completed", "posted"].includes(approval.toLowerCase());
+          && !receipt.voided_at && text(receipt.project_id) === text(payment.project_id)
+          && Math.abs(amount(receipt.amount)-amount(payment.amount)) <= .009;
         const allocationsForPayment = (allocationsByPayment.get(text(payment.id)) || []).map(row => ({
           billCode: text(row.bill_code), invoiceCode: text(row.invoice_code),
           serviceName: billDescriptions.get(text(row.bill_code)) || text(row.service_name), amount: amount(row.allocated_amount),

@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   try {
     const report = await buildBillingReportV44(request);
-    return NextResponse.json({success:true,data:report}, {
+    const data = request.nextUrl.searchParams.get("view") === "summary" ? {summary:report.summary,snapshotAt:report.snapshotAt} : report;
+    return NextResponse.json({success:true,data}, {
       headers: {
         "Cache-Control":"private, no-store, max-age=0",
         "X-Content-Type-Options":"nosniff",

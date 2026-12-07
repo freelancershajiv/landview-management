@@ -1,6 +1,7 @@
 import { DEVELOPER_CREDIT_HTML } from "@/lib/developer-credit";
 import { NextRequest, NextResponse } from "next/server";
 import { selectRows } from "@/lib/supabase-data";
+import { receivablePaymentIsEffective } from "@/lib/billing-receivable-authority";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,15 +38,14 @@ export async function GET(request: NextRequest) {
   try {
     const path = "/verify/receipt/" + token;
     const receipt = (await selectRows("payment_receipts", {
-      filters: { verification_token: token }, limit: 1,
+      select: "payment_id,project_id,receipt_code,receipt_path,status,voided_at,amount", filters: { verification_token: token }, limit: 1,
     }))[0] as Row | undefined;
     if (!receipt || receipt.receipt_path !== path ||
         text(receipt.status).toLowerCase() !== "issued" || receipt.voided_at) return unavailable();
 
-    const payment = (await selectRows("payments", { filters: { id: receipt.payment_id }, limit: 1 }))[0] as Row | undefined;
+    const payment = (await selectRows("payments", { select: "id,project_id,payment_code,receipt_url,approval_status,status,transaction_type,affects_business_balance,is_legacy_manual,amount,payment_date,payment_method,reference_no,income_category,payment_for,deposit_account,received_from,received_by,created_at", filters: { id: receipt.payment_id }, limit: 1 }))[0] as Row | undefined;
     if (!payment || text(payment.receipt_url) !== path || text(payment.project_id) !== text(receipt.project_id)) return unavailable();
-    const paymentStatus = text(payment.approval_status || payment.status).toLowerCase();
-    if (!["approved", "received", "paid", "verified", "complete", "completed", "posted"].includes(paymentStatus)) return unavailable();
+    if (!receivablePaymentIsEffective(payment) || Math.abs(num(payment.amount)-num(receipt.amount)) > .009) return unavailable();
 
     const project = (await selectRows("projects", { filters: { id: payment.project_id }, limit: 1 }))[0] as Row | undefined;
     if (!project) return unavailable();
@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       }),
     ]) as [Row[], Row[]];
 
+    if (allocations.length >= 500 || bills.length >= 5000) return unavailable(503);
     const descriptions = new Map(bills.map(b => [text(b.bill_code), text(b.description)]));
     const allocated = allocations.reduce((sum, a) => sum + num(a.allocated_amount), 0);
     const advance = Math.max(0, num(payment.amount) - allocated);

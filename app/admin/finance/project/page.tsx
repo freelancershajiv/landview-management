@@ -78,7 +78,7 @@ export default function ProjectBilling(){
       <section className="lvb5-panel lvb5-identity">
         <div><h2>{data.project.code} · {data.project.client||data.project.name}</h2><p>{[data.project.name,data.project.location].filter(Boolean).join(" · ")}</p></div>
         <details><summary>More actions</summary><div className="lvb5-menu">
-          <Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
+          <Link href={`/admin/projects/${encodeURIComponent(data.project.code)}`}>Project dashboard & workflow</Link><Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
           <Link href={link("/payment-lifecycle")}>Payment corrections & advances</Link>
           <Link href={link("/writeoffs")}>Write-offs & recoveries</Link><Link href={link("/adjustments")}>Credit / debit notes</Link>
           <Link href={link("/allocation-corrections")}>Allocation corrections</Link><Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>

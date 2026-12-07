@@ -75,7 +75,7 @@ export async function buildProjectStatementV43(request: NextRequest, requestedFi
   const [authority, receipts, adjustments, writeoffLog] = await Promise.all([
     loadReceivableAuthority({ projectId }),
     selectRows("payment_receipts", {
-      select: "payment_id,receipt_code,receipt_path,status,voided_at,project_id,issued_at",
+      select: "payment_id,receipt_code,receipt_path,status,voided_at,project_id,issued_at,amount",
       filters: { project_id: projectId }, order: "issued_at:desc", limit: 5000,
     }),
     selectRows("billing_adjustments", {
@@ -121,6 +121,7 @@ export async function buildProjectStatementV43(request: NextRequest, requestedFi
     const raw = payment.row;
     const receipt = receiptsByPayment.get(payment.paymentId);
     const verifiedPath = receipt && show(receipt.project_id) === projectId &&
+      Math.abs(money(receipt.amount)-money(payment.amount)) <= .009 &&
       verifyReceipt(receipt.receipt_path) === verifyReceipt(raw.receipt_url)
         ? verifyReceipt(receipt.receipt_path) : "";
     return {

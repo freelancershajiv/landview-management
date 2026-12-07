@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
       loadReceivableAuthority(),
     ]);
 
+    if (!authority.complete || projects.length >= 5000) throw new Error("The financial register is incomplete; outstanding balances cannot be certified.");
     const rows = (projects as Row[]).map((project) => {
       const state = authority.projects.get(text(project.id));
       if (!state) return null;
