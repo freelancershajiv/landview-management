@@ -284,6 +284,12 @@ async function handleAction(action: string, input: Record<string, unknown>) {
     throw new Error("Certificate templates support reading and updating existing records.");
   }
   if (action === "legacyBillingSummary") return await db("rpc/landview_legacy_billing_summary_v1", { method: "POST", body: "{}" });
+  if (action === "siteVisitPageSnapshot") {
+    const limit=Number(input.limit), offset=Number(input.offset);
+    if (!Number.isSafeInteger(limit)||limit<1||limit>101||!Number.isSafeInteger(offset)||offset<0||offset>1000000) throw new Error("Invalid site visit pagination.");
+    const revision=typeof input.revision==="string"&&/^[a-f0-9]{32}$/.test(input.revision)?input.revision:null;
+    return await db("rpc/landview_site_visit_page_v1", {method:"POST",body:JSON.stringify({p_limit:limit,p_offset:offset,p_revision:revision})});
+  }
   if (action === "selectRows") return await selectRowsPaged(input);
   if (action === "countRows") {
     const table = tableName(input.table);
