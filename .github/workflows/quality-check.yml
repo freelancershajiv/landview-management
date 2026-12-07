@@ -3,7 +3,7 @@ name: LAND VIEW Quality Check
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, billing-5-stabilization]
   workflow_dispatch:
 
 permissions:

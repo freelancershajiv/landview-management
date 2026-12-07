@@ -108,11 +108,14 @@ export async function buildProjectStatementV43(request: NextRequest, requestedFi
     };
   }).sort((a,b) => a.billDate.localeCompare(b.billDate) || a.billCode.localeCompare(b.billCode));
 
+  const effectivePaymentById = new Map(authority.payments.filter(payment => payment.effective && payment.projectId === projectId).map(payment => [payment.paymentId,payment]));
   const receiptsByPayment = new Map<string, Row>();
   for (const receipt of receipts) {
     const id = show(receipt.payment_id, 80);
     // The result is already newest-first. Prefer an issued, nonvoided receipt.
     if (show(receipt.status).toLowerCase() !== "issued" || receipt.voided_at) continue;
+    const payment = effectivePaymentById.get(id);
+    if (!payment || show(receipt.project_id) !== projectId || !verifyReceipt(receipt.receipt_path) || verifyReceipt(receipt.receipt_path) !== verifyReceipt(payment.row.receipt_url) || Math.abs(money(receipt.amount)-money(payment.amount)) > .009) continue;
     if (!receiptsByPayment.has(id)) receiptsByPayment.set(id, receipt);
   }
   const payments: StatementPaymentV43[] = authority.payments.filter(payment =>

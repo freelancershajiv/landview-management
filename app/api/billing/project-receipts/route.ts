@@ -70,11 +70,12 @@ export async function GET(request: NextRequest) {
     ]) as [Row[], Row[], Row[], Row[]];
 
     if (payments.length >= 5000 || receipts.length >= 5000 || allocations.length >= 10000 || bills.length >= 5000) throw new Error("Receipt register incomplete.");
+    const paymentsById = new Map(payments.map(payment => [text(payment.id), payment]));
     const receiptsByPayment = new Map<string,Row>();
     for (const receipt of receipts) {
       if (text(receipt.status).toLowerCase() !== "issued" || receipt.voided_at) continue;
-      const payment = payments.find(row => text(row.id) === text(receipt.payment_id));
-      if (payment && text(receipt.receipt_path) === text(payment.receipt_url)) receiptsByPayment.set(text(receipt.payment_id),receipt);
+      const payment = paymentsById.get(text(receipt.payment_id));
+      if (payment && verifiedPath(receipt.receipt_path) && verifiedPath(receipt.receipt_path) === verifiedPath(payment.receipt_url) && text(receipt.project_id) === text(payment.project_id) && Math.abs(amount(receipt.amount)-amount(payment.amount)) <= .009) receiptsByPayment.set(text(receipt.payment_id),receipt);
     }
     const billDescriptions = new Map(bills.map(row => [text(row.bill_code), text(row.description)]));
     const allocationsByPayment = new Map<string, Row[]>();
