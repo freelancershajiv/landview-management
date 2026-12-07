@@ -579,14 +579,20 @@ async function processSiteOutboxOnce() {
 }
 
 let siteDrainRunning=false
+let siteDrainWakePending=false
 async function drainSiteOutbox() {
   if (sendingPaused()||siteDrainRunning||!siteSession.state.sock || siteSession.state.connection !== 'open') return
   siteDrainRunning=true
-  try{for(let i=0;i<20;i+=1){if(!await processSiteOutboxOnce())break}}finally{siteDrainRunning=false}
+  try{for(let i=0;i<20;i+=1){if(!await processSiteOutboxOnce())break}}finally{
+    siteDrainRunning=false
+    if(siteDrainWakePending){siteDrainWakePending=false;scheduleSiteDrain(0)}
+  }
 }
 
-function scheduleSiteDrain(delay = 0) {
-  if (siteDrainTimer) return
+function scheduleSiteDrain(delay = 0, fallback = false) {
+  if (sendingPaused()) return
+  if (siteDrainRunning) { if (!fallback) siteDrainWakePending=true; return }
+  if (siteDrainTimer) { if (fallback) return; clearTimeout(siteDrainTimer) }
   siteDrainTimer = setTimeout(async () => {
     siteDrainTimer = null
     try { await drainSiteOutbox() }
@@ -1057,15 +1063,21 @@ async function processClientOutboxOnce() {
 }
 
 let clientDrainRunning=false
+let clientDrainWakePending=false
 async function drainClientOutbox() {
   if (sendingPaused() || clientDrainRunning || !clientSession.state.sock || clientSession.state.connection !== 'open') return
   clientDrainRunning=true
   try { for (let i = 0; i < 30; i += 1) { if (!await processClientOutboxOnce()) break } }
-  finally { clientDrainRunning=false }
+  finally {
+    clientDrainRunning=false
+    if(clientDrainWakePending){clientDrainWakePending=false;scheduleClientDrain(0)}
+  }
 }
 
-function scheduleClientDrain(delay = 0) {
-  if (clientDrainTimer) return
+function scheduleClientDrain(delay = 0, fallback = false) {
+  if (sendingPaused()) return
+  if (clientDrainRunning) { if (!fallback) clientDrainWakePending=true; return }
+  if (clientDrainTimer) { if (fallback) return; clearTimeout(clientDrainTimer) }
   clientDrainTimer = setTimeout(async () => {
     clientDrainTimer = null
     try { await drainClientOutbox() }
@@ -1252,6 +1264,7 @@ app.listen(PORT, '0.0.0.0', () => {
     siteSession.scheduleReconnect(10000)
   })
   // Wake requests and reconnect hooks remain immediate; this is only the missed-wake fallback.
-  setInterval(() => scheduleSiteDrain(0), 60000).unref()
-  setInterval(() => scheduleClientDrain(0), 60000).unref()
+  // Explicit queue wakes remain immediate; fallback covers missed wake events.
+  setInterval(() => scheduleSiteDrain(0, true), 90_000).unref()
+  setInterval(() => scheduleClientDrain(0, true), 90_000).unref()
 })
