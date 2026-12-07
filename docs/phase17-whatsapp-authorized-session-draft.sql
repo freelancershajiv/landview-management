@@ -7,7 +7,7 @@ create or replace function public.landview_whatsapp_authorized_session_v1(
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 declare item jsonb; key_id text; outcome jsonb; items jsonb := '[]'::jsonb; dispatched integer := 0;
 begin
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' or not exists (
