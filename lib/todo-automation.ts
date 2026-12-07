@@ -89,8 +89,18 @@ async function collectCandidates(rules: AutomationRule[]): Promise<Candidate[]> 
   const enabled = new Map(rules.filter((row) => row.enabled === true).map((row) => [row.rule_key, row]));
   if (!enabled.size) return [];
   const need = (key: string) => enabled.has(key);
+  // Only fields consumed by candidate rules. Full dashboard reads are unchanged.
+  const columns:Record<string,string>={
+    projects:"id,created_at,lifecycle_phase,project_code,project_name,client_name_snapshot",
+    project_service_workflows:"id,project_code,service_name,activated_at,paid_amount,status,updated_at",
+    proposals:"status,updated_at,proposal_code,client_name,project_title",
+    invoices:"id,created_at,project_id,invoice_code,due_date,status,due_amount_snapshot,amount,paid_amount_snapshot",
+    client_document_register:"created_at,status,collection_status,project_id,id,document_name,document_type,remarks",
+    project_service_documents:"created_at,archived_at,is_required,status,file_url,project_id,id,document_name,document_code,remarks,ready_to_print_at,service_workflow_id,project_code",
+    employees:"id,status",
+  };
   const fetch = async (table: string, required: boolean, order = "created_at:desc") =>
-    required ? selectRows(table, { order, limit: 5000 }) : Promise.resolve([] as Row[]);
+    required ? selectRows(table, { select:columns[table], order, limit: 5000 }) : Promise.resolve([] as Row[]);
   const [projects, workflows, proposals, invoices, docRegisters, drawings, employees] = await Promise.all([
     fetch("projects", true, "created_at:desc"),
     fetch("project_service_workflows", need("service_activated") || need("ready_to_print"), "updated_at:desc"),
@@ -200,10 +210,15 @@ async function collectCandidates(rules: AutomationRule[]): Promise<Candidate[]> 
   return all.filter((r) => r.eventKey.length > 1 && r.sourceId && r.title).sort((a,b) => a.eventAt.localeCompare(b.eventAt));
 }
 
+async function loadAutomationRules(){
+  const rules=await selectRows("todo_automation_rules",{select:"rule_key,enabled,due_days,assigned_employee_id,active_since",order:"rule_key:asc",limit:100});
+  return rules.filter(r=>r.rule_key!=="site_issue") as AutomationRule[];
+}
+
 export async function previewTodoAutomations() {
-  const state = await listAutomationDashboard();
-  const candidates = await collectCandidates(state.rules);
-  const eventRows = await selectRows("todo_automation_events", { order: "created_at:desc", limit: 5000 });
+  const rules = await loadAutomationRules();
+  const candidates = await collectCandidates(rules);
+  const eventRows = await selectRows("todo_automation_events", { select: "rule_key,event_key", order: "created_at:desc", limit: 5000 });
   const known = new Set(eventRows.map((r) => text(r.rule_key) + "|" + text(r.event_key)));
   const pending = candidates.filter((c) => !known.has(c.ruleKey + "|" + c.eventKey));
   const counts: Record<string, number> = {};
@@ -212,9 +227,11 @@ export async function previewTodoAutomations() {
 }
 
 export async function processTodoAutomations(limit = 20) {
-  const state = await listAutomationDashboard();
-  const candidates = await collectCandidates(state.rules);
-  const known = new Set(state.events.map((r) => text(r.rule_key) + "|" + text(r.event_key)));
+  const rules=await loadAutomationRules();
+  const candidates=await collectCandidates(rules);
+  if(!candidates.length)return {scanned:0,generated:0,skipped:0,errors:[]};
+  const eventRows=await selectRows("todo_automation_events",{select:"rule_key,event_key",order:"created_at:desc",limit:5000});
+  const known = new Set(eventRows.map((r) => text(r.rule_key) + "|" + text(r.event_key)));
   let generated = 0, skipped = 0;
   const errors: Array<{ ruleKey: string; eventKey: string; error: string }> = [];
   for (const c of candidates) {

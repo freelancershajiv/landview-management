@@ -58,6 +58,12 @@ export async function supabaseGateway(action: string, input: Row = {}, timeoutMs
 export async function selectRows(table: string, options: Row = {}) {
   return (await supabaseGateway("selectRows", { table, ...options })) as Row[];
 }
+// Preserve the legacy count ceiling; exact counts avoid transferring one row per record.
+async function cappedRowCount(table: string, limit: number) {
+  const result = await supabaseGateway("countRows", { table, select: "id" });
+  if (!Number.isSafeInteger(result?.count) || result.count < 0) throw new Error("Invalid row count from data gateway.");
+  return Math.min(result.count, limit);
+}
 export async function upsertRows(table: string, rows: Row | Row[], onConflict?: string) {
   return (await supabaseGateway("upsertRows", { table, rows: Array.isArray(rows) ? rows : [rows], onConflict })) as Row[];
 }
@@ -194,13 +200,43 @@ async function employeeMaps() {
   const employees = await selectRows("employees", { select: "id,employee_code", limit: 1000 });
   return { byId: new Map(employees.map(e => [e.id, e.employee_code])) };
 }
-async function billTotals() {
-  const bills = (await selectRows("bills", { select: "project_id,status,net_amount,amount,discount", limit: 5000 })).filter(effectiveBill);
+async function billTotals(projectId?: string) {
+  const bills = (await selectRows("bills", { select: "project_id,status,net_amount,amount,discount", ...(projectId ? { filters: { project_id: projectId } } : {}), limit: 5000 })).filter(effectiveBill);
   const map = new Map<string, number>();
   for (const b of bills) map.set(b.project_id, (map.get(b.project_id) || 0) + num(b.net_amount ?? (num(b.amount)-num(b.discount))));
   return { bills, map };
 }
 
+// The grouped RPC retains the legacy effective-record policy. Receivable authority remains separate.
+async function dashboardBillingSummary() {
+  let result: Row;
+  try {
+    result = await supabaseGateway("legacyBillingSummary");
+  } catch (error) {
+    // Compatibility during a rolling gateway deployment; do not mask other errors.
+    if (!/Unsupported Supabase data action: legacyBillingSummary/.test(String(error))) throw error;
+    const [{ bills, map }, payments] = await Promise.all([
+      billTotals(), selectRows("payments", {select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000}),
+    ]);
+    const valid = payments.filter(effectivePayment);
+    return { map, billCount: bills.length, paymentCount: valid.length,
+      totalBill: bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0),
+      totalPaid: valid.reduce((s,p)=>s+num(p.amount),0) };
+  }
+  if (!result || !Array.isArray(result.projects) ||
+      !Number.isSafeInteger(result.billCount) || result.billCount < 0 ||
+      !Number.isSafeInteger(result.paymentCount) || result.paymentCount < 0 ||
+      typeof result.totalBill !== "number" || !Number.isFinite(result.totalBill) ||
+      typeof result.totalPaid !== "number" || !Number.isFinite(result.totalPaid)) {
+    throw new Error("Invalid billing summary from data gateway.");
+  }
+  const map = new Map<string,number>();
+  for (const row of result.projects) {
+    if (!row || typeof row.project_id !== "string" || typeof row.billed !== "number" || !Number.isFinite(row.billed) || map.has(row.project_id)) throw new Error("Invalid project billing summary.");
+    map.set(row.project_id,row.billed);
+  }
+  return {map, billCount:result.billCount as number, paymentCount:result.paymentCount as number, totalBill:result.totalBill as number, totalPaid:result.totalPaid as number};
+}
 function projectFromInput(input: Row, existing: Row = {}) {
   const projectId = normalizeProjectCode(pick(input,"Project_ID","projectId","project_id","project_code") || existing.project_code);
   if (!projectId) throw new Error("Project_ID is required and must use the LV-### format.");
@@ -288,14 +324,12 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
   const requiredPermission = ACTION_PERMISSIONS[action];
   if (requiredPermission) await requireWorkspacePermission(user, requiredPermission);
   if (action === "getDashboard") {
-    const [{projects}, employees, documents, {bills,map}, payments] = await Promise.all([projectMaps(), selectRows("employees",{select:"id",limit:1000}), selectRows("documents",{select:"id",limit:5000}), billTotals(), selectRows("payments",{select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000})]);
-    const validPayments = payments.filter(effectivePayment);
-    const totalBill = bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0), totalPaid = validPayments.reduce((s,p)=>s+num(p.amount),0);
+    const [{projects}, employees, documents, {map,totalBill,totalPaid}] = await Promise.all([projectMaps(), cappedRowCount("employees",1000), cappedRowCount("documents",5000), dashboardBillingSummary()]);
     const active = projects.filter(p=>currentProjectStage(p)!=="Completed");
-    return { user, stats: { projectCount: projects.length, activeProjectCount: active.length, employeeCount: employees.length, documentCount: documents.length, totalBill, totalPaid, pendingPayments: Math.max(0,totalBill-totalPaid) }, recentProjects: projects.sort((a,b)=>text(b.updated_at).localeCompare(text(a.updated_at))).slice(0,8).map(p=>projectLegacy(p,map.get(p.id)||0)) };
+    return { user, stats: { projectCount: projects.length, activeProjectCount: active.length, employeeCount: employees, documentCount: documents, totalBill, totalPaid, pendingPayments: Math.max(0,totalBill-totalPaid) }, recentProjects: projects.sort((a,b)=>text(b.updated_at).localeCompare(text(a.updated_at))).slice(0,8).map(p=>projectLegacy(p,map.get(p.id)||0)) };
   }
   if (action === "getProjects") {
-    const [{projects}, {map}] = await Promise.all([projectMaps(), billTotals()]);
+    const [{projects}, {map}] = await Promise.all([projectMaps(), dashboardBillingSummary()]);
     if (role === "employee") {
       const emp = await employeeRow(employeeCodeOf(user));
       const assignments = await selectRows("project_employees", { filters: { employee_id: emp.id, active: true }, limit: 5000 });
@@ -305,7 +339,7 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
     return projects.map(p=>projectLegacy(p,map.get(p.id)||0));
   }
   if (action === "getProject") {
-    const p = await projectRow(input.projectId || input.Project_ID); const {map}=await billTotals(); return projectLegacy(p,map.get(p.id)||0);
+    const p = await projectRow(input.projectId || input.Project_ID); const {map}=await billTotals(p.id); return projectLegacy(p,map.get(p.id)||0);
   }
   if (action === "getEmployees") return (await selectRows("employees",{order:"display_order:asc",limit:1000})).map(employeeLegacy);
   if (action === "getProjectEmployees") {
@@ -321,11 +355,11 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
     return rows.map(r=>visitLegacy(r,byId.get(r.project_id)||"",empMap.get(r.employee_id)||""));
   }
   if (action === "getBillingDashboard") {
-    const [projects,{bills},payments]=await Promise.all([selectRows("projects",{select:"id",limit:5000}),billTotals(),selectRows("payments",{select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000})]); const valid=payments.filter(effectivePayment); const totalBill=bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0),totalPaid=valid.reduce((s,p)=>s+num(p.amount),0);
+    const [projects,{billCount,paymentCount,totalBill,totalPaid}]=await Promise.all([cappedRowCount("projects",5000),dashboardBillingSummary()]);
     const { loadReceivableAuthority } = await import("@/lib/billing-receivable-authority");
     const authority = await loadReceivableAuthority();
     if (!authority.complete) throw new Error("Receivable ledger is incomplete.");
-    return {projectCount:projects.length,billCount:bills.length,paymentCount:valid.length,totalBill,totalPaid,pending:authority.totals.due};
+    return {projectCount:projects,billCount,paymentCount,totalBill,totalPaid,pending:authority.totals.due};
   }
   if (action === "getProjectBilling") { const r=await getProjectBilling(input.projectId||input.Project_ID); return {projectId:r.projectId,bills:r.bills,payments:r.payments,totalBill:r.totalBill,totalPaid:r.totalPaid,due:r.due}; }
   if (action === "getBillingRecords") { const r=await getProjectBilling(input.projectId||input.Project_ID); const cat=text(input.category).toLowerCase(); return !cat?r.bills:r.bills.filter((b:Row)=>categoryOf(b).toLowerCase().includes(cat)); }
