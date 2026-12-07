@@ -133,8 +133,8 @@ test("receipt list shares canonical effective-payment exclusions and supports di
 });
 
 test("user interface connects statement, payments, verified receipts and document actions",()=>{
-  assert.match(nav,/href: "\/admin\/billing\/project-statement"/);
-  assert.match(jump,/\/admin\/billing\/project-statement\?fileId=/);
+  assert.match(read("app/admin/finance/project/page.tsx"),/link\("\/project-statement"\)/);
+  assert.match(jump,/\/admin\/billing\/project\?fileId=/);
   assert.match(page,/\/api\/billing\/project-statement\?projectId=/);
   assert.match(page,/\/api\/billing\/project-statement-print\?projectId=/);
   assert.match(page,/downloadProjectStatementPdfV43/);

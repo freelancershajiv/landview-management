@@ -381,6 +381,7 @@ export default function ProjectBillingPage() {
 
   async function fetchFreshBilling(id: string) {
     const bundle = await loadProjectBillingBundle(id);
+    if (normalizeFileId(bundle.projectId) !== id) throw new Error("The billing response belongs to a different project.");
     const billing = attachCanonicalBillAmounts(
       buildSheetInvoices(bundle.sheets, id, { useCollectibleDue: true }),
       bundle.sheets,
@@ -395,6 +396,7 @@ export default function ProjectBillingPage() {
       const fresh = await fetchFreshBilling(id);
       if (version !== request.current) return;
       const billing = fresh.billing;
+      if (normalizeFileId(billing.id) !== id) throw new Error("Invoice project does not match the selected file.");
       setCommercial(fresh.commercial || null);
       setReconciliation(fresh.reconciliation || null);
       saveBillingSnapshot(id, billing);

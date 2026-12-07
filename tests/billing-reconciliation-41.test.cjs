@@ -99,7 +99,7 @@ test("Reconciliation API is read-only except audit decision records", () => {
 });
 
 test("Reconciliation UI provides queue, mobile cards, case history, and safe review actions", () => {
-  assert.match(nav, /href: "\/admin\/billing\/reconciliation"/);
+  assert.match(nav, /root\+"\/reconciliation"/);
   assert.match(layout, /<BillingNavigation \/>/);
   assert.match(page, /\/api\/billing\/reconciliation-41/);
   assert.match(page, /r41-mobile/);
