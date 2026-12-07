@@ -77,15 +77,17 @@ async function batchFingerprint(payload: Record<string, unknown>) {
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export default function DirectFullBillWorkspace() {
+export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }: { fixedProjectId?: string; onBusyChange?: (busy: boolean) => void } = {}) {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [book, setBook] = useState<BillingBookData | null>(null);
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(fixedProjectId || "");
   const [billDate, setBillDate] = useState(today());
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<ServiceLine[]>(freshLines);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
+  useEffect(() => { onBusyChange?.(saving); }, [saving, onBusyChange]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [savedProjectId, setSavedProjectId] = useState("");
@@ -105,7 +107,7 @@ export default function DirectFullBillWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
-    const queryId = normalizeProjectId(new URLSearchParams(window.location.search).get("fileId") || "");
+    const queryId = normalizeProjectId(fixedProjectId || new URLSearchParams(window.location.search).get("fileId") || "");
     if (queryId) setProjectId(queryId);
     try {
       const stored = window.sessionStorage.getItem("lv-billing-full-batch-v4");
@@ -124,7 +126,7 @@ export default function DirectFullBillWorkspace() {
       .catch((err: unknown) => { if (!cancelled) setError(err instanceof Error ? err.message : "Could not load projects and billing history."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [fixedProjectId]);
 
   const projectOptions = useMemo(() => projects.map((project) => {
     const id = normalizeProjectId(field(project, ["Project_ID", "Project ID", "ProjectId"]));
@@ -178,7 +180,9 @@ export default function DirectFullBillWorkspace() {
   function deleteLine(id: string) { setLines((current) => current.filter((line) => line.id !== id)); }
   function restoreStandardServices() { setLines(freshLines()); setError(""); }
   async function createFullBill(status: BillState) {
+    if (submitting.current || saving) return;
     const normalizedId = normalizeProjectId(projectId);
+    if (fixedProjectId && normalizedId !== fixedProjectId) { setError("Project selection changed. Reopen the billing workspace."); return; }
     if (!normalizedId || !selectedProject) { setError("Choose a valid existing LAND VIEW File ID / project first."); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(billDate)) { setError("Choose a valid bill date."); return; }
     if (!activeLines.length) { setError("Enter a rate/quantity or flat amount for at least one service."); return; }
@@ -192,6 +196,7 @@ export default function DirectFullBillWorkspace() {
       if (discount < 0 || discount > pricing.gross) { setError(`Discount for ${line.service} must be between zero and the gross amount.`); return; }
     }
 
+    submitting.current = true;
     setSaving(true); setError(""); setMessage(""); setSavedProjectId(""); setSavedState("");
     try {
       const payload = {
@@ -225,9 +230,10 @@ export default function DirectFullBillWorkspace() {
         : `Full bill saved atomically: ${result.count} service rows ${status === "Draft" ? "drafted" : "issued"}. All rows succeeded in one transaction.`);
       const updatedBook = await landViewApi.getBillingBook().catch(() => null);
       if (updatedBook) setBook(updatedBook);
+      setLines(freshLines()); setNotes("");
     } catch (err) {
       setError(`${err instanceof Error ? err.message : "Could not save the full bill."} Check the project Bill Manager; use the same unchanged batch to safely retry.`);
-    } finally { setSaving(false); }
+    } finally { submitting.current = false; setSaving(false); }
   }
 
   return <div className="direct-bill-page">
@@ -240,8 +246,8 @@ export default function DirectFullBillWorkspace() {
       <button type="button" className="db-btn" onClick={startNewBatchAfterReview} disabled={saving}>Start different batch after review</button>
     </section>}
     <header className="db-head">
-      <div><small>LAND VIEW / CLIENT BILLING</small><h1>Direct / Full Bill</h1><p className="db-help">Save every service row together in one atomic database transaction. A failed insert rolls back all rows; repeated submissions reuse a unique batch ID.</p></div>
-      <div className="db-actions"><Link className="db-btn" href="/admin/billing">← Billing Home</Link>{savedProjectId && <Link className="db-btn primary" href={savedState === "Draft" ? `/admin/finance/full-bill-editor?fileId=${encodeURIComponent(savedProjectId)}` : `/admin/finance/invoices?fileId=${encodeURIComponent(savedProjectId)}`}>{savedState === "Draft" ? "Review draft" : "Open invoice"}</Link>}</div>
+      <div><small>LAND VIEW / CLIENT BILLING</small><h1>Create Bill</h1><p className="db-help">Save every service row together in one atomic database transaction. A failed insert rolls back all rows; repeated submissions reuse a unique batch ID.</p></div>
+{!fixedProjectId && <div className="db-actions"><Link className="db-btn" href="/admin/billing">← Billing Home</Link>{savedProjectId && <Link className="db-btn primary" href={savedState === "Draft" ? `/admin/finance/full-bill-editor?fileId=${encodeURIComponent(savedProjectId)}` : `/admin/finance/invoices?fileId=${encodeURIComponent(savedProjectId)}`}>{savedState === "Draft" ? "Review draft" : "Open invoice"}</Link>}</div>}
     </header>
 
     <div className="db-note"><strong>One pricing model everywhere.</strong> Every service can be entered as Quantity × Rate or Flat Amount. Other Services default to Quantity × Rate, so Soil Test, Survey, Municipality work and similar items can carry proper quantities.</div>
@@ -251,7 +257,7 @@ export default function DirectFullBillWorkspace() {
     <section className="db-panel">
       <h2>Client / Project</h2>
       <div className="db-grid">
-        <div className="db-field full"><label>File ID / Project</label><input list="direct-bill-project-list" value={projectId} disabled={loading || saving} onChange={(event) => { setProjectId(event.target.value); setSavedProjectId(""); setSavedState(""); }} onBlur={() => setProjectId(normalizeProjectId(projectId))} placeholder={loading ? "Loading projects…" : "e.g. LV-199"}/><datalist id="direct-bill-project-list">{projectOptions.map((project) => <option key={project.id} value={project.id}>{project.clientName || project.projectName || project.id}</option>)}</datalist></div>
+        <div className="db-field full"><label>File ID / Project</label><input list="direct-bill-project-list" value={projectId} disabled={!!fixedProjectId || loading || saving} onChange={(event) => { setProjectId(event.target.value); setSavedProjectId(""); setSavedState(""); }} onBlur={() => setProjectId(normalizeProjectId(projectId))} placeholder={loading ? "Loading projects…" : "e.g. LV-199"}/><datalist id="direct-bill-project-list">{projectOptions.map((project) => <option key={project.id} value={project.id}>{project.clientName || project.projectName || project.id}</option>)}</datalist></div>
         {selectedProject ? <div className="db-project"><div><span>Client</span><strong>{selectedProject.clientName || "—"}</strong></div><div><span>Project</span><strong>{selectedProject.projectName || "—"}</strong></div><div><span>Phone</span><strong>{selectedProject.phone || "—"}</strong></div><div><span>Status / Stage</span><strong>{selectedProject.status || "—"}</strong></div><div style={{gridColumn:"1/-1"}}><span>Address</span><strong>{selectedProject.address || "—"}</strong></div></div> : projectId && !loading ? <div className="db-note error" style={{gridColumn:"1/-1",margin:0}}>No existing project matches {normalizeProjectId(projectId)}.</div> : null}
         <div className="db-field"><label>Bill date</label><input type="date" value={billDate} disabled={saving} onChange={(event) => setBillDate(event.target.value)}/></div>
         <div className="db-field"><label>Billing type</label><input value="Full Bill · Direct Billing" disabled/></div>
@@ -261,19 +267,19 @@ export default function DirectFullBillWorkspace() {
 
     <section className="db-panel">
       <h2>Complete Service Billing</h2>
-      <div className="db-table"><table><thead><tr><th>Category</th><th>Service / Description</th><th>Entry Type</th><th>Qty</th><th>Rate / Flat BDT</th><th>Gross</th><th>Service discount (৳)</th><th>Net</th><th>Action</th></tr></thead><tbody>{lines.map((line) => {
+      <div className="db-table lvb5-edit-table"><table><thead><tr><th>Category</th><th>Service / Description</th><th>Entry Type</th><th>Qty</th><th>Rate / Flat BDT</th><th>Gross</th><th>Service discount (৳)</th><th>Net</th><th>Action</th></tr></thead><tbody>{lines.map((line) => {
         const pricing = pricingFor(line);
         const discount = Math.max(0, numberValue(line.discount));
         return <tr key={line.id}>
-          <td><select value={line.category} disabled={saving || Boolean(serviceDefinition(line.service))} onChange={(event) => updateCategory(line.id, event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
-          <td className="db-service"><input list="direct-full-service-list" value={line.service} disabled={saving} onChange={(event) => updateService(line.id, event.target.value)}/></td>
-          <td className="db-mode"><select value={line.entryMode} disabled={saving} onChange={(event) => updateLine(line.id, { entryMode: event.target.value as BillEntryMode })}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select></td>
-          <td className="db-qty"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={saving || line.entryMode === "flat_amount"} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="1"/></td>
-          <td className="db-money"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.amount} disabled={saving} onChange={(event) => updateLine(line.id, line.entryMode === "quantity_rate" ? { unitPrice: event.target.value } : { amount: event.target.value })} placeholder="0"/></td>
-          <td className="db-gross"><strong>{money(pricing.gross)}</strong></td>
-          <td className="db-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={saving} onChange={(event) => updateLine(line.id, { discount: event.target.value })} placeholder="0"/></td>
-          <td className="db-gross"><strong>{money(Math.max(0, pricing.gross - discount))}</strong></td>
-          <td><button type="button" className="db-delete" data-lv-button="danger" disabled={saving} onClick={() => deleteLine(line.id)}>Delete</button></td>
+          <td data-label="Category"><select value={line.category} disabled={saving || Boolean(serviceDefinition(line.service))} onChange={(event) => updateCategory(line.id, event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
+          <td data-label="Service / description" className="db-service"><input list="direct-full-service-list" value={line.service} disabled={saving} onChange={(event) => updateService(line.id, event.target.value)}/></td>
+          <td data-label="Entry type" className="db-mode"><select value={line.entryMode} disabled={saving} onChange={(event) => updateLine(line.id, { entryMode: event.target.value as BillEntryMode })}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select></td>
+          <td data-label="Quantity" className="db-qty"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={saving || line.entryMode === "flat_amount"} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="1"/></td>
+          <td data-label="Rate / flat amount" className="db-money"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.amount} disabled={saving} onChange={(event) => updateLine(line.id, line.entryMode === "quantity_rate" ? { unitPrice: event.target.value } : { amount: event.target.value })} placeholder="0"/></td>
+          <td data-label="Gross" className="db-gross"><strong>{money(pricing.gross)}</strong></td>
+          <td data-label="Service discount" className="db-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={saving} onChange={(event) => updateLine(line.id, { discount: event.target.value })} placeholder="0"/></td>
+          <td data-label="Net" className="db-gross"><strong>{money(Math.max(0, pricing.gross - discount))}</strong></td>
+          <td data-label="Action"><button type="button" className="db-delete" data-lv-button="danger" disabled={saving} onClick={() => deleteLine(line.id)}>Delete</button></td>
         </tr>;
       })}</tbody></table></div>
       <datalist id="direct-full-service-list">{BILL_SERVICE_CATALOG.map((item) => <option key={item.service} value={item.service}/>)}</datalist>
@@ -285,10 +291,10 @@ export default function DirectFullBillWorkspace() {
         <div className="db-stat db-paid"><span>Payments received</span><strong>{money(existingPaid)}</strong></div>
         <div className="db-stat"><span>This full bill</span><strong>{money(netTotal)}</strong></div>
         <div className="db-stat"><span>Gross / Discount</span><strong>{money(grossTotal)} / {money(discountTotal)}</strong></div>
-        <div className="db-stat db-due"><span>Projected due</span><strong>{money(projectedDue)}</strong></div>
+{!fixedProjectId && <div className="db-stat db-due"><span>Estimated due (before offsets)</span><strong>{money(projectedDue)}</strong></div>}
       </div>
-      <p className="db-help">Projected due = existing net billed + this full bill − all payments already recorded for the project. A Draft lets you review/edit quantity, rate and discount before it becomes an issued financial document.</p>
-      <div className="db-submit"><Link className="db-btn" href="/admin/finance">Cancel</Link><button type="button" className="db-btn draft" data-lv-button="warning" disabled={saving || loading} onClick={() => void createFullBill("Draft")}>{saving ? "Saving…" : `Save as Draft${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button><button type="button" className="db-btn primary" disabled={saving || loading} onClick={() => void createFullBill("Issued")}>{saving ? "Issuing…" : `Issue Now${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button></div>
+      <p className="db-help">{!fixedProjectId && "Estimated due excludes project-level offsets. "}Save a draft to review service amounts and discounts before issuing.</p>
+      <div className="db-submit">{!fixedProjectId && <Link className="db-btn" href="/admin/finance">Cancel</Link>}<button type="button" className="db-btn draft" data-lv-button="warning" disabled={saving || loading} onClick={() => void createFullBill("Draft")}>{saving ? "Saving…" : `Save as Draft${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button><button type="button" className="db-btn primary" disabled={saving || loading} onClick={() => void createFullBill("Issued")}>{saving ? "Issuing…" : `Issue Now${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button></div>
     </section>
   </div>;
 }

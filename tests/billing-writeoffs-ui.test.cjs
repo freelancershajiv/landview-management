@@ -13,9 +13,10 @@ const rewrite = read("next.config.ts");
 
 test("write-off UI is reachable from billing overview, navigation and both Due Bills views", () => {
   assert.match(rewrite, /source: "\/admin\/billing\/:path\*", destination: "\/admin\/finance\/:path\*"/);
-  assert.match(nav, /\/admin\/billing\/writeoffs/);
+  assert.match(read("app/admin/finance/project/page.tsx"), /link\("\/writeoffs"\)/);
   assert.match(layout, /<BillingNavigation\s*\/>/);
-  assert.equal((due.match(/\/admin\/billing\/writeoffs\?fileId=/g) || []).length, 2);
+  assert.equal((due.match(/\/admin\/billing\/project\?fileId=/g) || []).length, 2);
+  assert.doesNotMatch(due, /\/admin\/billing\/writeoffs\?fileId=/);
 });
 
 test("write-off and recovery use separate audited API actions with confirmations and idempotency", () => {

@@ -136,10 +136,9 @@ export default function BillingReports44() {
  @media(max-width:650px){.br44 h1{font-size:23px}.br44-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.br44-kpi strong{font-size:17px}.br44-band{grid-template-columns:94px 1fr 92px;gap:6px;font-size:10px}.br44-band strong{font-size:10px}.br44-months{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.br44-month strong{font-size:9px}.br44-actions,.br44-filters{width:100%}.br44-actions>*{flex:1}.br44-filters label{flex:1 1 130px}.br44-filters input[type=search]{min-width:0;font-size:16px}}
  `}</style>
  <header className="br44-head">
- <div><span className="br44-eyebrow">LAND VIEW / BILLING 4.4</span><h1>Financial Reports & Receivable Aging</h1>
+ <div><h1>Financial Reports</h1>
  <p>Current client billing KPIs, monthly collections and invoice-age indicators from the canonical finance ledger.</p></div>
  <div className="br44-actions">
- <Link href="/admin/billing/project-statement" className="br44-button">Project Statements</Link>
  <button type="button" disabled={loading} onClick={()=>void load()}>{loading?"Refreshing…":"Refresh report"}</button>
  {report&&<a className="br44-button primary" href={printUrl} target="_blank" rel="noopener noreferrer">Print / Save PDF</a>}
  </div>
@@ -213,17 +212,17 @@ export default function BillingReports44() {
     <td className="right">{money(p.openInvoicesBeforeOffsets)}</td>
     <td className="right">{money(p.aging["0_30"])}</td><td className="right">{money(p.aging["31_60"])}</td>
     <td className="right">{money(p.aging["61_90"])}</td><td className="right">{money(p.aging["91_plus"])}</td><td className="right">{money(p.aging.undated)}</td>
-    <td><Link href={"/admin/billing/project-statement?fileId="+encodeURIComponent(p.projectCode)}>Open statement</Link></td>
+    <td><Link href={"/admin/billing/project?fileId="+encodeURIComponent(p.projectCode)}>Open billing</Link></td>
    </tr>)}</tbody></table></div>
   {!projects.length&&<p className="br44-empty">No projects match the filters.</p>}
  </section>
  <section className="br44-panel">
-  <h2>Data quality and report definitions</h2>
+  <details><summary style={{cursor:"pointer",fontWeight:700}}>Data quality and report definitions</summary>
   <div className="br44-note"><strong>Invoice aging:</strong> {report.methodology.aging}</div>
   <div className="br44-note"><strong>Monthly receipts:</strong> {report.methodology.collections}</div>
   <div className="br44-note"><strong>Collectible due:</strong> {report.methodology.due}</div>
   <p>Invoices with recorded due dates among currently open items: {summary.invoiceDueDatePresentCount}. Invoice dates taken from the bill date instead: {summary.invoiceDateFallbackCount}. Payments with no usable date: {summary.undatedPaymentCount} ({money(summary.undatedPaymentAmount)}), excluded from monthly charts but included in all-time totals. Open invoices with unverified October 25, 2026 migration issue dates: {summary.unverifiedImportDateCount} ({money(summary.unverifiedImportDateAmount)}), classified as undated for aging until an original billing date is verified.</p>
- </section>
+ </details></section>
  </>}
  </main>;
 }

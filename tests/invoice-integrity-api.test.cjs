@@ -33,7 +33,7 @@ test("integrity page is available from canonical Billing 4.0 navigation", () => 
   const layout = read("app/admin/finance/layout.tsx");
   const navigation = read("components/billing-navigation.tsx");
   assert.match(layout, /<BillingNavigation \/>/);
-  assert.match(navigation, /href: "\/admin\/billing\/integrity"/);
+  assert.match(navigation, /root\+"\/integrity"/);
   assert.match(page, /fetch\("\/api\/billing\/integrity"/);
 });
 

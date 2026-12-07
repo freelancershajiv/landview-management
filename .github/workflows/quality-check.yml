@@ -48,6 +48,9 @@ jobs:
       - name: Lint new invoice 3.2 modules
         run: npx eslint lib/invoice-correction-policy.ts app/api/billing/allocation-corrections/route.ts app/admin/finance/allocation-corrections/page.tsx
 
+      - name: Billing 5.0 project lock and allocation gate
+        run: node --test tests/billing-v5-integrated-forms.test.cjs tests/billing-v5-allocation.test.cjs tests/billing-v5-responsive.test.cjs
+
       - name: Billing V4 migration-free reliability gate
         run: node --test tests/billing-v4-reliability.test.cjs
 

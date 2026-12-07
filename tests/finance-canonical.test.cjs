@@ -72,7 +72,7 @@ test("invoice API never falls back to deleted finance worksheets", () => {
 
 test("billing money writes use a one-attempt dedicated gateway", () => {
   const gateway = read("app/api/billing/write/route.ts");
-  const page = read("app/admin/finance/service-payments/page.tsx");
+  const page = read("app/admin/finance/service-payments/receive-payment.tsx");
   assert.equal((gateway.match(/await handleLandviewDataAction\(action,/g)||[]).length, 1);
   assert.match(gateway, /billing_request_fingerprint/);
   assert.equal(gateway.includes("for (let attempt"), false);

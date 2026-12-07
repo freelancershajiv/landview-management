@@ -116,7 +116,7 @@ test("Invoice Center supports search, status/category/date filters and safe CSV 
   assert.match(page, /setToDate\(/);
   assert.match(page, /csvCell/);
   assert.match(page, /formula/i);
-  assert.match(page, /\/admin\/finance\/invoices\?fileId=/);
+  assert.match(page, /\/admin\/billing\/project\?fileId=/);
 });
 
 test("weekly reminder schedule is configured without enabling external messages", () => {

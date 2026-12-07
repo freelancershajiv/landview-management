@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { BillingDocumentScope } from "@/components/billing-document-scope";
 import { landViewApi, type FinanceSheetData } from "@/lib/api";
 import {
   buildSheetInvoices,
@@ -300,7 +301,10 @@ async function loadProjectBillingBundle(id: string): Promise<ProjectBillingBundl
 }
 
 export default function ProjectBillingPage() {
-  const [fileId, setFileId] = useState("");
+  const scope = useContext(BillingDocumentScope);
+  const fixedProjectId=scope?.projectId;
+  const onBusyChange=scope?.onBusyChange;
+  const [fileId, setFileId] = useState(fixedProjectId || "");
   const [result, setResult] = useState<SheetInvoices | null>(null);
   const [commercial, setCommercial] = useState<ProjectBillingBundle["commercial"]>(null);
   const [reconciliation, setReconciliation] = useState<InvoicePaymentReconciliation | null>(null);
@@ -322,8 +326,10 @@ export default function ProjectBillingPage() {
   const [fileListLoading, setFileListLoading] = useState(true);
   const [fileListError, setFileListError] = useState("");
   const request = useRef(0);
+  useEffect(()=>{onBusyChange?.(busy || refreshing || generatingSingleBill || archivingStatement || !!singleBillPrint || dueOnly);},[onBusyChange,busy,refreshing,generatingSingleBill,archivingStatement,singleBillPrint,dueOnly]);
 
   useEffect(() => {
+    if (fixedProjectId) {setFileListLoading(false);return;}
     let active = true;
     async function loadProjects() {
       setFileListLoading(true); setFileListError("");
@@ -342,7 +348,7 @@ export default function ProjectBillingPage() {
     }
     void loadProjects();
     return () => { active = false; };
-  }, []);
+  }, [fixedProjectId]);
 
   async function loadInvoiceHistory(file: string) {
     try {
@@ -375,6 +381,7 @@ export default function ProjectBillingPage() {
 
   async function fetchFreshBilling(id: string) {
     const bundle = await loadProjectBillingBundle(id);
+    if (normalizeFileId(bundle.projectId) !== id) throw new Error("The billing response belongs to a different project.");
     const billing = attachCanonicalBillAmounts(
       buildSheetInvoices(bundle.sheets, id, { useCollectibleDue: true }),
       bundle.sheets,
@@ -389,6 +396,7 @@ export default function ProjectBillingPage() {
       const fresh = await fetchFreshBilling(id);
       if (version !== request.current) return;
       const billing = fresh.billing;
+      if (normalizeFileId(billing.id) !== id) throw new Error("Invoice project does not match the selected file.");
       setCommercial(fresh.commercial || null);
       setReconciliation(fresh.reconciliation || null);
       saveBillingSnapshot(id, billing);
@@ -407,15 +415,15 @@ export default function ProjectBillingPage() {
 
   async function openBilling(rawId: string) {
     const id = normalizeFileId(rawId);
-    if (!id) return setError("Select a project from File List or enter a File ID such as LV-209.");
+    if (!id || (fixedProjectId && normalizeFileId(fixedProjectId) !== id)) return setError("Select the correct project before generating invoices.");
     const version = ++request.current;
-    setFileId(`LV-${id}`);
+    setFileId(fixedProjectId || `LV-${id}`);
     setReconciliation(null);
     setError(""); setVerificationUrl(""); setVerificationError("");
     setSingleBillOpen(false); setSingleBillSelection(""); setSingleBillPrint(null);
             setSingleBillVerificationUrl(""); setInvoiceHistory([]); setInvoiceRevisions([]);
 
-    const snapshot = readBillingSnapshot(id);
+    const snapshot = fixedProjectId ? null : readBillingSnapshot(id);
     if (snapshot) {
       setResult(snapshot); setBusy(false); setRefreshing(true);
       void createVerification(snapshot, version);
@@ -534,7 +542,7 @@ export default function ProjectBillingPage() {
   }
 
   useEffect(() => {
-    const requested = normalizeFileId(new URLSearchParams(window.location.search).get("fileId") || "");
+    const requested = normalizeFileId(fixedProjectId || new URLSearchParams(window.location.search).get("fileId") || "");
     if (requested) void openBilling(requested);
     // Open-on-arrival is intentionally a one-time action for Billing → Open links.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -547,15 +555,13 @@ export default function ProjectBillingPage() {
     <div className={styles.workspace}>
       <div className={styles.header}>
         <div>
-          <Link className="lv-invoice-back" href="/admin/billing">← Billing</Link>
+          {!fixedProjectId && <Link className="lv-invoice-back" href="/admin/billing">← Billing</Link>}
           <span className={styles.eyebrow}>LAND VIEW / BILLING</span>
-          <h1>LV-Auto Invoice</h1>
-          <p>Select a project from Billing → File List and generate its live billing statement.</p>
+          <h1>Invoice</h1>
+          <p>{fixedProjectId ? "Generate documents for "+fixedProjectId : "Select a project to generate its current billing documents."}</p>
         </div>
         {result && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-            <EmailInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
-            <WhatsAppInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
             <button className={styles.printButton} type="button" onClick={openSingleBillGenerator} disabled={singleBillPrint !== null || refreshing || generatingSingleBill}>
               {refreshing ? "Refreshing Bills…" : singleBillPrint ? "Generating Single Bill…" : "Generate Single Bill"}
             </button>
@@ -564,15 +570,19 @@ export default function ProjectBillingPage() {
                 {dueOnly ? "Generating Due Bill…" : "Generate Due Bill"}
               </button>
             )}
+            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await printBillingPdf(result); })()} disabled={singleBillPrint !== null || archivingStatement}>Print / Save PDF</button>
+            <details className="lvb5-invoice-tools"><summary>More document options</summary><div style={{display:"flex",gap:8,flexWrap:"wrap",padding:"8px 0"}}>
             <button className={styles.printButton} type="button" onClick={() => { try { openBillingPreviewV4(result, billingPdfTitle(result)); } catch (error) { setError(error instanceof Error ? error.message : "Could not open A4 preview."); } }} disabled={singleBillPrint !== null || archivingStatement}>A4 Preview</button>
             <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingPdfV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not download PDF."))} disabled={singleBillPrint !== null || archivingStatement}>Download PDF</button>
-            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await printBillingPdf(result); })()} disabled={singleBillPrint !== null || archivingStatement}>Print / Save PDF</button>
             <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await saveBillingJpg(result); })().catch((error) => setError(error instanceof Error ? error.message : "Could not save JPG."))} disabled={singleBillPrint !== null || archivingStatement}>Save JPG</button>
+            <EmailInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
+            <WhatsAppInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
+            </div></details>
           </div>
         )}
       </div>
 
-      <form className={styles.lookup} onSubmit={load}>
+      {!fixedProjectId && <form className={styles.lookup} onSubmit={load}>
         <label htmlFor="billing-file">Project / File ID</label>
         <input
           id="billing-file"
@@ -594,7 +604,7 @@ export default function ProjectBillingPage() {
         <span style={{ width: "100%", fontSize: 10, color: fileListError ? "#ffb4aa" : "#94a3ad" }}>
           {fileListError ? `File List unavailable: ${fileListError}` : fileListLoading ? "Loading project register…" : `${fileListProjects.length} projects pulled from Billing → File List`}
         </span>
-      </form>
+      </form>}
 
       {error && <div className={styles.error} role="alert">{error}</div>}
       {busy && <div className={styles.loading} role="status">Loading this project’s billing data…</div>}
@@ -651,7 +661,7 @@ export default function ProjectBillingPage() {
       )}
 
       {result && reconciliation && !singleBillPrint && <InvoicePaymentReconciliationPanel data={reconciliation} />}
-      {result && !singleBillPrint && (
+      {result && !singleBillPrint && !fixedProjectId && (
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, flexWrap: "wrap", fontSize: 12, marginTop: 12 }}>
           <Link href={`/admin/finance/allocation-corrections?projectId=${encodeURIComponent(result.id)}`}>Allocation Correction Center</Link>
           <Link href="/admin/finance/integrity">Finance Integrity Review</Link>
