@@ -283,6 +283,7 @@ async function handleAction(action: string, input: Record<string, unknown>) {
   if (String(input.table || "").trim() === "certificate_templates" && action !== "selectRows" && action !== "updateRows") {
     throw new Error("Certificate templates support reading and updating existing records.");
   }
+  if (action === "legacyBillingSummary") return await db("rpc/landview_legacy_billing_summary_v1", { method: "POST", body: "{}" });
   if (action === "selectRows") return await selectRowsPaged(input);
   if (action === "countRows") {
     const table = tableName(input.table);
