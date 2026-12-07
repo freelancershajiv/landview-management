@@ -35,6 +35,7 @@ let legacyProcess = null
 let shuttingDown = false
 let financeDrainTimer = null
 let financeDrainRunning = false
+let financeDrainWakePending = false
 
 function startLegacyService() {
   if (shuttingDown) return
@@ -681,24 +682,21 @@ async function drainFinanceOutbox() {
   if (sendingPaused() || financeDrainRunning) return
   financeDrainRunning = true
   try {
-    if (FINANCE_EMPLOYEE_ID === ADMIN_EMPLOYEE_ID) {
-      const status = await sharedAdminStatus(FINANCE_EMPLOYEE_ID)
-      if (status.connection !== 'open' || !status.paired) return
-    } else {
-      const session = employeeSessionFor(FINANCE_EMPLOYEE_ID)
-      await session.connect()
-      if (!session.state.sock || session.state.connection !== 'open') return
-    }
+    // Each claim already checks the correct session and connection.
+    // Avoid a redundant readiness check before the first claim.
     for (let i = 0; i < 20; i += 1) {
       if (!await processFinanceOutboxOnce()) break
     }
   } finally {
     financeDrainRunning = false
+    if(financeDrainWakePending){financeDrainWakePending=false;scheduleFinanceDrain(0)}
   }
 }
 
-function scheduleFinanceDrain(delay = 0) {
-  if (financeDrainTimer) return
+function scheduleFinanceDrain(delay = 0, fallback = false) {
+  if (sendingPaused()) return
+  if (financeDrainRunning) { if (!fallback) financeDrainWakePending=true; return }
+  if (financeDrainTimer) { if (fallback) return; clearTimeout(financeDrainTimer) }
   financeDrainTimer = setTimeout(async () => {
     financeDrainTimer = null
     try {
@@ -882,6 +880,6 @@ app.listen(PORT, '0.0.0.0', () => {
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
-  setInterval(() => scheduleFinanceDrain(0), 60000).unref()
+  setInterval(() => scheduleFinanceDrain(0, true), 60000).unref()
   setInterval(() => void drainEmployeeQueue(), 60000).unref()
 })
