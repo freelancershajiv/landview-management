@@ -11,3 +11,5 @@
 .lvb5 details summary{cursor:pointer;padding:9px;font-size:13px;font-weight:700}.lvb5-menu,.lvb5-documents{display:grid;gap:12px;padding:10px}.lvb5-menu a,.lvb5-documents a{font-size:13px;font-weight:600}
 @media(max-width:1000px){.lvb5-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.lvb5-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.lvb5-kpi strong{font-size:16px}.lvb5-search input{max-width:none}.lvb5-search label{width:100%}.lvb5-actions a{flex:1 1 120px}.lvb5-tabs button{flex:1}.lvb5 h1{font-size:23px}}
+
+.lvb5-action-view{display:grid;gap:14px;min-width:0}.lvb5-action-view>.lvb5{width:100%}@media(max-width:600px){.lvb5-actions button{flex:1 1 120px}}

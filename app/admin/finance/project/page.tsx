@@ -1,5 +1,9 @@
 "use client";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+const CreateBill = dynamic(() => import("../direct-bill/direct-full-bill-workspace"), {loading:()=> <p>Loading bill form…</p>});
+const EditBill = dynamic(() => import("../full-bill-editor/full-bill-editor"), {loading:()=> <p>Loading editor…</p>});
+const ReceivePayment = dynamic(() => import("../service-payments/receive-payment"), {loading:()=> <p>Loading payment form…</p>});
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProjectStatementV43 } from "@/lib/project-statement-v43";
 import "./project-billing.css";
@@ -11,12 +15,15 @@ function normalize(raw:string){
   return m&&Number(m[1])>0?"LV-"+m[1].padStart(3,"0"):"";
 }
 type Tab="services"|"transactions"|"documents";
+type Action="create"|"edit"|"payment";
 export default function ProjectBilling(){
   const [input,setInput]=useState("");
   const [data,setData]=useState<ProjectStatementV43|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
   const [tab,setTab]=useState<Tab>("services");
+  const [action,setAction]=useState<Action|null>(null);
+  const [actionBusy,setActionBusy]=useState(false);
   const request=useRef<AbortController|null>(null);
   const load=useCallback(async(raw:string)=>{
     const code=normalize(raw);
@@ -44,6 +51,17 @@ export default function ProjectBilling(){
   const gross=data?.invoices.reduce((sum,row)=>sum+row.gross,0)??0;
   const discount=data?.invoices.reduce((sum,row)=>sum+row.directDiscount,0)??0;
   const selectionChanged=!!data&&normalize(input)!==data.project.code;
+  function closeAction(){
+    if(actionBusy || !data)return;
+    if(!window.confirm("Return to project billing? Any unsaved form entries will be discarded."))return;
+    setAction(null);void load(data.project.code);
+  }
+  if(action && data) return <div className="lvb5-action-view">
+    <div className="lvb5"><div className="lvb5-panel lvb5-identity"><div><h2>{data.project.code} · {data.project.client||data.project.name}</h2><p>Project billing</p></div><button type="button" disabled={actionBusy} onClick={closeAction}>Back to project billing</button></div></div>
+    {action==="create"?<CreateBill key={data.project.code} fixedProjectId={data.project.code} onBusyChange={setActionBusy}/>:
+      action==="edit"?<EditBill key={data.project.code} fixedProjectId={data.project.code} onBusyChange={setActionBusy}/>:
+      <ReceivePayment key={data.project.code} fixedProjectId={data.project.code} onBusyChange={setActionBusy}/>}
+  </div>;
   return <main className="lvb5">
     <header><h1>Project Billing</h1><p>One project, one billing workspace.</p></header>
     <form className="lvb5-search" onSubmit={e=>{e.preventDefault();void load(input);}}>
@@ -58,7 +76,7 @@ export default function ProjectBilling(){
         <div><h2>{data.project.code} · {data.project.client||data.project.name}</h2><p>{[data.project.name,data.project.location].filter(Boolean).join(" · ")}</p></div>
         <details><summary>More actions</summary><div className="lvb5-menu">
           <Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
-          <Link href={link("/full-bill-editor")}>Edit bills & discounts</Link><Link href={link("/payment-lifecycle")}>Payment corrections & advances</Link>
+          <Link href={link("/payment-lifecycle")}>Payment corrections & advances</Link>
           <Link href={link("/writeoffs")}>Write-offs & recoveries</Link><Link href={link("/adjustments")}>Credit / debit notes</Link>
           <Link href={link("/allocation-corrections")}>Allocation corrections</Link><Link href={link("/invoice-center")}>Invoice history</Link>
         </div></details>
@@ -67,11 +85,11 @@ export default function ProjectBilling(){
         {([["Gross billed",gross],["Direct discounts",discount],["Net billed",t.billedNetAfterAdjustments],["Payments received",t.receivedPayments],["Outstanding due",t.amountDue]] as [string,number][]).map(([label,value])=><div key={label} className={"lvb5-kpi"+(label==="Outstanding due"?" lvb5-due":"")}><span>{label}</span><strong>{money(value)}</strong></div>)}
       </div>
       {(t.remainingAdvanceAfterOffsets>0||t.netWriteoffs>0)&&<div className="lvb5-panel lvb5-note">Remaining advance: <strong>{money(t.remainingAdvanceAfterOffsets)}</strong> · Net write-offs: <strong>{money(t.netWriteoffs)}</strong></div>}
-      <div className="lvb5-actions"><Link className="lvb5-primary" href={link("/direct-bill")}>Create Bill</Link><Link className="lvb5-primary" href={link("/service-payments")}>Receive Payment</Link><Link href={link("/invoices")}>Invoice</Link></div>
+      <div className="lvb5-actions"><button type="button" className="lvb5-primary" onClick={()=>setAction("create")}>Create Bill</button><button type="button" className="lvb5-primary" onClick={()=>setAction("payment")}>Receive Payment</button><Link href={link("/invoices")}>Invoice</Link></div>
       <section className="lvb5-panel">
         <div className="lvb5-tabs" aria-label="Project billing views">{(["services","transactions","documents"] as Tab[]).map(id=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{id==="services"?"Service bills":id==="transactions"?"Transactions":"Documents"}</button>)}</div>
         {tab==="services"&&<>
-          <div className="lvb5-section-head"><h2>Service bills</h2><Link href={link("/full-bill-editor")}>Edit bills & discounts</Link></div>
+          <div className="lvb5-section-head"><h2>Service bills</h2><button type="button" onClick={()=>setAction("edit")}>Edit bills & discounts</button></div>
           <div className="lvb5-table"><table><thead><tr><th>Service</th><th>Gross</th><th>Discount</th><th>Net</th><th>Allocated</th><th>Invoice due*</th></tr></thead><tbody>
           {data.invoices.map(r=><tr key={r.billCode}><td><strong>{r.service||r.billCode}</strong><small>{r.category} · {r.billCode}</small></td><td>{money(r.gross)}</td><td>{r.directDiscount?money(r.directDiscount):"—"}</td><td>{money(r.net)}</td><td>{money(r.allocated)}</td><td>{money(r.invoiceDueBeforeProjectOffsets)}</td></tr>)}
           {!data.invoices.length&&<tr><td colSpan={6}>No effective service bills.</td></tr>}
