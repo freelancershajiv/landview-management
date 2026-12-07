@@ -108,10 +108,25 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
     persistenceQueue = pending.catch(() => {})
     return pending
   }
+  const batchAuth = process.env.WHATSAPP_BATCH_AUTH_ENABLED === 'true'
   async function readData(keyId) {
     await persistenceQueue
     const row = await fencedStore('authGet', { keyId })
     return deserialize(row?.value)
+  }
+  async function readMany(keyIds) {
+    await persistenceQueue
+    const values = new Map()
+    for (let i = 0; i < keyIds.length; i += 50) {
+      const keys = keyIds.slice(i, i + 50)
+      const row = await fencedStore('authGetMany', { keyIds: keys })
+      if (!Array.isArray(row?.items) || row.items.length !== keys.length ||
+          row.items.some((item, index) => item?.keyId !== keys[index] || !Object.hasOwn(item, 'value'))) {
+        throw new Error('Incomplete credential batch response')
+      }
+      for (const item of row.items) values.set(item.keyId, deserialize(item.value))
+    }
+    return values
   }
   async function writeData(keyId, value) {
     const snapshot = serialize(value)
@@ -133,8 +148,9 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
       keys: {
         get: async (type, ids) => {
           const data = {}
+          const values = batchAuth ? await readMany(ids.map(id => `${type}-${id}`)) : null
           await Promise.all(ids.map(async (id) => {
-            let value = await readData(`${type}-${id}`)
+            let value = values ? values.get(`${type}-${id}`) : await readData(`${type}-${id}`)
             if (type === 'app-state-sync-key' && value) {
               value = proto.Message.AppStateSyncKeyData.fromObject(value)
             }
@@ -155,8 +171,15 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
           }
           if (writes.length) await writeMany(writes)
           if (deletes.length) {
-            for (let i = 0; i < deletes.length; i += 25) {
-              await Promise.all(deletes.slice(i, i + 25).map(removeData))
+            if (batchAuth) {
+              for (let i = 0; i < deletes.length; i += 50) {
+                const keyIds = deletes.slice(i, i + 50)
+                await persist(() => fencedStore('authDeleteMany', { keyIds }))
+              }
+            } else {
+              for (let i = 0; i < deletes.length; i += 25) {
+                await Promise.all(deletes.slice(i, i + 25).map(removeData))
+              }
             }
           }
         },
