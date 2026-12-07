@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ProjectReceiptHistory from "@/components/project-receipt-history";
 
 import type { PaymentBillOptions } from "@/lib/billing-payment-bills";
+import { proposeBillingAllocation } from "@/lib/billing-v5-allocation";
 
 type Row = Record<string, unknown>;
 type ProjectOption = { projectId?: string; project_code?: string; ownerName?: string; projectName?: string; project_name?: string };
@@ -192,21 +193,15 @@ export default function ReceivePayment({ fixedProjectId, onBusyChange }: { fixed
   }
 
   function autoAllocate() {
-    const cents=Math.round(num(paymentAmount)*100);
-    if (advanceMode || category !== "Engineering Bill" || !categorySummary || !Number.isSafeInteger(cents) || cents<=0 || cents>Math.round(categorySummary.due*100)) {
-      setError("Enter a payment within the selected category's collectible balance first."); return;
+    if (advanceMode || category !== "Engineering Bill" || !categorySummary) {
+      setError("Choose engineering bills before allocating."); return;
     }
-    let remaining=cents;
-    const next:Record<string,string>={};
-    for (const bill of openBills) {
-      const available=Math.max(0,Math.round(bill.available*100));
-      const applied=Math.min(available,remaining);
-      if(applied>0)next[bill.billId]=(applied/100).toFixed(2);
-      remaining-=applied;
-      if(remaining===0)break;
+    try {
+      setAllocations(proposeBillingAllocation(num(paymentAmount), categorySummary.due, openBills));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not propose allocations.");
     }
-    if(remaining!==0){setError("The available bills do not cover this payment. Refresh and review the balance.");return;}
-    setAllocations(next);setError("");
   }
 
   async function pay() {

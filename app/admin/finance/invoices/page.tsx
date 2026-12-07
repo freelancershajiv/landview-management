@@ -415,9 +415,9 @@ export default function ProjectBillingPage() {
 
   async function openBilling(rawId: string) {
     const id = normalizeFileId(rawId);
-    if (!id || (fixedProjectId && `LV-${id}` !== fixedProjectId)) return setError("Select the correct project before generating invoices.");
+    if (!id || (fixedProjectId && normalizeFileId(fixedProjectId) !== id)) return setError("Select the correct project before generating invoices.");
     const version = ++request.current;
-    setFileId(`LV-${id}`);
+    setFileId(fixedProjectId || `LV-${id}`);
     setReconciliation(null);
     setError(""); setVerificationUrl(""); setVerificationError("");
     setSingleBillOpen(false); setSingleBillSelection(""); setSingleBillPrint(null);

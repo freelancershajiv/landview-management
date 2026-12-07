@@ -34,8 +34,7 @@ test("cross-project recovery does not switch the selected project",()=>{
 test("engineering auto allocation is explicit, capped and reviewed before save",()=>{
   assert.match(payment,/function autoAllocate\(\)/);
   assert.match(payment,/category !== "Engineering Bill"/);
-  assert.match(payment,/Math\.min\(available,remaining\)/);
-  assert.match(payment,/if\(remaining!==0\)/);
+  assert.match(payment,/proposeBillingAllocation\(num\(paymentAmount\), categorySummary\.due, openBills\)/);
   assert.match(payment,/onClick=\{autoAllocate\}/);
   assert.match(payment,/Review the service allocations before saving/);
 });
@@ -43,7 +42,7 @@ test("engineering auto allocation is explicit, capped and reviewed before save",
 test("invoice and receipt tools stay in the selected project",()=>{
   const invoice=read(root+"invoices/page.tsx");
   assert.match(project,/BillingDocumentScope\.Provider value=\{\{projectId:data\.project\.code/);
-  assert.match(invoice,/fixedProjectId && `LV-\$\{id\}` !== fixedProjectId/);
+  assert.match(invoice,/fixedProjectId && normalizeFileId\(fixedProjectId\) !== id/);
   assert.match(invoice,/fixedProjectId \? null : readBillingSnapshot/);
   assert.match(invoice,/More document options/);
   assert.match(project,/Verified receipts/);
