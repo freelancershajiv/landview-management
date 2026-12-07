@@ -66,7 +66,21 @@ test("login restoration uses authenticated employee identity and never exposes Q
   assert.match(login,/role === "employee"/);
   assert.match(login,/WHATSAPP_LOGIN_RESTORE_ENABLED/);
   const route=gateway.slice(gateway.indexOf("app.post('/employee/restore'"),gateway.indexOf("app.get('/finance/status'"));
-  assert.match(route,/authorized\(req\)/);assert.match(route,/employeeSessions\.get\(employeeId\)/);
+  assert.match(route,/x-land-view-bot-token/);assert.match(route,/employeeSessions\.get\(employeeId\)/);
   assert.match(route,/savedPairing/);assert.match(route,/session\.connect\(true\)/);
   assert.doesNotMatch(route,/employeeSessionFor\(|session\.status\(|session\.reset\(/);
+});
+
+test("durable employee wake remains authenticated and keeps fallback",()=>{
+  const producer=readFileSync(require("node:path").join(__dirname,"../lib/whatsapp-site-visits.ts"),"utf8");
+  const gateway=readFileSync(require("node:path").join(__dirname,"../whatsapp-service/gateway.mjs"),"utf8");
+  assert.match(producer,/result.status === "queued"/);
+  assert.match(producer,/WHATSAPP_EMPLOYEE_QUEUE_WAKE_ENABLED/);
+  assert.match(producer,/wakeBot\(botToken, "\/employee\/wake"\)/);
+  const route=gateway.slice(gateway.indexOf("app.post('/employee/wake'"),gateway.indexOf("app.post('/finance/wake'"));
+  assert.match(route,/x-land-view-bot-token/);
+  assert.match(route,/void drainEmployeeQueue\(\)/);
+  assert.doesNotMatch(route,/req.body|sendMessage/);
+  assert.match(gateway,/if \(employeeDrainRunning\) \{ if \(!fallback\) employeeDrainWakePending = true; return \}/);
+  assert.match(gateway,/setInterval\(\(\) => void drainEmployeeQueue\(true\), 60000\)/);
 });
