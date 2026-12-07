@@ -555,7 +555,7 @@ export default function FullBillEditor({ fixedProjectId, onBusyChange }: { fixed
       <p className="fbe-preview-total">Revised bill total <strong>{money(summary.revised)}</strong></p>
 
       <datalist id="fbe-service-list">{BILL_SERVICE_CATALOG.map((item) => <option key={item.service} value={item.service}/>)}</datalist>
-      <div className="fbe-table-wrap">
+      <div className="fbe-table-wrap lvb5-edit-table">
         {!lines.length ? <div style={{padding:28,textAlign:"center",fontSize:9,color:"var(--lv-text-muted)"}}>Open a File ID to load its complete bill.</div> : <table className="fbe-table">
           <thead><tr><th>State</th><th>Date</th><th>Category</th><th>Service</th><th>Entry Type</th><th>Qty</th><th>Rate / Flat</th><th>Billed (gross)</th><th>Discount</th><th>Revised net</th><th>Paid (allocated)</th><th>Due¹ (saved)</th><th>Notes</th><th>Action</th></tr></thead>
           <tbody>{visibleLines.map((line) => {
@@ -564,23 +564,23 @@ export default function FullBillEditor({ fixedProjectId, onBusyChange }: { fixed
             const editablePricing = line.isNew || line.isDraft;
             const activeNew = editableGross(line) > 0;
             return <tr key={line.key} className={`${line.template && !activeNew ? "fbe-line-template" : ""} ${line.removed ? "fbe-line-removed" : ""}`}>
-              <td className="fbe-state">
+              <td data-label="State" className="fbe-state">
                 <span className={`fbe-badge ${line.isNew ? "available" : line.isDraft ? "" : "issued"}`}>{line.isNew ? (activeNew ? (line.isDraft ? "NEW DRAFT" : "NEW ISSUE") : "AVAILABLE") : line.isDraft ? "DRAFT" : "ISSUED"}</span>
                 <div className="fbe-lock" style={{marginTop:5}}>{line.billId || (line.isDraft ? "Enter pricing to add as Draft" : "Enter pricing to add as Issued")}</div>
               </td>
-              <td className="fbe-date"><input type="date" value={line.date} disabled={line.removed} onChange={(event) => patchLine(line.key,{date:event.target.value})}/></td>
-              <td className="fbe-category"><select value={line.category} disabled={line.removed || Boolean(serviceDefinition(line.service))} onChange={(event) => patchCategory(line.key,event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
-              <td className="fbe-service"><input list="fbe-service-list" value={line.service} disabled={line.removed} onChange={(event) => patchService(line.key,event.target.value)}/></td>
-              <td className="fbe-mode">{editablePricing ? <select value={line.entryMode} disabled={line.removed} onChange={(event) => patchLine(line.key,{entryMode:event.target.value as BillEntryMode})}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select> : <><strong>{line.entryMode === "quantity_rate" ? "Qty × Rate" : "Flat Amount"}</strong><div className="fbe-lock">Issued pricing locked</div></>}</td>
-              <td className="fbe-qty">{editablePricing ? <input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={line.removed || line.entryMode === "flat_amount"} onChange={(event) => patchLine(line.key,{quantity:event.target.value})}/> : <><strong>{pricing.quantity || 1}</strong><div className="fbe-lock">Qty</div></>}</td>
-              <td className="fbe-money">{editablePricing ? <input inputMode="decimal" placeholder="0" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.gross} disabled={line.removed} onChange={(event) => patchLine(line.key,line.entryMode === "quantity_rate" ? {unitPrice:event.target.value} : {gross:event.target.value})}/> : <><strong>{money(pricing.unitPrice)}</strong><div className="fbe-lock">{line.entryMode === "quantity_rate" ? "Unit rate" : "Flat amount"}</div></>}</td>
-              <td className="fbe-money"><strong>{money(pricing.gross)}</strong>{!editablePricing ? <div className="fbe-lock">Issued gross preserved</div> : <div className="fbe-lock">Calculated gross</div>}</td>
-              <td className="fbe-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={line.removed || (line.isNew && !activeNew)} onChange={(event) => patchLine(line.key,{discount:event.target.value})}/><div className="fbe-lock">Direct service discount</div></td>
-              <td className="fbe-money"><strong>{money(targetNet(line))}</strong>{!line.isNew ? <div className="fbe-lock">Current {money(line.currentNet)}</div> : null}</td>
-              <td className="fbe-money">{savedService ? money(savedService.paid) : "—"}</td>
-              <td className="fbe-money">{savedService ? money(savedService.due) : "—"}</td>
-              <td className="fbe-notes"><textarea value={line.notes} disabled={line.removed} placeholder="Optional note" onChange={(event) => patchLine(line.key,{notes:event.target.value})}/></td>
-              <td className="fbe-action">{line.isNew ? (activeNew || (!line.template && (line.service || line.notes)) ? <button className="fbe-btn" onClick={() => clearNewLine(line.key)}>Clear</button> : <span className="fbe-lock">Ready</span>) : <button className={`fbe-btn ${line.removed ? "" : "danger"}`} onClick={() => patchLine(line.key,{removed:!line.removed})}>{line.removed ? "Restore" : "Remove"}</button>}</td>
+              <td data-label="Date" className="fbe-date"><input type="date" value={line.date} disabled={line.removed} onChange={(event) => patchLine(line.key,{date:event.target.value})}/></td>
+              <td data-label="Category" className="fbe-category"><select value={line.category} disabled={line.removed || Boolean(serviceDefinition(line.service))} onChange={(event) => patchCategory(line.key,event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
+              <td data-label="Service" className="fbe-service"><input list="fbe-service-list" value={line.service} disabled={line.removed} onChange={(event) => patchService(line.key,event.target.value)}/></td>
+              <td data-label="Entry type" className="fbe-mode">{editablePricing ? <select value={line.entryMode} disabled={line.removed} onChange={(event) => patchLine(line.key,{entryMode:event.target.value as BillEntryMode})}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select> : <><strong>{line.entryMode === "quantity_rate" ? "Qty × Rate" : "Flat Amount"}</strong><div className="fbe-lock">Issued pricing locked</div></>}</td>
+              <td data-label="Quantity" className="fbe-qty">{editablePricing ? <input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={line.removed || line.entryMode === "flat_amount"} onChange={(event) => patchLine(line.key,{quantity:event.target.value})}/> : <><strong>{pricing.quantity || 1}</strong><div className="fbe-lock">Qty</div></>}</td>
+              <td data-label="Rate / flat amount" className="fbe-money">{editablePricing ? <input inputMode="decimal" placeholder="0" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.gross} disabled={line.removed} onChange={(event) => patchLine(line.key,line.entryMode === "quantity_rate" ? {unitPrice:event.target.value} : {gross:event.target.value})}/> : <><strong>{money(pricing.unitPrice)}</strong><div className="fbe-lock">{line.entryMode === "quantity_rate" ? "Unit rate" : "Flat amount"}</div></>}</td>
+              <td data-label="Gross billed" className="fbe-money"><strong>{money(pricing.gross)}</strong>{!editablePricing ? <div className="fbe-lock">Issued gross preserved</div> : <div className="fbe-lock">Calculated gross</div>}</td>
+              <td data-label="Discount" className="fbe-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={line.removed || (line.isNew && !activeNew)} onChange={(event) => patchLine(line.key,{discount:event.target.value})}/><div className="fbe-lock">Direct service discount</div></td>
+              <td data-label="Revised net" className="fbe-money"><strong>{money(targetNet(line))}</strong>{!line.isNew ? <div className="fbe-lock">Current {money(line.currentNet)}</div> : null}</td>
+              <td data-label="Paid (allocated)" className="fbe-money">{savedService ? money(savedService.paid) : "—"}</td>
+              <td data-label="Saved due before offsets" className="fbe-money">{savedService ? money(savedService.due) : "—"}</td>
+              <td data-label="Notes" className="fbe-notes"><textarea value={line.notes} disabled={line.removed} placeholder="Optional note" onChange={(event) => patchLine(line.key,{notes:event.target.value})}/></td>
+              <td data-label="Action" className="fbe-action">{line.isNew ? (activeNew || (!line.template && (line.service || line.notes)) ? <button className="fbe-btn" onClick={() => clearNewLine(line.key)}>Clear</button> : <span className="fbe-lock">Ready</span>) : <button className={`fbe-btn ${line.removed ? "" : "danger"}`} onClick={() => patchLine(line.key,{removed:!line.removed})}>{line.removed ? "Restore" : "Remove"}</button>}</td>
             </tr>;
           })}</tbody>
         </table>}

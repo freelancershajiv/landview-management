@@ -1455,3 +1455,35 @@
     color: white !important;
   }
 }
+
+@media screen {
+  #workspace-content .outsource-ledger-nav {
+    background: var(--lv-surface-panel);
+    border-color: var(--lv-border-default);
+  }
+
+  #workspace-content :is(.outsource-ledger-nav a, .os-btn:not(.primary), .vl-back) {
+    background: var(--lv-control-bg) !important;
+    border-color: var(--lv-control-border) !important;
+    color: var(--lv-text-primary) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  #workspace-content :is(.outsource-ledger-nav a, .os-btn:not(.primary), .vl-back):is(:hover, :focus-visible) {
+    background: var(--lv-control-bg-hover) !important;
+    border-color: var(--lv-brand-text) !important;
+  }
+
+  #workspace-content :is(.sv43-eyebrow, .br44-eyebrow, .r41-eyebrow,
+      .pmx-section-kicker, .pmx-workspace-overline, .pf-summary-v2-kicker, .reclass-page .id) {
+    color: var(--lv-brand-text) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  #workspace-content .proposal-workspace .pw-remove {
+    background: var(--lv-danger-solid) !important;
+    border-color: var(--lv-danger-solid) !important;
+    color: white !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+}

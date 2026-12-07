@@ -267,19 +267,19 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
 
     <section className="db-panel">
       <h2>Complete Service Billing</h2>
-      <div className="db-table"><table><thead><tr><th>Category</th><th>Service / Description</th><th>Entry Type</th><th>Qty</th><th>Rate / Flat BDT</th><th>Gross</th><th>Service discount (৳)</th><th>Net</th><th>Action</th></tr></thead><tbody>{lines.map((line) => {
+      <div className="db-table lvb5-edit-table"><table><thead><tr><th>Category</th><th>Service / Description</th><th>Entry Type</th><th>Qty</th><th>Rate / Flat BDT</th><th>Gross</th><th>Service discount (৳)</th><th>Net</th><th>Action</th></tr></thead><tbody>{lines.map((line) => {
         const pricing = pricingFor(line);
         const discount = Math.max(0, numberValue(line.discount));
         return <tr key={line.id}>
-          <td><select value={line.category} disabled={saving || Boolean(serviceDefinition(line.service))} onChange={(event) => updateCategory(line.id, event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
-          <td className="db-service"><input list="direct-full-service-list" value={line.service} disabled={saving} onChange={(event) => updateService(line.id, event.target.value)}/></td>
-          <td className="db-mode"><select value={line.entryMode} disabled={saving} onChange={(event) => updateLine(line.id, { entryMode: event.target.value as BillEntryMode })}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select></td>
-          <td className="db-qty"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={saving || line.entryMode === "flat_amount"} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="1"/></td>
-          <td className="db-money"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.amount} disabled={saving} onChange={(event) => updateLine(line.id, line.entryMode === "quantity_rate" ? { unitPrice: event.target.value } : { amount: event.target.value })} placeholder="0"/></td>
-          <td className="db-gross"><strong>{money(pricing.gross)}</strong></td>
-          <td className="db-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={saving} onChange={(event) => updateLine(line.id, { discount: event.target.value })} placeholder="0"/></td>
-          <td className="db-gross"><strong>{money(Math.max(0, pricing.gross - discount))}</strong></td>
-          <td><button type="button" className="db-delete" data-lv-button="danger" disabled={saving} onClick={() => deleteLine(line.id)}>Delete</button></td>
+          <td data-label="Category"><select value={line.category} disabled={saving || Boolean(serviceDefinition(line.service))} onChange={(event) => updateCategory(line.id, event.target.value as BillCategory)}>{BILL_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></td>
+          <td data-label="Service / description" className="db-service"><input list="direct-full-service-list" value={line.service} disabled={saving} onChange={(event) => updateService(line.id, event.target.value)}/></td>
+          <td data-label="Entry type" className="db-mode"><select value={line.entryMode} disabled={saving} onChange={(event) => updateLine(line.id, { entryMode: event.target.value as BillEntryMode })}><option value="quantity_rate">Qty × Rate</option><option value="flat_amount">Flat Amount</option></select></td>
+          <td data-label="Quantity" className="db-qty"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.quantity : "1"} disabled={saving || line.entryMode === "flat_amount"} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="1"/></td>
+          <td data-label="Rate / flat amount" className="db-money"><input inputMode="decimal" value={line.entryMode === "quantity_rate" ? line.unitPrice : line.amount} disabled={saving} onChange={(event) => updateLine(line.id, line.entryMode === "quantity_rate" ? { unitPrice: event.target.value } : { amount: event.target.value })} placeholder="0"/></td>
+          <td data-label="Gross" className="db-gross"><strong>{money(pricing.gross)}</strong></td>
+          <td data-label="Service discount" className="db-money"><input aria-label={`Discount for ${line.service}`} inputMode="decimal" value={line.discount} disabled={saving} onChange={(event) => updateLine(line.id, { discount: event.target.value })} placeholder="0"/></td>
+          <td data-label="Net" className="db-gross"><strong>{money(Math.max(0, pricing.gross - discount))}</strong></td>
+          <td data-label="Action"><button type="button" className="db-delete" data-lv-button="danger" disabled={saving} onClick={() => deleteLine(line.id)}>Delete</button></td>
         </tr>;
       })}</tbody></table></div>
       <datalist id="direct-full-service-list">{BILL_SERVICE_CATALOG.map((item) => <option key={item.service} value={item.service}/>)}</datalist>
@@ -293,7 +293,7 @@ export default function DirectFullBillWorkspace({ fixedProjectId, onBusyChange }
         <div className="db-stat"><span>Gross / Discount</span><strong>{money(grossTotal)} / {money(discountTotal)}</strong></div>
 {!fixedProjectId && <div className="db-stat db-due"><span>Estimated due (before offsets)</span><strong>{money(projectedDue)}</strong></div>}
       </div>
-      <p className="db-help">Projected due = existing net billed + this full bill − all payments already recorded for the project. A Draft lets you review/edit quantity, rate and discount before it becomes an issued financial document.</p>
+      <p className="db-help">{!fixedProjectId && "Estimated due excludes project-level offsets. "}Save a draft to review service amounts and discounts before issuing.</p>
       <div className="db-submit">{!fixedProjectId && <Link className="db-btn" href="/admin/finance">Cancel</Link>}<button type="button" className="db-btn draft" data-lv-button="warning" disabled={saving || loading} onClick={() => void createFullBill("Draft")}>{saving ? "Saving…" : `Save as Draft${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button><button type="button" className="db-btn primary" disabled={saving || loading} onClick={() => void createFullBill("Issued")}>{saving ? "Issuing…" : `Issue Now${activeLines.length ? ` · ${activeLines.length} item${activeLines.length === 1 ? "" : "s"}` : ""}`}</button></div>
     </section>
   </div>;

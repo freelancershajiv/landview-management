@@ -1,0 +1,72 @@
+/* Billing 5.0 screen-only layout. Shared theme tokens; no document print rules. */
+@media screen {
+  .portal-admin .lvb5,.portal-admin .lvb5-action-view,.portal-admin .lv-billing5-home {min-width:0;max-width:100%}
+  .portal-admin .lvb5>*,.portal-admin .lvb5-panel,.portal-admin .lvb5-action-view>* {min-width:0}
+  .portal-admin .lvb5 .lvb5-primary,
+  .portal-admin .lvb5-tabs button[aria-pressed=true],
+  .portal-admin .lv-billing5-nav nav a[aria-current=page],
+  .portal-admin .lv-billing5-home button[data-lv-button=primary] {
+    background:var(--lv-brand-primary)!important;border-color:var(--lv-brand-primary)!important;
+    color:#fff!important;-webkit-text-fill-color:#fff!important
+  }
+  .portal-admin .lvb5 :is(button,a,input,summary):focus-visible,
+  .portal-admin .lv-billing5-nav :is(a,summary):focus-visible,
+  .portal-admin .lv-billing5-home :is(button,a,input):focus-visible {
+    outline:2px solid var(--lv-brand-text);outline-offset:3px
+  }
+  .portal-admin .lvb5-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .portal-admin .lvb5-actions button {width:100%;white-space:normal;line-height:1.3}
+  .portal-admin .lvb5-kpi,.portal-admin .lv-billing5-summary-grid>div {min-width:0}
+  .portal-admin .lvb5-kpi strong {font-variant-numeric:tabular-nums}
+  .portal-admin .lvb5-due strong {color:var(--lv-danger)}
+  .portal-admin .lvb5-table,.portal-admin .lvb5-edit-table {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+  .portal-admin .lvb5-invoice-tools {font-size:13px;color:var(--lv-text-primary)}
+  .portal-admin .lvb5-invoice-tools summary,.portal-admin .due-page details summary {cursor:pointer;min-height:44px;display:list-item;padding:10px 8px;white-space:normal}
+  .portal-admin .due-page .due-table {min-width:960px}
+  .portal-admin .due-page .due-head p,.portal-admin .due-page .due-table td,
+  .portal-admin .due-page .due-client strong,.portal-admin .due-page .due-last strong,
+  .portal-admin .due-page .due-link,.portal-admin .due-page .due-file {font-size:12px}
+  .portal-admin .due-page .due-table th,.portal-admin .due-page .due-client span,
+  .portal-admin .due-page .due-contact span,.portal-admin .due-page .due-last span,
+  .portal-admin .due-page .due-note,.portal-admin .due-page .due-stat span {font-size:11px}
+  .portal-admin .due-page .due-number.total {font-size:14px}
+  .portal-admin .due-page .due-actions {flex-wrap:wrap;align-items:center;white-space:normal}
+  .portal-admin .due-page .due-link,.portal-admin .due-page .due-refresh,.portal-admin .due-page .due-filter {min-height:44px;font-size:12px}
+  .portal-admin .due-page .due-search {min-width:0;min-height:44px}
+  .portal-admin .due-page .due-stat strong {overflow-wrap:anywhere}
+  .portal-admin .due-mobile-actions details {min-width:0}
+  .portal-admin .rp .rp-tabs {flex-wrap:wrap}
+  .portal-admin .rp .rp-tab,.portal-admin .rp .rp-btn {min-height:44px}
+  .portal-admin .rp .rp-stat span {font-size:11px}
+  .portal-admin .rp .rp-field :is(input,select,textarea) {min-height:44px}
+}
+@media screen and (max-width:680px) {
+  .portal-admin .lvb5-search {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .portal-admin .lvb5-search label {grid-column:1/-1}
+  .portal-admin .lvb5-search input {width:100%;min-width:0;font-size:16px}
+  .portal-admin .lv-billing5-home input {font-size:16px}
+  .portal-admin .lvb5-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .portal-admin .lvb5-kpi:last-child {grid-column:1/-1}
+  .portal-admin .lvb5-kpi:last-child strong {font-size:21px}
+  .portal-admin .lvb5-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .portal-admin .lvb5-actions button:last-child {grid-column:1/-1}
+  .portal-admin .lvb5-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .portal-admin .lvb5-tabs button {padding:8px 4px;font-size:12px;white-space:normal}
+  .portal-admin .lvb5-identity,.portal-admin .lvb5-section-head {align-items:flex-start}
+  .portal-admin .lvb5-documents button {justify-self:stretch}
+  /* Keep the same inputs, events and values. Reflow the original rows, not a second editable form. */
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) {overflow:visible}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) table {display:block;min-width:0!important;width:100%!important}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) tbody {display:grid;gap:10px}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid var(--lv-border-default);border-radius:10px;background:var(--lv-surface-panel)}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) tbody td {display:block;width:auto!important;min-width:0!important;max-width:100%;padding:5px 0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:13px}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) tbody td[data-label]::before {content:attr(data-label);display:block;font-size:11px;color:var(--lv-text-secondary);font-weight:600;margin-bottom:5px}
+  .portal-admin :is(.lvb5-responsive-table,.lvb5-edit-table) tbody td:is([colspan],[data-label="Service"],[data-label="Service / description"],[data-label="Bill / service"],[data-label="Category"],[data-label="Notes"],[data-label="Action"],[data-label="Receipt"]) {grid-column:1/-1}
+  .portal-admin .lvb5-edit-table td :is(input,select,textarea) {width:100%!important;min-width:0!important;min-height:44px;font-size:16px!important}
+  .portal-admin .lvb5-edit-table td button {min-height:44px}
+  .portal-admin .rp .rp-field :is(input,select,textarea) {font-size:16px}
+  .portal-admin .rp .rp-layout,.portal-admin .rp .rp-two {grid-template-columns:minmax(0,1fr)}
+  .portal-admin .lvb5-invoice-tools {width:100%}
+  .portal-admin .lvb5-invoice-tools button {min-height:44px}
+}

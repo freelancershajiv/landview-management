@@ -299,11 +299,11 @@ export default function ReceivePayment({ fixedProjectId, onBusyChange }: { fixed
           <div className="rp-stat" key={label}><span>{label}</span><strong>{money(value)}</strong></div>)}
       </section>
       <div className="rp-layout">
-        <section className="rp-card rp-table"><table><thead><tr><th>Bill / service</th><th>Net billed</th><th>Paid</th><th>Available to collect</th>{category === "Engineering Bill" && !advanceMode && <th>Apply payment</th>}</tr></thead>
+        <section className="rp-card rp-table lvb5-edit-table"><table><thead><tr><th>Bill / service</th><th>Net billed</th><th>Paid</th><th>Available to collect</th>{category === "Engineering Bill" && !advanceMode && <th>Apply payment</th>}</tr></thead>
           <tbody>{categoryBills.map((bill) => <tr key={bill.billId}>
-            <td><strong>{bill.name}</strong><small>{bill.billCode}</small>{bill.needsReview && <small>Review invoice link</small>}</td>
-            <td>{money(bill.net)}</td><td className="rp-paid">{money(bill.paid)}</td><td>{money(bill.available)}</td>
-            {category === "Engineering Bill" && !advanceMode && <td><input aria-label={`Apply to ${bill.billCode}`} inputMode="decimal" disabled={busy || !bill.available} value={allocations[bill.billId] || ""} onChange={(e) => setAllocations((current) => ({ ...current, [bill.billId]: e.target.value }))} /></td>}
+            <td data-label="Bill / service"><strong>{bill.name}</strong><small>{bill.billCode}</small>{bill.needsReview && <small>Review invoice link</small>}</td>
+            <td data-label="Net billed">{money(bill.net)}</td><td data-label="Paid" className="rp-paid">{money(bill.paid)}</td><td data-label="Available to collect">{money(bill.available)}</td>
+            {category === "Engineering Bill" && !advanceMode && <td data-label="Apply payment"><input aria-label={`Apply to ${bill.billCode}`} inputMode="decimal" disabled={busy || !bill.available} value={allocations[bill.billId] || ""} onChange={(e) => setAllocations((current) => ({ ...current, [bill.billId]: e.target.value }))} /></td>}
           </tr>)}</tbody></table>
           {!categoryBills.length && <div className="rp-empty">No issued bills in this category.</div>}
           {categorySummary.relief > 0 && <p className="rp-explain">Write-offs and available credit reduce the category balance. All selected bills together can receive up to {money(categorySummary.due)}.</p>}

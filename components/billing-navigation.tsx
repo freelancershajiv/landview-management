@@ -26,7 +26,7 @@ export default function BillingNavigation() {
       .lv-billing5-nav .lv-billing5-tools a{color:var(--lv-brand-text)}
       @media(max-width:600px){.lv-billing5-nav nav{display:grid;grid-template-columns:1fr 1fr}.lv-billing5-nav nav a{padding:8px;font-size:12px}}
     `}</style>
-    <nav aria-label="Billing sections">{sections.map(s => <Link key={s.path} href={root+s.path} aria-current={active===s.path?"page":undefined}>{s.label}</Link>)}</nav>
+    <nav aria-label="Billing sections">{sections.map(s => <Link key={s.path} href={root+s.path} aria-current={active===s.path?"page":undefined} data-lv-button={active===s.path?"primary":"secondary"}>{s.label}</Link>)}</nav>
     {active === "/reports" && <details><summary>Reconciliation and controls</summary><div className="lv-billing5-tools">
       <Link href={root+"/reconciliation"}>Reconciliation</Link><Link href={root+"/integrity"}>Integrity review</Link><Link href={root+"/billing-control"}>Billing controls</Link><Link href="/admin/accounts">Accounts & ledger</Link>
     </div></details>}
