@@ -1,11 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
-const { stripTypeScriptTypes } = require("node:module");
+const ts = require("typescript");
 const { runInNewContext } = require("node:vm");
 const { webcrypto } = require("node:crypto");
 const source = readFileSync(require("node:path").join(__dirname,"../supabase/functions/landview-whatsapp-session-control/index.ts"),"utf8");
-const script = stripTypeScriptTypes(source);
+const script = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
 function harness({flag=true, authorized=true, fail=false}={}) {
   let handler; const calls=[];
   const env={SUPABASE_URL:"https://example.invalid",SUPABASE_SERVICE_ROLE_KEY:"test-only",WHATSAPP_AUTHORIZED_SESSION_RPC_V1:flag?"true":"false"};
