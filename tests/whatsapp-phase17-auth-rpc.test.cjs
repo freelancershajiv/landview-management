@@ -25,3 +25,48 @@ test("enabled single-request path preserves response",async()=>{const h=harness(
 test("revoked or unknown token fails closed",async()=>{const h=harness({authorized:false});assert.equal((await h.request()).status,401);assert.equal(h.calls.length,1);});
 test("RPC failure cannot replay operation on legacy path",async()=>{const h=harness({fail:true});assert.equal((await h.request()).status,503);assert.equal(h.calls.length,1);});
 test("flag off preserves legacy two-request path",async()=>{const h=harness({flag:false});assert.equal((await h.request()).status,200);assert.equal(h.calls.length,2);});
+
+for (const file of ["server.mjs","gateway.mjs"]) {
+  test(file+" batches credentials with ownership checks and retains legacy mode",async()=>{
+    const source=readFileSync(require("node:path").join(__dirname,"../whatsapp-service",file),"utf8");
+    const start=source.indexOf("async function useSupabaseAuthState(");
+    const end=source.indexOf("\nfunction disconnectCode(",start);
+    assert.ok(start>=0 && end>start);
+    const body=source.slice(start,end);
+    for(const enabled of [true,false]){
+      const calls=[];
+      const setup=runInNewContext(body+"\nuseSupabaseAuthState",{
+        process:{env:{WHATSAPP_BATCH_AUTH_ENABLED:enabled?"true":"false"}},
+        serialize:v=>v,deserialize:v=>v,initAuthCreds:()=>({registered:true}),proto:{Message:{AppStateSyncKeyData:{fromObject:v=>v}}}
+      });
+      const state=await setup("test",async(action,payload)=>{
+        calls.push({action,payload});
+        if(action==="authGet")return {owned:true,value:payload.keyId==="creds"?{registered:true}:payload.keyId};
+        if(action==="authGetMany")return {owned:true,items:payload.keyIds.map(keyId=>({keyId,value:keyId}))};
+        return {owned:true};
+      });
+      calls.length=0;
+      const ids=Array.from({length:51},(_,i)=>String(i));
+      const values=await state.state.keys.get("session",ids);
+      assert.equal(values["0"],"session-0");assert.equal(values["50"],"session-50");
+      assert.equal(calls.length,enabled?2:51);
+      if(enabled)assert.deepEqual(calls.map(x=>x.payload.keyIds.length),[50,1]);
+      calls.length=0;
+      await state.state.keys.set({session:{one:null,two:null}});
+      assert.equal(calls.length,enabled?1:2);
+      assert.ok(calls.every(x=>x.action===(enabled?"authDeleteMany":"authDelete")));
+      await state.stopWrites();
+    }
+  });
+}
+test("login restoration uses authenticated employee identity and never exposes QR",()=>{
+  const login=readFileSync(require("node:path").join(__dirname,"../app/api/login-fast/route.ts"),"utf8");
+  const gateway=readFileSync(require("node:path").join(__dirname,"../whatsapp-service/gateway.mjs"),"utf8");
+  assert.match(login,/data\.user\.employeeId \|\| data\.user\.Employee_ID/);
+  assert.match(login,/role === "employee"/);
+  assert.match(login,/WHATSAPP_LOGIN_RESTORE_ENABLED/);
+  const route=gateway.slice(gateway.indexOf("app.post('/employee/restore'"),gateway.indexOf("app.get('/finance/status'"));
+  assert.match(route,/authorized\(req\)/);assert.match(route,/employeeSessions\.get\(employeeId\)/);
+  assert.match(route,/savedPairing/);assert.match(route,/session\.connect\(true\)/);
+  assert.doesNotMatch(route,/employeeSessionFor\(|session\.status\(|session\.reset\(/);
+});
