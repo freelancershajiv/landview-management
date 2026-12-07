@@ -1,0 +1,39 @@
+name: Phase 17 WhatsApp authentication gate
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/landview-whatsapp-session-control/**'
+      - 'docs/phase17-whatsapp-authorized-session-draft.sql'
+      - 'tests/whatsapp-phase17-auth-rpc.test.cjs'
+      - 'tests/phase17-auth-rpc-fixture.sql'
+      - '.github/workflows/whatsapp-phase17-auth.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Verify Edge Function authentication and rollback
+        run: node --test tests/whatsapp-phase17-auth-rpc.test.cjs
+      - name: Verify isolated PostgreSQL authorization and revocation
+        env:
+          PGPASSWORD: isolated-ci-only
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/phase17-auth-rpc-fixture.sql

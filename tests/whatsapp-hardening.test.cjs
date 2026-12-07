@@ -175,5 +175,8 @@ test('temporary version lookup failures preserve the last known usable version i
  assert.match(worker,/whatsapp_publish_status:"queued",whatsapp_sent_at:null,whatsapp_message_id:null/);
  assert.match(worker,/whatsapp_publish_status:"sending",whatsapp_lease_token:lease/);
  assert.match(worker,/whatsapp_publish_status:"review"/);
- assert.match(source('whatsapp-service/gateway.mjs'),/if \(sendingPaused\(\) \|\| employeeDrainRunning\) return/);
+ const gateway=source('whatsapp-service/gateway.mjs');
+ assert.match(gateway,/if \(sendingPaused\(\) \|\| shuttingDown\) return/);
+ assert.match(gateway,/if \(employeeDrainRunning\) \{ if \(!fallback\) employeeDrainWakePending = true; return \}/);
+ assert.match(gateway,/if \(employeeDrainWakePending\) \{ employeeDrainWakePending = false; void drainEmployeeQueue\(\) \}/);
  });

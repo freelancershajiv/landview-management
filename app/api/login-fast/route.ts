@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { supabaseAuthGateway } from "@/lib/supabase-auth";
 import {
   ACTING_USER_COOKIE,
@@ -90,6 +90,28 @@ export async function POST(request: NextRequest) {
     response.cookies.set(ACTING_USER_COOKIE, "", cookieOptions(0));
     response.cookies.set(REMEMBER_COOKIE, remembered ? "1" : "", cookieOptions(remembered ? maxAge : 0));
     if (!existingDeviceId) response.cookies.set(DEVICE_COOKIE, `LVD-${randomUUID()}`, cookieOptions(DEVICE_MAX_AGE_SECONDS));
+    // This is a real authenticated login, not a page-load or session refresh.
+    // Keep service credentials server-side and never delay/fail the login on WhatsApp.
+    const employeeId = String(data.user.employeeId || data.user.Employee_ID || "").trim().toUpperCase();
+    if (process.env.WHATSAPP_LOGIN_RESTORE_ENABLED === "true" &&
+        role === "employee" && /^EMP-\d{4,8}$/.test(employeeId)) {
+      const base = String(process.env.WHATSAPP_BOT_URL || "").trim().replace(/\/+$/, "");
+      const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
+      if (base && token) {
+        after(async () => {
+          try {
+            const result = await fetch(`${base}/employee/restore`, {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-land-view-bot-token": token },
+              body: JSON.stringify({ employeeId }),
+              cache: "no-store",
+              signal: AbortSignal.timeout(8_000),
+            });
+            await result.body?.cancel();
+          } catch { /* Startup/reconnect remains authoritative; no login retry loop. */ }
+        });
+      }
+    }
     return response;
   } catch (error: any) {
     const message = String(error?.message || "Invalid User ID or password.");

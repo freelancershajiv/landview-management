@@ -108,10 +108,25 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
     persistenceQueue = pending.catch(() => {})
     return pending
   }
+  const batchAuth = process.env.WHATSAPP_BATCH_AUTH_ENABLED === 'true'
   async function readData(keyId) {
     await persistenceQueue
     const row = await fencedStore('authGet', { keyId })
     return deserialize(row?.value)
+  }
+  async function readMany(keyIds) {
+    await persistenceQueue
+    const values = new Map()
+    for (let i = 0; i < keyIds.length; i += 50) {
+      const keys = keyIds.slice(i, i + 50)
+      const row = await fencedStore('authGetMany', { keyIds: keys })
+      if (!Array.isArray(row?.items) || row.items.length !== keys.length ||
+          row.items.some((item, index) => item?.keyId !== keys[index] || !Object.hasOwn(item, 'value'))) {
+        throw new Error('Incomplete credential batch response')
+      }
+      for (const item of row.items) values.set(item.keyId, deserialize(item.value))
+    }
+    return values
   }
   async function writeData(keyId, value) {
     const snapshot = serialize(value)
@@ -133,8 +148,9 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
       keys: {
         get: async (type, ids) => {
           const data = {}
+          const values = batchAuth ? await readMany(ids.map(id => `${type}-${id}`)) : null
           await Promise.all(ids.map(async (id) => {
-            let value = await readData(`${type}-${id}`)
+            let value = values ? values.get(`${type}-${id}`) : await readData(`${type}-${id}`)
             if (type === 'app-state-sync-key' && value) {
               value = proto.Message.AppStateSyncKeyData.fromObject(value)
             }
@@ -155,8 +171,15 @@ async function useSupabaseAuthState(sessionId, fencedStore) {
           }
           if (writes.length) await writeMany(writes)
           if (deletes.length) {
-            for (let i = 0; i < deletes.length; i += 25) {
-              await Promise.all(deletes.slice(i, i + 25).map(removeData))
+            if (batchAuth) {
+              for (let i = 0; i < deletes.length; i += 50) {
+                const keyIds = deletes.slice(i, i + 50)
+                await persist(() => fencedStore('authDeleteMany', { keyIds }))
+              }
+            } else {
+              for (let i = 0; i < deletes.length; i += 25) {
+                await Promise.all(deletes.slice(i, i + 25).map(removeData))
+              }
             }
           }
         },
@@ -214,6 +237,7 @@ function createEmployeeSession(employeeId) {
   const state = {
     sock: null,
     connection: 'idle',
+    savedPairing: false,
     qrDataUrl: '',
     lastError: '',
     reconnectTimer: null,
@@ -287,7 +311,7 @@ function createEmployeeSession(employeeId) {
     state.reconnectTimer.unref?.()
   }
 
-  async function connect() {
+  async function connect(restoreOnly = false) {
     if (stopping || state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
@@ -304,6 +328,19 @@ function createEmployeeSession(employeeId) {
       if (stopping || state.resetPromise || !ownership.owned()) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
       const awaitingPairing = !authState.creds.registered
+      state.savedPairing = !awaitingPairing
+      if (restoreOnly && awaitingPairing) {
+        // Pairing vanished since the last successful connection. Retire this
+        // instance and its lease; explicit pairing can create a fresh instance.
+        stopping = true
+        state.connection = 'idle'
+        try { await drainRetiredAuth(state) }
+        finally {
+          await ownership.release()
+          if (employeeSessions.get(employeeId)?.state === state) employeeSessions.delete(employeeId)
+        }
+        return
+      }
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
       if (stopping || state.resetPromise || !ownership.owned()) { await drainRetiredAuth(state); return }
       const wa = makeWASocket({
@@ -373,6 +410,7 @@ function createEmployeeSession(employeeId) {
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
+          state.savedPairing = true
           void ownership.heartbeat()
           state.reconnectAttempts = 0
           state.backoffUntil = 0
@@ -398,6 +436,7 @@ function createEmployeeSession(employeeId) {
           state.qrDataUrl = ''
           if (code === DisconnectReason.loggedOut) {
             state.connection = 'logged_out'
+            state.savedPairing = false
             state.backoffUntil = 0
           } else {
             state.reconnectAttempts += 1
@@ -441,6 +480,7 @@ function createEmployeeSession(employeeId) {
     state.resetFinishedAt = 0
     state.resetStage = 'stopping_connection'
     state.connection = 'resetting'
+    state.savedPairing = false
     invalidateQr(state)
     state.lastError = ''
     const operation = (async () => {
@@ -740,6 +780,26 @@ app.get('/employee/status', async (req, res) => {
   }
 })
 
+// Login is a best-effort wake for already known paired sessions only.
+// Startup independently restores persisted pairings; never create a fresh
+// pairing, override a reset/backoff, or return QR/phone/credential details.
+app.post('/employee/restore', employeeJson, (req, res) => {
+  if (String(req.get('x-land-view-bot-token') || '').trim() !== BOT_TOKEN) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  res.set('cache-control', 'no-store')
+  const employeeId = String(req.body?.employeeId || '').trim().toUpperCase()
+  if (!/^EMP-\d{4,8}$/.test(employeeId)) return res.status(400).json({ ok: false, error: 'Invalid employee ID.' })
+  if (isSharedAdminEmployee(employeeId)) return res.json({ ok: true, restored: false })
+  const session = employeeSessions.get(employeeId)
+  if (!session || !session.state.savedPairing || session.state.sock ||
+      session.state.connectingPromise || session.state.resetPromise ||
+      session.state.reconnectTimer || session.state.backoffUntil > Date.now() ||
+      ['logged_out','reset_failed','resetting','pairing'].includes(session.state.connection)) {
+    return res.json({ ok: true, restored: false })
+  }
+  void session.connect(true).catch(() => {})
+  return res.status(202).json({ ok: true, restored: true })
+})
+
 app.get('/finance/status', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   try {
@@ -753,6 +813,13 @@ app.get('/finance/status', async (req, res) => {
   } catch (error) {
     return res.status(Number(error?.status) || 500).json({ ok: false, error: String(error?.message || error) })
   }
+})
+
+// Wake only an already durable employee queue. No sender or message input.
+app.post('/employee/wake', (req, res) => {
+  if (String(req.get('x-land-view-bot-token') || '').trim() !== BOT_TOKEN) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  void drainEmployeeQueue()
+  return res.status(202).json({ ok: true, queued: true })
 })
 
 app.post('/finance/wake', employeeJson, async (req, res) => {
@@ -862,14 +929,19 @@ app.use(async (req, res) => {
 })
 
 let employeeDrainRunning = false
-async function drainEmployeeQueue() {
-  if (sendingPaused() || employeeDrainRunning) return
+let employeeDrainWakePending = false
+async function drainEmployeeQueue(fallback = false) {
+  if (sendingPaused() || shuttingDown) return
+  if (employeeDrainRunning) { if (!fallback) employeeDrainWakePending = true; return }
   employeeDrainRunning = true
   try {
     const response = await fetch('https://app.landview.com.bd/api/internal/site-visit-whatsapp-drain', { method: 'POST', headers: { 'x-land-view-bot-token': BOT_TOKEN }, signal: AbortSignal.timeout(290000) })
     if (!response.ok) logger.warn({ status: response.status }, 'Employee WhatsApp queue worker unavailable')
   } catch (error) { logger.warn({ err: String(error?.message || error).slice(0,200) }, 'Employee WhatsApp queue worker interrupted') }
-  finally { employeeDrainRunning = false }
+  finally {
+    employeeDrainRunning = false
+    if (employeeDrainWakePending) { employeeDrainWakePending = false; void drainEmployeeQueue() }
+  }
 }
 startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
@@ -881,5 +953,5 @@ app.listen(PORT, '0.0.0.0', () => {
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
   setInterval(() => scheduleFinanceDrain(0, true), 60000).unref()
-  setInterval(() => void drainEmployeeQueue(), 60000).unref()
+  setInterval(() => void drainEmployeeQueue(true), 60000).unref()
 })

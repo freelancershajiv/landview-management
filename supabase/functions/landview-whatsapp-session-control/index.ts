@@ -28,8 +28,22 @@ Deno.serve(async(req:Request)=>{
   const token=String(req.headers.get("x-land-view-bot-token")||"").trim();if(!token||token.length>512)return respond({success:false,error:"Unauthorized"},401);
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
   const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+  // Roll out only after the service-only RPC migration and privilege tests pass.
+  // Never automatically replay a write via the legacy path on RPC failure.
+  const i=await req.json().catch(()=>null);
+  const action=String(i?.action||"");
+  const sessionActions=["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics","authGetMany","authDeleteMany"];
+  const candidateSession=action==="diagnostics"?null:String(i?.sessionId||"");
+  const candidateOwner=action==="diagnostics"?null:String(i?.ownerId||"");
+  const validSession=action==="diagnostics"||(/^[A-Za-z0-9_-]{1,160}$/.test(candidateSession||"")&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateOwner||""));
+  if(Deno.env.get("WHATSAPP_AUTHORIZED_SESSION_RPC_V1")==="true"&&sessionActions.includes(action)&&validSession){
+    const result=await db("rpc/landview_whatsapp_authorized_session_v1",{method:"POST",body:JSON.stringify({p_token_hash:hash,p_action:action,p_session:candidateSession,p_owner:candidateOwner,p_payload:i.payload||{}})});
+    if(result?.authorized===false)return respond({success:false,error:"Unauthorized"},401);
+    if(result?.authorized!==true||!("data" in result))throw Error("Invalid session operation response");
+    return respond({success:true,data:result.data});
+  }
   if(!await verifyTokenHash(hash))return respond({success:false,error:"Unauthorized"},401);
-  const i=await req.json();const action=String(i.action||"");
+  if(!i)throw Error("Invalid request body");
   if(action==="conversationSettings"){const operation=String(i.operation||"");if(!["get","update"].includes(operation))return respond({success:false,error:"Unsupported conversation operation"},400);return respond({success:true,data:await db("rpc/landview_whatsapp_conversation_settings",{method:"POST",body:JSON.stringify({p_action:operation,p_input:i.payload||{}})})});}
   if(action==="dashboard")return respond({success:true,data:await db("rpc/landview_whatsapp_dashboard_summary",{method:"POST",body:"{}"})});
   if(action==="inbox"){const sub=String(i.operation||"");if(!["status","settings","manualReply","markRead"].includes(sub))return respond({success:false,error:"Unsupported inbox operation"},400);return respond({success:true,data:await db("rpc/landview_whatsapp_inbox_control",{method:"POST",body:JSON.stringify({p_action:sub,p_input:i.payload||{}})})});}
