@@ -372,10 +372,12 @@ export async function handleLandviewDataAction(action: string, input: Row, user:
   }
   if (action === "getBillingBook") {
     const { loadReceivableAuthority } = await import("@/lib/billing-receivable-authority");
-    const [{ projects }, bills, payments, authority] = await Promise.all([
-      projectMaps(),
-      selectRows("bills", { limit: 5000 }),
-      selectRows("payments", { limit: 5000 }),
+    // Only the fields consumed by the existing grouping, category and effective-record policies.
+    // Keep receivable authority, ordering defaults and legacy row caps unchanged.
+    const [projects, bills, payments, authority] = await Promise.all([
+      selectRows("projects", { select: "id,project_code,project_name,client_name_snapshot", limit: 5000 }),
+      selectRows("bills", { select: "project_id,status,billing_category,category,description,amount,discount", limit: 5000 }),
+      selectRows("payments", { select: "project_id,transaction_type,affects_business_balance,approval_status,status,income_category,payment_for,amount", limit: 5000 }),
       loadReceivableAuthority(),
     ]);
     if (!authority.complete) throw new Error("Receivable ledger is incomplete.");
