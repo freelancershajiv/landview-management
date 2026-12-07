@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     if (!receipt || receipt.receipt_path !== path ||
         text(receipt.status).toLowerCase() !== "issued" || receipt.voided_at) return unavailable();
 
-    const payment = (await selectRows("payments", { select: "id,project_id,payment_code,receipt_url,approval_status,status,transaction_type,affects_business_balance,is_legacy_manual,amount,payment_date,payment_method,reference_no,income_category,payment_for,deposit_account,received_from,received_by,created_at", filters: { id: receipt.payment_id }, limit: 1 }))[0] as Row | undefined;
+    const payment = (await selectRows("payments", { select: "id,project_id,payment_code,receipt_url,approval_status,status,transaction_type,affects_business_balance,is_legacy_manual,amount,payment_date,payment_method,reference_no,notes", filters: { id: receipt.payment_id }, limit: 1 }))[0] as Row | undefined;
     if (!payment || text(payment.receipt_url) !== path || text(payment.project_id) !== text(receipt.project_id)) return unavailable();
     if (!receivablePaymentIsEffective(payment) || Math.abs(num(payment.amount)-num(receipt.amount)) > .009) return unavailable();
 
