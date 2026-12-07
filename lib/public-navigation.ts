@@ -5,13 +5,14 @@ const services = { href: "/services", en: "Services", bn: "সেবাসমূ
 const projects = { href: "/projects", en: "Projects", bn: "প্রকল্প" };
 const projectMap = { href: "/projects/map", en: "Project Map", bn: "প্রকল্পের মানচিত্র" };
 const about = { href: "/#about", en: "About Us", bn: "আমাদের সম্পর্কে" };
+const team = { href: "/team", en: "Our Team", bn: "আমাদের টিম" };
 const contact = { href: "/contact", en: "Contact", bn: "যোগাযোগ" };
 
-export const publicNavigation = [home, services, projects, projectMap, about, contact];
+export const publicNavigation = [home, services, projects, projectMap, about, team, contact];
 export const footerGroups = [
   { en: "The Firm", bn: "প্রতিষ্ঠান", links: [
     about,
-    { href: "/team", en: "Our Team", bn: "আমাদের টিম" },
+    team,
     { href: "/accreditations", en: "Licenses & Credentials", bn: "লাইসেন্স ও স্বীকৃতি" },
   ] },
   { en: "Our Work", bn: "আমাদের কাজ", links: [
