@@ -5,7 +5,7 @@ import { workScope, workTaskHref } from "@/lib/work-task-links";
 import LinkedWorkAction from "@/components/linked-work-action";
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Row = Record<string, any>;
 function dateText(v:any){const d=new Date(String(v||""));return Number.isNaN(d.getTime())?"—":d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});}
@@ -30,23 +30,47 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
   const [deletingId,setDeletingId]=useState("");
   const [retryingId,setRetryingId]=useState("");
   const [deliveryFilter,setDeliveryFilter]=useState("all");
+  const [view,setView]=useState({full:false,page:1});
+  const viewRef=useRef(view);
+  const loadGeneration=useRef(0);
+  const [hasMore,setHasMore]=useState(false);
+  const PAGE_SIZE=50;
 
-  async function load(){
+  function changeView(full:boolean,page=1){
+    if(viewRef.current.full===full&&viewRef.current.page===page)return;
+    viewRef.current={full,page};
+    ++loadGeneration.current;
+    setView(viewRef.current);setVisits([]);setSelected(null);setHasMore(false);setLoading(true);
+  }
+  function globalFilter(value:string){setDeliveryFilter(value);if(value!=="all")changeView(true);}
+  function recentView(){setQuery("");setProjectFilter("all");setDeliveryFilter("all");changeView(false,1);}
+
+  const load=useCallback(async()=>{
+    const generation=++loadGeneration.current;
+    const current=viewRef.current;
     setLoading(true);setError("");
     try{
-      const r=await fetch("/api/site-visits",{cache:"no-store",credentials:"same-origin"});
+      const url=current.full?"/api/site-visits":"/api/site-visits?page="+current.page+"&pageSize="+PAGE_SIZE;
+      const r=await fetch(url,{cache:"no-store",credentials:"same-origin"});
       const j=await r.json();
       if(!r.ok||!j?.success)throw new Error(j?.error||"Could not load Site Visits.");
-      setVisits(Array.isArray(j.data)?j.data:[]);
-    }catch(e:any){setError(e?.message||"Could not load Site Visits.");}
-    finally{setLoading(false);}
-  }
+      if(generation!==loadGeneration.current)return;
+      const items=current.full?j.data:j.data?.items;
+      if(!Array.isArray(items))throw new Error("Invalid site visit list.");
+      setVisits(items);setHasMore(!current.full&&j.data?.hasMore===true);
+      setSelected(previous=>previous?items.find((item:Row)=>item.Visit_ID===previous.Visit_ID)||null:null);
+    }catch(e:any){if(generation===loadGeneration.current)setError(e?.message||"Could not load Site Visits.");}
+    finally{if(generation===loadGeneration.current)setLoading(false);}
+  }, []);
   useEffect(() => {
     void load();
+    return ()=>{++loadGeneration.current;};
+  }, [load,view.full,view.page]);
+  useEffect(() => {
     const onVisitCreated = () => { void load(); };
     window.addEventListener("landview:site-visit-created", onVisitCreated);
     return () => window.removeEventListener("landview:site-visit-created", onVisitCreated);
-  }, []);
+  }, [load]);
 
   async function deleteVisit(visit:Row){
     const visitId=String(visit?.Visit_ID||"").trim();
@@ -68,6 +92,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
       setVisits(current=>current.filter(item=>String(item.Visit_ID)!==visitId));
       setSelected(null);
       setNotice(`${visitId} deleted successfully.`);
+      if(!viewRef.current.full)await load();
     }catch(e:any){setError(e?.message||"Could not delete Site Visit.");}
     finally{setDeletingId("");}
   }
@@ -120,20 +145,22 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     <div className="sva-hero"><small>SITE SUPERVISION</small><h1>Site Visits</h1><p>Review field reports submitted by Employees. Each record is linked to its project and can be viewed by Admin, Manager and the relevant Client.</p></div>
     {error&&<div className="sva-details" style={{border:"1px solid var(--theme-line-_6c292e, #6c292e)",borderRadius:9,color:"var(--theme-ink-_ffaaa5, #ffaaa5)"}}>{error}</div>}
     {notice&&<div className="sva-details" style={{border:"1px solid #28553a",borderRadius:9,color:"#a8dfbb"}}>{notice}</div>}
+    <div className="sva-toolbar" aria-label="Site visit view"><button type="button" disabled={loading||!view.full} onClick={recentView}>Recent / paged visits</button><button type="button" disabled={loading||view.full} onClick={()=>changeView(true)}>All visits &amp; global search</button><span aria-live="polite">{view.full?"All records · global search and delivery counts":"Page "+view.page+" · 50 visits per page. Select all visits for global search and counts."}</span></div>
     <div className="sva-wa-summary" aria-label="WhatsApp delivery filters">
-      <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>setDeliveryFilter("all")}>All visits · {visits.length}</button>
-      <button type="button" className="needs-retry" aria-pressed={deliveryFilter==="retry"} onClick={()=>setDeliveryFilter("retry")}>Needs retry · {retryCount}</button>
-      <button type="button" aria-pressed={deliveryFilter==="queued"} onClick={()=>setDeliveryFilter("queued")}>Group queue · {queuedCount}</button>
-      <button type="button" aria-pressed={deliveryFilter==="review"} onClick={()=>setDeliveryFilter("review")}>Review required · {reviewCount}</button>
-      <button type="button" aria-pressed={deliveryFilter==="sent"} onClick={()=>setDeliveryFilter("sent")}>No outstanding delivery · {sentCount}</button>
-      <button type="button" aria-pressed={deliveryFilter==="unverified"} onClick={()=>setDeliveryFilter("unverified")}>Unverified · {unverifiedCount}</button>
+      <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>globalFilter("all")}>All visits{view.full?" · "+visits.length:""}</button>
+      <button type="button" className="needs-retry" aria-pressed={deliveryFilter==="retry"} onClick={()=>globalFilter("retry")}>Needs retry{view.full?" · "+retryCount:""}</button>
+      <button type="button" aria-pressed={deliveryFilter==="queued"} onClick={()=>globalFilter("queued")}>Group queue{view.full?" · "+queuedCount:""}</button>
+      <button type="button" aria-pressed={deliveryFilter==="review"} onClick={()=>globalFilter("review")}>Review required{view.full?" · "+reviewCount:""}</button>
+      <button type="button" aria-pressed={deliveryFilter==="sent"} onClick={()=>globalFilter("sent")}>No outstanding delivery{view.full?" · "+sentCount:""}</button>
+      <button type="button" aria-pressed={deliveryFilter==="unverified"} onClick={()=>globalFilter("unverified")}>Unverified{view.full?" · "+unverifiedCount:""}</button>
     </div>
     <div className="sva-toolbar">
-      <input className="sva-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search visit, project, client, employee, problem…"/>
-      <select className="sva-select" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}><option value="all">All projects</option>{projects.map(p=><option key={p} value={p}>{p}</option>)}</select>
+      <input className="sva-search" value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())changeView(true);}} placeholder="Search all visits, projects, clients, employees, problems…"/>
+      <select className="sva-select" value={projectFilter} onChange={e=>{setProjectFilter(e.target.value);if(e.target.value!=="all")changeView(true);}}><option value="all">All projects</option>{projects.map(p=><option key={p} value={p}>{p}</option>)}</select>
       <button type="button" onClick={()=>void load()}>{loading?"Loading…":"Refresh"}</button>
-      <span style={{marginLeft:"auto",color:"var(--theme-ink-_7d8994, #7d8994)",fontSize:9}}>{filtered.length} visits</span>
+      <span style={{marginLeft:"auto",color:"var(--theme-ink-_7d8994, #7d8994)",fontSize:9}}>{filtered.length} {view.full?"visits":"visits on page"}</span>
     </div>
+    {!view.full&&<div className="sva-toolbar" aria-label="Pagination"><button type="button" disabled={loading||view.page<=1||!!retryingId||!!deletingId} onClick={()=>changeView(false,view.page-1)}>Previous</button><span>Page {view.page}</span><button type="button" disabled={loading||!hasMore||!!retryingId||!!deletingId} onClick={()=>changeView(false,view.page+1)}>Next</button></div>}
     <div className="sva-list">
       {filtered.map(visit=>{
         const open=selected?.Visit_ID===visit.Visit_ID;
