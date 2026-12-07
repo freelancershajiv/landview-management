@@ -33,13 +33,14 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
   const [view,setView]=useState({full:false,page:1});
   const viewRef=useRef(view);
   const loadGeneration=useRef(0);
+  const revisionRef=useRef("");
   const [hasMore,setHasMore]=useState(false);
   const PAGE_SIZE=50;
 
   function changeView(full:boolean,page=1){
     if(viewRef.current.full===full&&viewRef.current.page===page)return;
     viewRef.current={full,page};
-    ++loadGeneration.current;
+    ++loadGeneration.current;revisionRef.current="";
     setView(viewRef.current);setVisits([]);setSelected(null);setHasMore(false);setLoading(true);
   }
   function globalFilter(value:string){setDeliveryFilter(value);if(value!=="all")changeView(true);}
@@ -50,13 +51,19 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     const current=viewRef.current;
     setLoading(true);setError("");
     try{
-      const url=current.full?"/api/site-visits":"/api/site-visits?page="+current.page+"&pageSize="+PAGE_SIZE;
+      const revision=current.full?"":revisionRef.current;
+      const url=current.full?"/api/site-visits":"/api/site-visits?page="+current.page+"&pageSize="+PAGE_SIZE+(revision?"&revision="+encodeURIComponent(revision):"");
       const r=await fetch(url,{cache:"no-store",credentials:"same-origin"});
       const j=await r.json();
       if(!r.ok||!j?.success)throw new Error(j?.error||"Could not load Site Visits.");
       if(generation!==loadGeneration.current)return;
+      if(!current.full&&j.data?.unchanged===true){
+        if(!revision||j.data.revision!==revision)throw new Error("Invalid site visit revision.");
+        return;
+      }
       const items=current.full?j.data:j.data?.items;
       if(!Array.isArray(items))throw new Error("Invalid site visit list.");
+      revisionRef.current=!current.full&&typeof j.data?.revision==="string"?j.data.revision:"";
       setVisits(items);setHasMore(!current.full&&j.data?.hasMore===true);
       setSelected(previous=>previous?items.find((item:Row)=>item.Visit_ID===previous.Visit_ID)||null:null);
     }catch(e:any){if(generation===loadGeneration.current)setError(e?.message||"Could not load Site Visits.");}
