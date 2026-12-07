@@ -32,7 +32,7 @@ Deno.serve(async(req:Request)=>{
   // Never automatically replay a write via the legacy path on RPC failure.
   const i=await req.json().catch(()=>null);
   const action=String(i?.action||"");
-  const sessionActions=["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics"];
+  const sessionActions=["acquire","heartbeat","release","authGet","authSet","authSetMany","authDelete","authReset","diagnostics","authGetMany","authDeleteMany"];
   const candidateSession=action==="diagnostics"?null:String(i?.sessionId||"");
   const candidateOwner=action==="diagnostics"?null:String(i?.ownerId||"");
   const validSession=action==="diagnostics"||(/^[A-Za-z0-9_-]{1,160}$/.test(candidateSession||"")&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateOwner||""));
