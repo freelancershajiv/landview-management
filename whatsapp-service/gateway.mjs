@@ -214,6 +214,7 @@ function createEmployeeSession(employeeId) {
   const state = {
     sock: null,
     connection: 'idle',
+    savedPairing: false,
     qrDataUrl: '',
     lastError: '',
     reconnectTimer: null,
@@ -287,7 +288,7 @@ function createEmployeeSession(employeeId) {
     state.reconnectTimer.unref?.()
   }
 
-  async function connect() {
+  async function connect(restoreOnly = false) {
     if (stopping || state.resetPromise || ['reset_failed','logged_out'].includes(state.connection)) return
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
@@ -304,6 +305,12 @@ function createEmployeeSession(employeeId) {
       if (stopping || state.resetPromise || !ownership.owned()) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
       const awaitingPairing = !authState.creds.registered
+      state.savedPairing = !awaitingPairing
+      if (restoreOnly && awaitingPairing) {
+        await drainRetiredAuth(state)
+        state.connection = 'idle'
+        return
+      }
       const protocolVersion = awaitingPairing || state.reconnectAttempts > 0 ? await resolvePairingVersion() : undefined
       if (stopping || state.resetPromise || !ownership.owned()) { await drainRetiredAuth(state); return }
       const wa = makeWASocket({
@@ -373,6 +380,7 @@ function createEmployeeSession(employeeId) {
           if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
           state.reconnectTimer = null
           state.connection = 'open'
+          state.savedPairing = true
           void ownership.heartbeat()
           state.reconnectAttempts = 0
           state.backoffUntil = 0
@@ -398,6 +406,7 @@ function createEmployeeSession(employeeId) {
           state.qrDataUrl = ''
           if (code === DisconnectReason.loggedOut) {
             state.connection = 'logged_out'
+            state.savedPairing = false
             state.backoffUntil = 0
           } else {
             state.reconnectAttempts += 1
@@ -441,6 +450,7 @@ function createEmployeeSession(employeeId) {
     state.resetFinishedAt = 0
     state.resetStage = 'stopping_connection'
     state.connection = 'resetting'
+    state.savedPairing = false
     invalidateQr(state)
     state.lastError = ''
     const operation = (async () => {
@@ -738,6 +748,26 @@ app.get('/employee/status', async (req, res) => {
   } catch (error) {
     return res.status(Number(error?.status) || 500).json({ ok: false, error: String(error?.message || error) })
   }
+})
+
+// Login is a best-effort wake for already known paired sessions only.
+// Startup independently restores persisted pairings; never create a fresh
+// pairing, override a reset/backoff, or return QR/phone/credential details.
+app.post('/employee/restore', employeeJson, (req, res) => {
+  if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
+  res.set('cache-control', 'no-store')
+  const employeeId = String(req.body?.employeeId || '').trim().toUpperCase()
+  if (!/^EMP-\d{4,8}$/.test(employeeId)) return res.status(400).json({ ok: false, error: 'Invalid employee ID.' })
+  if (isSharedAdminEmployee(employeeId)) return res.json({ ok: true, restored: false })
+  const session = employeeSessions.get(employeeId)
+  if (!session || !session.state.savedPairing || session.state.sock ||
+      session.state.connectingPromise || session.state.resetPromise ||
+      session.state.reconnectTimer || session.state.backoffUntil > Date.now() ||
+      ['logged_out','reset_failed','resetting','pairing'].includes(session.state.connection)) {
+    return res.json({ ok: true, restored: false })
+  }
+  void session.connect(true).catch(() => {})
+  return res.status(202).json({ ok: true, restored: true })
 })
 
 app.get('/finance/status', async (req, res) => {
