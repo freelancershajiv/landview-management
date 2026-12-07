@@ -155,7 +155,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     <div className="sva-toolbar" aria-label="Site visit view"><button type="button" disabled={loading||!view.full} onClick={recentView}>Recent / paged visits</button><button type="button" disabled={loading||view.full} onClick={()=>changeView(true)}>All visits &amp; global search</button><span aria-live="polite">{view.full?"All records · global search and delivery counts":"Page "+view.page+" · 50 visits per page. Select all visits for global search and counts."}</span></div>
     <div className="sva-wa-summary" aria-label="WhatsApp delivery filters">
       <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>globalFilter("all")}>All visits{view.full?" · "+visits.length:""}</button>
-      <button type="button" className="needs-retry" aria-pressed={deliveryFilter==="retry"} onClick={()=>globalFilter("retry")}>Needs retry{view.full?" · "+retryCount:""}</button>
+      <button type="button" className="needs-retry" aria-pressed={deliveryFilter==="retry"} onClick={()=>globalFilter("retry")}>{view.full?<>Needs retry · {retryCount}</>:"Needs retry"}</button>
       <button type="button" aria-pressed={deliveryFilter==="queued"} onClick={()=>globalFilter("queued")}>Group queue{view.full?" · "+queuedCount:""}</button>
       <button type="button" aria-pressed={deliveryFilter==="review"} onClick={()=>globalFilter("review")}>Review required{view.full?" · "+reviewCount:""}</button>
       <button type="button" aria-pressed={deliveryFilter==="sent"} onClick={()=>globalFilter("sent")}>No outstanding delivery{view.full?" · "+sentCount:""}</button>
