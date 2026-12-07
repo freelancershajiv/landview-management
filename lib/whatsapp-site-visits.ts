@@ -431,10 +431,9 @@ export async function publishSiteVisitToWhatsApp(payload: SiteVisitWhatsAppPaylo
     const groupWake = result.status === "queued" && botToken &&
       process.env.WHATSAPP_EMPLOYEE_QUEUE_WAKE_ENABLED === "true"
       ? wakeBot(botToken, "/employee/wake") : Promise.resolve();
-    const [client] = await Promise.all([
-      options.groupOnly ? Promise.resolve(undefined) : queueClientSiteVisitUpdate(payload, { retryFailed: options.retryClient }),
-      groupWake,
-    ]);
+    let client: ClientSiteVisitResult | undefined;
+    if (!options.groupOnly) client = await queueClientSiteVisitUpdate(payload, { retryFailed: options.retryClient });
+    await groupWake;
     if (client) await updateRows("site_visits", { visit_code: visitId }, { whatsapp_client_queue_error: client.status === "failed" ? client.reason || "Client queue failed." : null }).catch(()=>null);
     return { ...result, client };
   } catch (error: any) {
