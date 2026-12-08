@@ -72,7 +72,8 @@ test("API reads canonical receivables and never writes financial records", () =>
 test("project collectible due and invoice-level balance are independently identified", () => {
   assert.match(model, /projectCollectibleDue: round\(projectState\?\.totalDue \|\| 0\)/);
   assert.match(model, /invoiceUnallocatedBalance: round\(invoice\.dueBeforeRelief\)/);
-  assert.match(page, /do not sum repeated project balances/);
+  assert.match(page, /money\(project.projectCollectibleDue\)/);
+  assert.doesNotMatch(page, /data-mobile-label="Project due"/);
   assert.match(page, /Historical review means a Paid marker/);
 });
 

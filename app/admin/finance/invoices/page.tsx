@@ -313,7 +313,8 @@ export default function ProjectBillingPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [verificationUrl, setVerificationUrl] = useState("");
   const [verificationError, setVerificationError] = useState("");
-  const [dueOnly, setDueOnly] = useState(false);
+  const [dueDocument, setDueDocument] = useState<SheetInvoices | null>(null);
+  const dueOnly = Boolean(dueDocument);
   const [singleBillOpen, setSingleBillOpen] = useState(false);
   const [singleBillSelection, setSingleBillSelection] = useState("");
   const [singleBillPrint, setSingleBillPrint] = useState<SheetInvoices | null>(null);
@@ -417,6 +418,7 @@ export default function ProjectBillingPage() {
     const id = normalizeFileId(rawId);
     if (!id || (fixedProjectId && normalizeFileId(fixedProjectId) !== id)) return setError("Select the correct project before generating invoices.");
     const version = ++request.current;
+    setDueDocument(null);
     setFileId(fixedProjectId || `LV-${id}`);
     setReconciliation(null);
     setError(""); setVerificationUrl(""); setVerificationError("");
@@ -436,12 +438,14 @@ export default function ProjectBillingPage() {
   }
 
   useEffect(() => {
-    if (!dueOnly || !result) return;
-    const restore = () => setDueOnly(false);
+    if (!dueDocument) return;
+    const restore = () => setDueDocument(null);
     window.addEventListener("afterprint", restore, { once: true });
-    const timer = window.setTimeout(() => { void printBillingPdf(result); }, 120);
+    const timer = window.setTimeout(() => {
+      void printBillingPdf(dueDocument).then((printed) => { if (!printed) restore(); }, restore);
+    }, 120);
     return () => { window.clearTimeout(timer); window.removeEventListener("afterprint", restore); };
-  }, [dueOnly, result]);
+  }, [dueDocument]);
 
   useEffect(() => {
     if (!singleBillPrint) return;
@@ -488,23 +492,25 @@ export default function ProjectBillingPage() {
 
   async function generateDueBill() {
     if (!result || Number(result.totals.due || 0) <= 0.009) return;
-    if (!(await archiveStatement("due"))) return;
+    const version = request.current;
+    if (!(await archiveStatement("due")) || version !== request.current) return;
     setSingleBillOpen(false);
     setSingleBillPrint(null);
-    setDueOnly(true);
+    setDueDocument({ ...result, document: { ...result.document, kind: "due" } });
   }
 
   function openSingleBillGenerator() {
     if (!result || refreshing) return;
     const available = singleBillOptions(result);
-    setDueOnly(false);
+    setDueDocument(null);
     setSingleBillSelection(available.length === 1 ? available[0].key : "");
     setSingleBillOpen(true);
   }
 
-  async function generateSingleBill() {
-    if (!result || !singleBillSelection || generatingSingleBill) return;
-    const single = buildSingleBill(result, singleBillSelection);
+  async function generateSingleBill(selection = singleBillSelection, expectedInvoice = "") {
+    if (!result || !selection || generatingSingleBill) return;
+    const version = request.current;
+    const single = buildSingleBill(result, selection);
     const billCode = single?.document?.billCode;
     if (!single || !billCode?.startsWith("BILL-")) {
       setError("An issued bill reference is required. Refresh billing before generating this invoice.");
@@ -523,10 +529,12 @@ export default function ProjectBillingPage() {
       if (!response.ok || !json?.success || !json?.url || !json?.invoiceCode) {
         throw new Error(String(json?.error || "Could not verify or archive this invoice."));
       }
+      if (version !== request.current) return;
+      if (expectedInvoice && json.invoiceCode !== expectedInvoice) throw new Error("The invoice reference has changed. Refresh the Invoice Center before printing.");
       single.document = { ...single.document, kind: "single", invoiceCode: String(json.invoiceCode) };
       setSingleBillVerificationUrl(String(json.url));
       setSingleBillOpen(false);
-      setDueOnly(false);
+      setDueDocument(null);
       setSingleBillPrint(single);
       void loadInvoiceHistory(single.id);
     } catch (error) {
@@ -548,7 +556,32 @@ export default function ProjectBillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visibleBilling = singleBillPrint || result;
+  useEffect(() => {
+    if (fixedProjectId || !result || busy || refreshing || !verificationUrl) return;
+    const url = new URL(window.location.href);
+    if (normalizeFileId(url.searchParams.get("fileId") || "") !== normalizeFileId(result.id)) return;
+    const fragment = url.hash.slice(1);
+    const params = new URLSearchParams(fragment);
+    if (fragment !== "due" && !params.has("invoice")) return;
+    // Consume the request before archiving so rerenders and reloads cannot repeat it.
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    if (fragment === "due") {
+      if (result.totals.due <= 0.009) setError("This project has no outstanding balance.");
+      else void generateDueBill();
+      return;
+    }
+    const invoice = params.get("invoice");
+    const option = singleBillOptions(result).find(({ categoryIndex, itemIndex }) => {
+      const item = result.invoices[categoryIndex].items[itemIndex] as ReceivableBillItem;
+      return item.billId === params.get("bill") && item.billInvoiceCode === invoice;
+    });
+    if (option && invoice) void generateSingleBill(option.key, invoice);
+    else setError("This invoice could not be matched to its issued bill. Refresh the Invoice Center before printing.");
+    // The URL fragment is a one-time action after the selected project is verified.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixedProjectId, result, busy, refreshing, verificationUrl]);
+
+  const visibleBilling = singleBillPrint || dueDocument || result;
   const billOptions = result ? singleBillOptions(result) : [];
 
   return (
@@ -680,7 +713,7 @@ export default function ProjectBillingPage() {
           <p style={{ margin:"12px 0 0",fontSize:11,opacity:.68 }}>Only issued bills create receivables. Contract and unbilled amounts are displayed separately and are not counted as paid, due, or revenue.</p>
         </section>
       )}
-      {visibleBilling && <ProjectBillingDocument result={visibleBilling} verificationUrl={singleBillPrint ? singleBillVerificationUrl : verificationUrl} verificationError={verificationError} dueOnly={Boolean(dueOnly && !singleBillPrint)} />}
+      {visibleBilling && <ProjectBillingDocument result={visibleBilling} verificationUrl={singleBillPrint ? singleBillVerificationUrl : verificationUrl} verificationError={verificationError} dueOnly={visibleBilling.document?.kind === "due"} />}
       {result && invoiceRevisions.length > 0 && !singleBillPrint && (
         <section style={{ marginTop: 24, padding: 16, border: "1px solid var(--border, #cbd5d1)", borderRadius: 12 }}>
           <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>Invoice Revisions & Financial Corrections</h2>

@@ -180,7 +180,7 @@ function scopedOptions(projectId: string | undefined, select: string, limit = 10
 export async function loadReceivableAuthority(options: { projectId?: string } = {}): Promise<ReceivableAuthority> {
   const projectId = receivableText(options.projectId) || undefined;
   const [bills, invoices, payments, allocations, adjustments, writeoffs] = await Promise.all([
-    selectRows("bills", scopedOptions(projectId, "id,project_id,bill_code,billing_category,category,description,amount,discount,net_amount,status,created_via,bill_date,created_at")),
+    selectRows("bills", scopedOptions(projectId, "id,project_id,bill_code,billing_category,category,description,unit_price,quantity,amount,discount,net_amount,status,created_via,bill_date,created_at")),
     selectRows("invoices", scopedOptions(projectId, "id,project_id,invoice_code,invoice_no,bill_code,category,amount,status,issue_date,due_date,created_at")),
     selectRows("payments", scopedOptions(projectId, "id,project_id,payment_code,payment_date,amount,status,approval_status,transaction_type,affects_business_balance,payment_for,income_category,service_type,finance_scope,is_legacy_manual,receipt_url,payment_method,reference_no,created_at,billing_service_targeted")),
     selectRows("payment_invoice_allocations", scopedOptions(projectId, "id,payment_id,invoice_id,project_id,allocated_amount", 20000)),

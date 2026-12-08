@@ -253,8 +253,8 @@ export async function GET(request: NextRequest) {
         return [
           projectId,
           description,
-          b.Unit_Price || b.unit_price || "",
-          b.Quantity || b.quantity || "",
+          b.Unit_Price ?? b.unit_price ?? "",
+          b.Quantity ?? b.quantity ?? "",
           b.Amount || b.amount || 0,
           b.Bill_ID || b.Bill_Code || b.bill_code || b.id || "",
           b.Status || b.status || "",

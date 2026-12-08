@@ -1,4 +1,4 @@
-import type { InvoiceReceivableState, ProjectReceivableState } from "@/lib/billing-receivable-authority";
+import type { BillReceivableState, InvoiceReceivableState, ProjectReceivableState } from "@/lib/billing-receivable-authority";
 import { invoiceReminderEligibility } from "@/lib/invoice-reminders";
 
 type Row = Record<string, unknown>;
@@ -16,9 +16,17 @@ export function invoiceCenterStatus(invoice: Pick<InvoiceReceivableState, "settl
   return "issued";
 }
 
-export function invoiceCenterRow(invoice: InvoiceReceivableState, project: Row, projectState: ProjectReceivableState | undefined, description = "", needsReconciliation = false) {
+export function invoiceCenterRow(invoice: InvoiceReceivableState, project: Row, projectState: ProjectReceivableState | undefined, description = "", needsReconciliation = false, bill?: BillReceivableState) {
   const status = invoiceCenterStatus(invoice);
   return {
+    invoiceId: invoice.invoiceId,
+    rate: bill?.row.unit_price ?? null,
+    quantity: bill?.row.quantity ?? null,
+    billed: bill ? round(bill.gross + bill.debitAdjustment) : null,
+    discount: bill ? round(bill.effectiveDiscount) : null,
+    printable: Boolean(bill && bill.invoiceIds.length === 1 && bill.billCode.startsWith("BILL-") && invoice.invoiceCode),
+    advancesApplied: round((projectState?.rawUnallocated || 0) - (projectState?.remainingUnallocated || 0)),
+    writeoffTotal: round(projectState?.writeoffTotal || 0),
     invoiceCode: invoice.invoiceCode,
     billCode: invoice.billCode,
     projectCode: text(project.project_code),

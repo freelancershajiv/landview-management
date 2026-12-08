@@ -12,7 +12,7 @@
   }
 
   .lvSectionTitle b {
-    color: #e21f2f !important;
+    color: #091536 !important;
   }
 
   /* The screen theme was bleeding into the printable rows. Force a paper-safe table. */
@@ -33,7 +33,7 @@
   }
 
   .lvInvoiceTable th {
-    background: #22282c !important;
+    background: #091536 !important;
     color: #fff !important;
   }
 
@@ -57,22 +57,22 @@
   .lvTotalsBlock .lvGrandTotal,
   .lvTotalsBlock .lvGrandTotal span,
   .lvTotalsBlock .lvGrandTotal strong {
-    background: #e21f2f !important;
+    background: #091536 !important;
     color: #fff !important;
   }
 
   /* Due and amount-in-words area. */
   .lvDueBlock {
-    background: #fff8f8 !important;
+    background: #f3f8f1 !important;
   }
 
   .lvDueRow strong {
-    background: #fff8f8 !important;
-    color: #d7192d !important;
+    background: #f3f8f1 !important;
+    color: #206c08 !important;
   }
 
   .lvDueRow b {
-    background: #e21f2f !important;
+    background: #091536 !important;
     color: #fff !important;
   }
 
