@@ -4,6 +4,7 @@ import { handleLandviewDataAction, normalizeProjectCode, paymentLegacy, selectRo
 import { getProjectServiceFinancials } from "@/lib/service-workflow";
 import { loadReceivableAuthority, receivableBillIsActive, type PaymentReceivableState, type ReceivableAuthority } from "@/lib/billing-receivable-authority";
 import { classifyInvoiceAllocation } from "@/lib/invoice-allocation-assessment";
+import { invoiceProjectDetails } from "@/lib/invoice-project-details";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -277,9 +278,10 @@ export async function GET(request: NextRequest) {
     ]);
 
     const billHeaders = ["FILE ID", "Service Name", "Rate (BDT)", "QTY", "Amount (BDT)", "Bill ID", "Status", "Net Amount (BDT)", "Discount (BDT)", "Paid (BDT)", "Due (BDT)", "Invoice Code", "Issue Date"];
+    const projectDetails = invoiceProjectDetails(project);
     const sheets = [
       sheet("Summary", ["FILE ID", "Client Name", "Project Name", "Engineering Bill", "Engineering Discount", "Engineering Deposit", "Engineering Due", "Supervision Bill", "Supervision Discount", "Supervision Deposit", "Supervision Due", "Other Services Bill", "Other Services Discount", "Other Services Deposit", "Other Services Due", "Design Books Bill", "Design Books Discount", "Design Books Deposit", "Design Books Due", "Total Due", "Status"], [[projectId, project.Client_Name || "", project.Project_Name || "", eng.gross, eng.discount, eng.paid, eng.due, sup.gross, sup.discount, sup.paid, sup.due, oth.gross, oth.discount, oth.paid, oth.due, books.gross, books.discount, books.paid, books.due, totalDue, totalDue > .009 ? "DUE" : totalBilled > 0 ? "SETTLED" : ""]]),
-      sheet("File List", ["FILE ID", "Client Name", "Address", "Phone", "Floor/Story", "Build Type", "Land Area", "Referred By", "Ref. Contact"], [[projectId, project.Client_Name || "", project.Location || "", project.Phone_Number || "", project.Floors || "", project.Project_Type || "", project.Plot_Area || "", project.Referred_By || "", project.Ref_Contact || ""]]),
+      sheet("File List", ["FILE ID", "Client Name", "Address", "Phone", "Floor/Story", "Build Type", "Land Area", "Referred By", "Ref. Contact"], [[projectId, project.Client_Name || "", project.Location || "", project.Phone_Number || "", projectDetails.floor, project.Project_Type || "", projectDetails.area, project.Referred_By || "", project.Ref_Contact || ""]]),
       sheet("Design Bill", billHeaders, billRows("Engineering Bill")),
       sheet("Design Deposit", ["FILE ID", "Date", "Details", "Amount", "Verification", "Income ID"], payRows("Engineering Bill")),
       sheet("Design Books Bill", billHeaders, billRows("Design Books")),
