@@ -36,7 +36,7 @@ const amountText = (value: unknown) => {
     .replace(/\s/g, "");
   const parsed = Number(normalized);
   return Number.isFinite(parsed)
-    ? new Intl.NumberFormat("en-BD", { maximumFractionDigits: 0 }).format(parsed)
+    ? new Intl.NumberFormat("en-BD", { maximumFractionDigits: 2 }).format(parsed)
     : "—";
 };
 
@@ -101,7 +101,9 @@ function integerWords(value: number): string {
 }
 
 function amountInWords(value: number) {
-  return `${integerWords(Math.max(0, Math.round(value)))} Taka Only`;
+  const totalPoisha = Math.round(Math.max(0, value) * 100);
+  const poisha = totalPoisha % 100;
+  return `${integerWords(Math.floor(totalPoisha / 100))} Taka${poisha ? " and " + integerWords(poisha) + " Poisha" : ""} Only`;
 }
 
 
@@ -304,13 +306,13 @@ export default function ProjectBillingDocumentRevamp({
                   </table>
                 </div>
 
-                <div className="lvTotalsBlock">
+                {!dueOnly && <div className="lvTotalsBlock">
                   <div><span>Bill Subtotal (BDT)</span><strong>{amountText(gross)}</strong></div>
                   {showDiscount && <div><span>Discount (BDT)</span><strong>{amountText(discount)}</strong></div>}
-                  <div className="lvGrandTotal"><span>{dueOnly ? "Outstanding Bill Amount (BDT)" : "Net Invoice Amount (BDT)"}</span><strong>{amountText(grandTotal)}</strong></div>
-                  {!dueOnly && <div><span>Total Recorded Received (BDT)</span><strong>{amountText(paid)}</strong></div>}
+                  <div className="lvGrandTotal"><span>Net Invoice Amount (BDT)</span><strong>{amountText(grandTotal)}</strong></div>
+                  <div><span>Total Recorded Received (BDT)</span><strong>{amountText(paid)}</strong></div>
                   <div className="lvInvoiceBalanceDue"><span>Balance Due (BDT)</span><strong>{amountText(due)}</strong></div>
-                </div>
+                </div>}
 
                 {!dueOnly && <>
                   <h2 className="lvSectionTitle lvDepositTitle"><span>{category.name.toUpperCase()}</span> <b>DEPOSIT / PAYMENTS</b></h2>
@@ -341,25 +343,26 @@ export default function ProjectBillingDocumentRevamp({
                 )}
                 {fullyPaid ? (
                   <div className="lvPaidBlock">
-                    <div><strong>Payment Status</strong><span>All payments completed. This invoice has been fully settled.</span></div>
-                    <b>FULL PAID</b>
+                    <div><strong>Payment Status</strong><span>Balance due: BDT 0</span></div>
+                    <b>PAID IN FULL</b>
                   </div>
                 ) : reviewNeeded ? null : (
                   <div className="lvDueBlock">
-                    <div className="lvDueRow"><strong>Payment Status</strong><b>{paid > 0.009 ? "PARTIALLY PAID" : "UNPAID"}</b></div>
-                    <div className="lvDueRow"><strong>Due Amount (BDT)</strong><b>{amountText(due)}</b></div>
-                    <div className="lvWordsRow"><strong>{dueOnly ? "Due Bill Amount in Words:" : "In Words:"}</strong><span>{amountInWords(due)}</span></div>
+                    {!dueOnly && <div className="lvDueRow"><strong>Payment Status</strong><b>{paid > 0.009 ? "PARTIALLY PAID" : "UNPAID"}</b></div>}
+                    {dueOnly && <div className="lvDueRow"><strong>Outstanding balance (BDT)</strong><b>{amountText(due)}</b></div>}
+                    <div className="lvWordsRow"><strong>Balance in words</strong><span>{amountInWords(due)}</span></div>
                   </div>
                 )}
               </section>
 
               <footer className="lvInvoiceFooter">
-                <strong>LAND VIEW</strong>
+                <div className="lvFooterOffice">
+                  <strong>LAND VIEW Architects &amp; Engineers</strong>
+                  <span>F. Rahman AC Market (2nd Floor), SSK Road, Feni Sadar, Feni</span>
+                  <span>+88 0140 80 80 400 · +88 01902 500 400</span>
+                </div>
                 <div className="lvInvoiceFooterDetails">
-                  <span>Address: Land View, F.Rahman AC Market (2nd Floor), SSK Road, Feni Sadar, Feni</span>
-                  <span>Contact No: +88 0140 80 80 400</span>
-                  <span>+88 01902 500 400</span>
-                  <span>Generated: {new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" }).format(new Date(result.document?.generatedAt || Date.now()))}</span>
+                  <span>Generated {new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" }).format(new Date(result.document?.generatedAt || Date.now()))}</span>
                   <span><DeveloperCreditLink showPrintUrl /></span>
                 </div>
               </footer>
@@ -463,7 +466,8 @@ export default function ProjectBillingDocumentRevamp({
           .lvPaidBlock>div strong{color:#137a3a!important;font-size:10.5pt!important}.lvPaidBlock>div span{font-size:8.3pt!important;color:#2d4935!important}
           .lvPaidBlock>b{display:grid!important;place-items:center!important;background:#138a42!important;color:#fff!important;font-size:14.8pt!important;letter-spacing:.2px!important}
 
-          .lvInvoiceFooter{position:absolute!important;left:7.5mm!important;right:7.5mm!important;bottom:5mm!important;display:flex!important;justify-content:space-between!important;align-items:center!important;border-top:.5mm solid #39aa08!important;padding-top:1.7mm!important;font-size:7.5pt!important;color:#59636a!important}
+          .lvInvoiceFooter{position:absolute!important;left:7.5mm!important;right:7.5mm!important;bottom:5mm!important;display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;gap:5mm!important;align-items:start!important;border-top:.5mm solid #39aa08!important;padding-top:1.7mm!important;font-size:7.5pt!important;color:#59636a!important}
+          .lvFooterOffice{display:grid!important;gap:.8mm!important;line-height:1.25!important}
           .lvInvoiceFooter strong{color:#111!important;font-size:8.4pt!important}
           .lvInvoiceFooterDetails{display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:.35mm!important;text-align:right!important;line-height:1.15!important}
           .lvInvoiceFooterDetails span{display:block!important;text-align:right!important}
