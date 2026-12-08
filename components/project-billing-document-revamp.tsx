@@ -190,7 +190,7 @@ export default function ProjectBillingDocumentRevamp({
   const totalPages = printCategories.length;
 
   return (
-    <div className="lvInvoiceRevampRoot" data-billing-id={result.id}>
+    <div className="lvInvoiceRevampRoot" data-billing-id={result.id} data-document-kind={dueOnly ? "due" : result.document?.kind || "project"}>
       <div className="lvInvoiceOriginal">
         <OriginalProjectBillingDocument
           result={displayBilling}

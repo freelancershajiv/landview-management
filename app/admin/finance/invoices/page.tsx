@@ -313,7 +313,8 @@ export default function ProjectBillingPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [verificationUrl, setVerificationUrl] = useState("");
   const [verificationError, setVerificationError] = useState("");
-  const [dueOnly, setDueOnly] = useState(false);
+  const [dueDocument, setDueDocument] = useState<SheetInvoices | null>(null);
+  const dueOnly = Boolean(dueDocument);
   const [singleBillOpen, setSingleBillOpen] = useState(false);
   const [singleBillSelection, setSingleBillSelection] = useState("");
   const [singleBillPrint, setSingleBillPrint] = useState<SheetInvoices | null>(null);
@@ -417,6 +418,7 @@ export default function ProjectBillingPage() {
     const id = normalizeFileId(rawId);
     if (!id || (fixedProjectId && normalizeFileId(fixedProjectId) !== id)) return setError("Select the correct project before generating invoices.");
     const version = ++request.current;
+    setDueDocument(null);
     setFileId(fixedProjectId || `LV-${id}`);
     setReconciliation(null);
     setError(""); setVerificationUrl(""); setVerificationError("");
@@ -436,12 +438,14 @@ export default function ProjectBillingPage() {
   }
 
   useEffect(() => {
-    if (!dueOnly || !result) return;
-    const restore = () => setDueOnly(false);
+    if (!dueDocument) return;
+    const restore = () => setDueDocument(null);
     window.addEventListener("afterprint", restore, { once: true });
-    const timer = window.setTimeout(() => { void printBillingPdf(result); }, 120);
+    const timer = window.setTimeout(() => {
+      void printBillingPdf(dueDocument).then((printed) => { if (!printed) restore(); }, restore);
+    }, 120);
     return () => { window.clearTimeout(timer); window.removeEventListener("afterprint", restore); };
-  }, [dueOnly, result]);
+  }, [dueDocument]);
 
   useEffect(() => {
     if (!singleBillPrint) return;
@@ -488,16 +492,17 @@ export default function ProjectBillingPage() {
 
   async function generateDueBill() {
     if (!result || Number(result.totals.due || 0) <= 0.009) return;
-    if (!(await archiveStatement("due"))) return;
+    const version = request.current;
+    if (!(await archiveStatement("due")) || version !== request.current) return;
     setSingleBillOpen(false);
     setSingleBillPrint(null);
-    setDueOnly(true);
+    setDueDocument({ ...result, document: { ...result.document, kind: "due" } });
   }
 
   function openSingleBillGenerator() {
     if (!result || refreshing) return;
     const available = singleBillOptions(result);
-    setDueOnly(false);
+    setDueDocument(null);
     setSingleBillSelection(available.length === 1 ? available[0].key : "");
     setSingleBillOpen(true);
   }
@@ -526,7 +531,7 @@ export default function ProjectBillingPage() {
       single.document = { ...single.document, kind: "single", invoiceCode: String(json.invoiceCode) };
       setSingleBillVerificationUrl(String(json.url));
       setSingleBillOpen(false);
-      setDueOnly(false);
+      setDueDocument(null);
       setSingleBillPrint(single);
       void loadInvoiceHistory(single.id);
     } catch (error) {
@@ -548,7 +553,7 @@ export default function ProjectBillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visibleBilling = singleBillPrint || result;
+  const visibleBilling = singleBillPrint || dueDocument || result;
   const billOptions = result ? singleBillOptions(result) : [];
 
   return (
@@ -680,7 +685,7 @@ export default function ProjectBillingPage() {
           <p style={{ margin:"12px 0 0",fontSize:11,opacity:.68 }}>Only issued bills create receivables. Contract and unbilled amounts are displayed separately and are not counted as paid, due, or revenue.</p>
         </section>
       )}
-      {visibleBilling && <ProjectBillingDocument result={visibleBilling} verificationUrl={singleBillPrint ? singleBillVerificationUrl : verificationUrl} verificationError={verificationError} dueOnly={Boolean(dueOnly && !singleBillPrint)} />}
+      {visibleBilling && <ProjectBillingDocument result={visibleBilling} verificationUrl={singleBillPrint ? singleBillVerificationUrl : verificationUrl} verificationError={verificationError} dueOnly={visibleBilling.document?.kind === "due"} />}
       {result && invoiceRevisions.length > 0 && !singleBillPrint && (
         <section style={{ marginTop: 24, padding: 16, border: "1px solid var(--border, #cbd5d1)", borderRadius: 12 }}>
           <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>Invoice Revisions & Financial Corrections</h2>
