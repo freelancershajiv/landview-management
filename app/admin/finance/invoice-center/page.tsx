@@ -120,12 +120,21 @@ function InvoiceCenter() {
   return <main className="ic">
     <style>{styles}</style>
     <header className="ic-head">
-      <div><h1>Invoice Register</h1>
-        <p>One authoritative view of invoice allocations, project dues and client reminders. Existing billing pages remain the source for issuing bills and payments.</p></div>
+      <div><h1>Invoice Center</h1>
+        <p>Find an invoice by project, client, bill number or service.</p></div>
       <div className="ic-head-actions">
-        <Link href="/admin/finance/invoices">Generate PDF</Link>
-        <button type="button" onClick={() => csvExport(visible)} disabled={!visible.length}>Export CSV</button>
-        <button type="button" className="ic-primary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
+        <Link className="ic-primary" href="/admin/billing/invoices">Generate document</Link>
+        <details className="ic-tools">
+          <summary>Billing tools</summary>
+          <div className="ic-tool-list">
+            <button type="button" onClick={() => csvExport(visible)} disabled={!visible.length}>Export filtered CSV</button>
+            <button type="button" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh register"}</button>
+            <Link href="/admin/billing/service-payments">Record service payment</Link>
+            <Link href="/admin/billing/payment-lifecycle">Receipts &amp; advances</Link>
+            <Link href="/admin/billing/integrity">Reconciliation exceptions</Link>
+            <Link href="/admin/billing/due-bills">Project due summary</Link>
+          </div>
+        </details>
       </div>
     </header>
     {error && <p role="alert" className="ic-error">{error}</p>}
@@ -141,45 +150,42 @@ function InvoiceCenter() {
         <div><span>Project collectible due</span><strong>{money(s?.collectibleDue || 0)}</strong><small>After project relief & advances</small></div>
         <div><span>Unallocated advances</span><strong>{money(s?.availableAdvances || 0)}</strong><small>Not new invoice debt</small></div>
       </section>
-      <section className="ic-shortcuts">
-        <Link href="/admin/finance/service-payments">Record service payment</Link>
-        <Link href="/admin/finance/payment-lifecycle">Receipts & advances</Link>
-        <Link href="/admin/finance/integrity">Reconciliation exceptions</Link>
-        <Link href="/admin/finance/due-bills">Project due summary</Link>
-      </section>
       <section className="ic-panel">
         <div className="ic-filterbar">
-          <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="File, client, bill, service…"/></label>
+          <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} type="search" placeholder="Project, client, invoice or service"/></label>
           <label>Status<select value={status} onChange={(e) => setStatus(e.target.value as Status | "all")}>
             <option value="all">All statuses</option><option value="issued">Issued</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="review">Historical review</option>
           </select></label>
+        </div>
+        <details className="ic-filters">
+          <summary>More filters{(category !== "all" || fromDate || toDate || onlyProjectDue) && " (active)"}</summary>
+          <div className="ic-filterbar">
           <label>Category<select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All categories</option>{categories.map((name) => <option key={name} value={name}>{name}</option>)}
           </select></label>
           <label>Issued from<input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)}/></label>
           <label>Issued to<input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)}/></label>
           <label className="ic-check"><input type="checkbox" checked={onlyProjectDue} onChange={(e) => setOnlyProjectDue(e.target.checked)}/> Project due only</label>
-        </div>
+          </div>
+        </details>
         <div className="ic-filter-summary"><strong>{visible.length} invoices</strong> shown · Net {money(filtered.net)} · Allocated {money(filtered.allocated)} <span>Project due is shown per file; do not sum repeated project balances across invoice rows.</span></div>
         <div className="ic-table"><table data-mobile-table="invoices">
-          <thead><tr><th>File / Client</th><th>Invoice / Bill</th><th>Service</th><th>Issue date</th><th>Net</th><th>Allocated</th><th>Invoice balance*</th><th>Project due</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>File / Client</th><th>Invoice / Bill</th><th>Service</th><th>Net</th><th>Allocated</th><th>Project due</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{visible.map((row) => <tr key={row.invoiceCode || row.billCode}>
-            <td data-mobile-label="File / Client"><strong>{row.projectCode}</strong><small>{row.clientName || row.projectName || "—"}</small></td>
-            <td data-mobile-label="Invoice / Bill"><strong>{row.invoiceCode || "—"}</strong><small>{row.billCode || "—"}</small></td>
+            <td data-mobile-label="File / Client"><Link href={"/admin/billing/project?fileId=" + encodeURIComponent(row.projectCode)}>{row.projectCode}</Link><small>{row.clientName || row.projectName || "—"}</small></td>
+            <td data-mobile-label="Invoice / Bill"><strong>{row.invoiceCode || "—"}</strong><small>{row.billCode || "—"}</small><small>Issued {row.issueDate.slice(0, 10) || "—"}</small>{row.dueDate && <small>Due {row.dueDate.slice(0, 10)}</small>}</td>
             <td data-mobile-label="Service">{row.service || row.category}<small>{row.category}</small></td>
-            <td data-mobile-label="Issue date">{row.issueDate.slice(0, 10) || "—"}{row.dueDate && <small>Due {row.dueDate.slice(0, 10)}</small>}</td>
-            <td data-mobile-label="Net">{money(row.amount)}</td><td data-mobile-label="Allocated">{money(row.allocated)}</td>
-            <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
+            <td data-mobile-label="Net">{money(row.amount)}</td><td data-mobile-label="Allocated">{money(row.allocated)}<small>Balance* {money(row.invoiceUnallocatedBalance)}</small></td>
             <td data-mobile-label="Project due" className={row.projectCollectibleDue > 0.009 ? "ic-due" : "ic-paid"}>{money(row.projectCollectibleDue)}</td>
             <td data-mobile-label="Status"><span className={"ic-status is-" + row.status}>{statusNames[row.status]}</span></td>
             <td data-mobile-label="Actions"><div className="ic-row-actions">
-              <Link href={"/admin/billing/project?fileId=" + encodeURIComponent(row.projectCode)}>Open billing</Link>
+              <Link href={"/admin/billing/invoices?fileId=" + encodeURIComponent(row.projectCode)}>Project documents</Link>
               
               {report.remindersEnabled && row.reminderEligible && <button type="button" disabled={Boolean(sending) || notified.includes(row.projectCode)}
                 onClick={() => void sendReminder(row)}>{sending === row.projectCode ? "Queueing…" : notified.includes(row.projectCode) ? "Queued" : "WhatsApp reminder"}</button>}
             </div></td>
           </tr>)}
-          {!visible.length && <tr><td colSpan={10} className="ic-empty">No invoices match the selected filters.</td></tr>}
+          {!visible.length && <tr><td colSpan={8} className="ic-empty">No invoices match the selected filters.</td></tr>}
           </tbody></table></div>
         <footer className="ic-footer">
           * Invoice balance is before project-wide advances and write-off relief. The project collectible due comes from the canonical receivables engine.
@@ -196,13 +202,14 @@ const styles = String.raw`
 .ic-head-actions{display:flex;gap:8px;flex-wrap:wrap}.ic-head-actions a,.ic-head-actions button,.ic-row-actions a,.ic-row-actions button{padding:9px 12px;border-radius:7px;background:var(--lv-surface-panel);border:1px solid var(--lv-border-default);color:var(--lv-text-primary);text-decoration:none;white-space:nowrap;font-size:11px;font-weight:800;cursor:pointer}
 .ic-head-actions .ic-primary{background:var(--lv-brand-primary);color:var(--lv-text-inverse);border-color:var(--lv-brand-border)}.ic button:disabled{opacity:.52;cursor:not-allowed}
 .ic-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}.ic-stats>div{padding:16px;border:1px solid var(--lv-border-default);border-radius:12px;background:var(--lv-surface-panel)}.ic-stats span{display:block;color:var(--lv-text-muted);font-size:11px}.ic-stats strong{display:block;font-size:20px;margin:8px 0;overflow-wrap:anywhere}.ic-stats small{font-size:10px;color:var(--lv-text-muted)}
-.ic-shortcuts{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:15px}.ic-shortcuts a{font-size:11px;color:var(--lv-brand-text);font-weight:800;text-decoration:none;padding:8px 12px;border-radius:7px;border:1px solid var(--lv-border-default)}
+.ic-tools{position:relative}.ic-tools summary,.ic-filters summary{cursor:pointer;font-size:12px;font-weight:700;padding:10px}.ic-tool-list{position:absolute;z-index:5;right:0;min-width:190px;padding:8px;display:grid;gap:4px;background:var(--lv-surface-panel);border:1px solid var(--lv-border-default);border-radius:8px}.ic-tool-list>*{text-align:left}
+.ic-filters summary{color:var(--lv-text-muted);padding-left:15px}.ic-table td>a{color:var(--lv-brand-text);font-weight:800}
 .ic-panel{border:1px solid var(--lv-border-default);border-radius:12px;background:var(--lv-surface-panel);overflow:hidden}
 .ic-filterbar{display:flex;flex-wrap:wrap;gap:10px;padding:15px;background:var(--lv-surface-muted)}.ic-filterbar label{display:flex;flex-direction:column;gap:5px;color:var(--lv-text-muted);font-size:10px;font-weight:800;flex:1;min-width:130px}
 .ic-filterbar input,.ic-filterbar select{width:100%;min-height:38px;border:1px solid var(--lv-border-default);border-radius:8px;background:var(--lv-surface-input);color:var(--lv-text-primary);padding:8px;font-size:12px}
 .ic-filterbar label:first-child{flex:2;min-width:200px}.ic-filterbar .ic-check{flex-direction:row;align-items:end;gap:9px;white-space:nowrap;padding-bottom:10px}.ic-filterbar .ic-check input{width:16px;min-height:16px;accent-color:var(--lv-brand-primary)}
 .ic-filter-summary{padding:12px 15px;border-top:1px solid var(--lv-border-subtle);font-size:11px;color:var(--lv-text-muted)}.ic-filter-summary strong{color:var(--lv-text-primary)}.ic-filter-summary span{display:block;margin-top:5px}
-.ic-table{overflow:auto}.ic-table table{border-collapse:collapse;width:100%;min-width:1340px}.ic-table th,.ic-table td{font-size:11px;text-align:left;padding:12px 10px;border-top:1px solid var(--lv-border-subtle);vertical-align:top}.ic-table th{color:var(--lv-text-muted);font-weight:900;white-space:nowrap}.ic-table td strong{font-size:11px}.ic-table td small{display:block;margin-top:5px;color:var(--lv-text-muted);font-size:10px}.ic-table td.ic-due{color:var(--lv-warning);font-weight:900}.ic-table td.ic-paid{color:var(--lv-success);font-weight:900}
+.ic-table{overflow:auto}.ic-table table{border-collapse:collapse;width:100%;min-width:780px}.ic-table th,.ic-table td{font-size:11px;text-align:left;padding:12px 10px;border-top:1px solid var(--lv-border-subtle);vertical-align:top}.ic-table th{color:var(--lv-text-muted);font-weight:900;white-space:nowrap}.ic-table td strong{font-size:11px}.ic-table td small{display:block;margin-top:5px;color:var(--lv-text-muted);font-size:10px}.ic-table td.ic-due{color:var(--lv-warning);font-weight:900}.ic-table td.ic-paid{color:var(--lv-success);font-weight:900}
 .ic-status{display:inline-block;padding:5px 7px;border:1px solid var(--lv-border-default);border-radius:6px;white-space:nowrap;font-weight:800}.ic-status.is-paid{color:var(--lv-success)}.ic-status.is-partial,.ic-status.is-review{color:var(--lv-warning)}.ic-status.is-issued{color:var(--lv-brand-text)}
 .ic-row-actions{display:flex;flex-wrap:wrap;gap:5px;max-width:270px}.ic-row-actions a,.ic-row-actions button{font-size:10px;padding:6px 8px}.ic-row-actions button{color:var(--lv-brand-text)}
 .ic-empty{text-align:center;padding:30px!important;color:var(--lv-text-muted)}
