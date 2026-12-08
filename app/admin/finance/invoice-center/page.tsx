@@ -1,11 +1,13 @@
 "use client";
 
+import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 type Status = "issued" | "partial" | "paid" | "review";
 type InvoiceRow = {
+  rate: number | string | null; quantity: number | string | null;
   invoiceId: string; billed: number | null; discount: number | null; printable: boolean;
   advancesApplied: number; writeoffTotal: number;
   invoiceCode: string; billCode: string; projectCode: string; projectName: string;
@@ -207,7 +209,7 @@ function InvoiceCenter() {
                 <thead><tr><th>Invoice</th><th>Service</th><th>Billed</th><th>Discount</th><th>Paid</th><th>Invoice balance</th><th>Action</th></tr></thead>
                 <tbody>{rows.map(row => <tr key={row.invoiceId}>
                   <td data-mobile-label="Invoice"><strong>{row.invoiceCode || row.billCode}</strong><small>{row.issueDate.slice(0, 10)} · {statusNames[row.status]}</small></td>
-                  <td data-mobile-label="Service">{row.service || row.category}</td>
+                  <td data-mobile-label="Service">{row.service || row.category}<small>{invoiceUnitPricing(row.rate, row.quantity)}</small></td>
                   <td data-mobile-label="Billed">{row.billed === null ? "Unavailable" : money(row.billed)}</td>
                   <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
                   <td data-mobile-label="Paid">{money(row.allocated)}</td>

@@ -20,6 +20,8 @@ export function invoiceCenterRow(invoice: InvoiceReceivableState, project: Row, 
   const status = invoiceCenterStatus(invoice);
   return {
     invoiceId: invoice.invoiceId,
+    rate: bill?.row.unit_price ?? null,
+    quantity: bill?.row.quantity ?? null,
     billed: bill ? round(bill.gross + bill.debitAdjustment) : null,
     discount: bill ? round(bill.effectiveDiscount) : null,
     printable: Boolean(bill && bill.invoiceIds.length === 1 && bill.billCode.startsWith("BILL-") && invoice.invoiceCode),

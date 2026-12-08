@@ -1,5 +1,6 @@
 "use client";
 
+import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
 import { useMemo } from "react";
@@ -19,9 +20,7 @@ const amountText = (value: unknown) => {
     : "—";
 };
 
-function isSoilTestService(value: unknown) {
-  return /\bsoil\s*test\b/i.test(String(value ?? ""));
-}
+
 
 function isEngineeringBill(category: SheetInvoices["invoices"][number]) {
   const name = String(category.name || "").trim().toLowerCase();
@@ -257,23 +256,24 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
       <table className={styles.billTable}>
         <thead><tr>
           <th>SL.</th><th>Description</th><th>Bill Amount (BDT)</th>
-          {showDiscount && <th><span style={{ display:"block", margin:"-10px", padding:"10px", background:"#fff0f0", color:"#d61f26", textAlign:"center" }}>Discount (BDT)</span></th>}
+          {showDiscount && <th><span style={{ display:"block", margin:"-10px", padding:"10px", background:"#eaf5e7", color:"#206c08", textAlign:"center" }}>Discount (BDT)</span></th>}
           {showDiscount && <th>Net Amount (BDT)</th>}
         </tr></thead>
         <tbody>{items.map((item, index) => {
           const values = billLineAmounts(item);
+          const pricing = invoiceUnitPricing(item.price, item.quantity);
           return <tr key={`${item.service}-${index}`}>
             <td>{index + 1}</td>
-            <td>{standardServiceLabel(item.service) || item.service || "—"}</td>
+            <td>{standardServiceLabel(item.service) || item.service || "—"}{pricing && <small style={{ display: "block" }}>{result.document?.kind === "due" ? "Original " : ""}{pricing}</small>}</td>
             <td className={styles.moneyCell}>{amountText(values.amount)}</td>
-            {showDiscount && <td className={styles.moneyCell}><span style={{ display:"block", margin:"-10px", padding:"10px", background:values.discount > 0.009 ? "#fff5f5" : "transparent", color:values.discount > 0.009 ? "#d61f26" : "inherit", fontWeight:values.discount > 0.009 ? 800 : 400 }}>{values.discount > 0.009 ? amountText(values.discount) : "—"}</span></td>}
+            {showDiscount && <td className={styles.moneyCell}><span style={{ display:"block", margin:"-10px", padding:"10px", background:values.discount > 0.009 ? "#f3f8f1" : "transparent", color:values.discount > 0.009 ? "#206c08" : "inherit", fontWeight:values.discount > 0.009 ? 800 : 400 }}>{values.discount > 0.009 ? amountText(values.discount) : "—"}</span></td>}
             {showDiscount && <td className={styles.moneyCell}><strong>{amountText(values.net)}</strong></td>}
           </tr>;
         })}</tbody>
         <tfoot>
           <tr><td colSpan={2}><strong>Bill Subtotal (BDT)</strong></td><td className={styles.moneyCell}><strong>{amountText(category.gross)}</strong></td>{showDiscount && <><td className={styles.moneyCell}>—</td><td className={styles.moneyCell}>—</td></>}</tr>
-          {showDiscount && <tr><td colSpan={2}><strong>Total Discount (BDT)</strong></td><td className={styles.moneyCell}>—</td><td className={styles.moneyCell}><strong style={{ color:"#d61f26" }}>{amountText(category.discount)}</strong></td><td className={styles.moneyCell}>—</td></tr>}
-          <tr style={{ background:"#ed1c24" }}><td colSpan={2}><strong style={{ color:"#fff" }}>Grand Total (BDT)</strong></td>{showDiscount && <><td className={styles.moneyCell}>—</td><td className={styles.moneyCell}>—</td></>}<td className={styles.moneyCell}><strong style={{ color:"#fff", fontSize:"1.08em" }}>{amountText(netBilled)}</strong></td></tr>
+          {showDiscount && <tr><td colSpan={2}><strong>Total Discount (BDT)</strong></td><td className={styles.moneyCell}>—</td><td className={styles.moneyCell}><strong style={{ color:"#206c08" }}>{amountText(category.discount)}</strong></td><td className={styles.moneyCell}>—</td></tr>}
+          <tr style={{ background:"#091536" }}><td colSpan={2}><strong style={{ color:"#fff" }}>Grand Total (BDT)</strong></td>{showDiscount && <><td className={styles.moneyCell}>—</td><td className={styles.moneyCell}>—</td></>}<td className={styles.moneyCell}><strong style={{ color:"#fff", fontSize:"1.08em" }}>{amountText(netBilled)}</strong></td></tr>
         </tfoot>
       </table>
     </div>;
@@ -283,10 +283,10 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
     const items = sortServicesByStandardOrder(category.items);
     if (!items.length) return <p className={styles.empty}>No bill records.</p>;
     return <div className={styles.tableWrap}><table className={styles.billTable}>
-      <thead><tr><th>SL.</th><th>Description</th><th>Rate (BDT)</th><th>QTY</th><th>Amount (BDT)</th></tr></thead>
-      <tbody>{items.map((item,index)=>{ const showPricing=isSoilTestService(item.service)||Boolean(item.price||item.quantity); return <tr key={`${item.service}-${index}`}>
+      <thead><tr><th>SL.</th><th>Description</th><th>{result.document?.kind === "due" ? "Original rate (BDT)" : "Rate (BDT)"}</th><th>{result.document?.kind === "due" ? "Original qty" : "Qty"}</th><th>Amount (BDT)</th></tr></thead>
+      <tbody>{items.map((item,index)=>{ return <tr key={`${item.service}-${index}`}>
         <td>{index+1}</td><td>{standardServiceLabel(item.service)||item.service||"—"}</td>
-        <td>{showPricing&&item.price?amountText(item.price):""}</td><td>{showPricing&&item.quantity?item.quantity:""}</td>
+        <td>{String(item.price ?? "").trim() || "—"}</td><td>{String(item.quantity ?? "").trim() || "—"}</td>
         <td className={styles.moneyCell}>{amountText(item.amount)}</td>
       </tr>; })}</tbody>
     </table></div>;

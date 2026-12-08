@@ -37,9 +37,10 @@ test("printed due bill includes only the outstanding portion of partially paid s
     "@/components/developer-credit-link": { default: () => null },
     "@/app/admin/finance/invoices/invoice.module.css": { default: {} },
     "@/lib/billing-qr": {},
+    "@/lib/invoice-unit-pricing": loadSource("lib/invoice-unit-pricing.ts", {}),
     "./project-billing-document": { default: () => null, billingIssueDate: () => "2026-12-08", hasBillingData: () => true, hasInvoiceDiscount: () => false },
   });
-  const item = (service, amount, billDueAmount) => ({ service, amount, billDueAmount });
+  const item = (service, amount, billDueAmount) => ({ service, amount, billDueAmount, price: 32.75, quantity: 1.5 });
   const result = {
     id: "LV-001", client: {}, document: { kind: "due" }, totals: { due: 4500 },
     invoices: [
@@ -50,6 +51,7 @@ test("printed due bill includes only the outstanding portion of partially paid s
   const html = renderToStaticMarkup(React.createElement(Document, { result, dueOnly: true }));
   assert.match(html, /DUE BILL/);
   assert.match(html, /Structural Design/);
+  assert.match(html, /Rate \(BDT\) 32\.75 · Qty 1\.5/);
   assert.match(html, /4,500/);
   assert.doesNotMatch(html, /Paid design|Paid approval|12,000|Total Recorded Received/);
 });

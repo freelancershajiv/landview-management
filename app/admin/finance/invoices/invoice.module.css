@@ -998,3 +998,15 @@
   .sheetSummary:has(> div:nth-of-type(5)){grid-template-columns:repeat(5,minmax(0,1fr))!important}
   .sheetSummary:has(> div:nth-of-type(5))>div{padding:2mm 1.4mm!important}
 }
+
+/* Apply the logo palette within the invoice summary in both portal themes. */
+.report .grandDue {
+  background: #091536 !important;
+  border-top: 3px solid #39aa08;
+}
+.report .totalDueCard {
+  border-top-color: #39aa08 !important;
+}
+.report .totalDueCard strong, .report .formula strong, .report .metrics > div:last-child strong {
+  color: var(--lv-text-primary) !important;
+}
