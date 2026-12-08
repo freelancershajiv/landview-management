@@ -91,11 +91,16 @@ function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]
   if (heading) place(heading);
 }
 
+export function findBillingPrintRoot(result: SheetInvoices) {
+  return Array.from(document.querySelectorAll<HTMLElement>(".lvInvoiceRevampRoot[data-billing-id]"))
+    .find((element) => !element.closest(HOST) && element.dataset.billingId === result.id &&
+      element.dataset.documentKind === (result.document?.kind || "project"));
+}
+
 export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared> {
   if (preparing) throw new Error("Another document is being prepared.");
   preparing = true;
-  const root = Array.from(document.querySelectorAll<HTMLElement>(".lvInvoiceRevampRoot[data-billing-id]"))
-    .find((element) => element.dataset.billingId === result.id);
+  const root = findBillingPrintRoot(result);
   if (!root) {
     preparing = false;
     throw new Error("Open the project billing statement before exporting.");

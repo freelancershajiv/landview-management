@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
     const rows = authority.invoices.map((invoice) => {
       const project = byId.get(invoice.projectId);
       if (!project) return null;
-      return invoiceCenterRow(invoice, project, authority.projects.get(invoice.projectId), String(authority.billByCode.get(invoice.billCode)?.row.description || ""), reviewProjects.has(invoice.projectId));
+      const bill = authority.billByCode.get(invoice.billCode);
+      return invoiceCenterRow(invoice, project, authority.projects.get(invoice.projectId), String(bill?.row.description || ""), reviewProjects.has(invoice.projectId), bill);
     }).filter((row): row is NonNullable<typeof row> => row !== null)
       .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.projectCode.localeCompare(a.projectCode, undefined, { numeric: true }));
 

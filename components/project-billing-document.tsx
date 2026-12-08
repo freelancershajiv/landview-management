@@ -156,8 +156,8 @@ let billingPrintPending = false;
 
 export async function printBillingPdf(result: SheetInvoices) {
   if (billingPrintPending) return false;
-  const root = Array.from(document.querySelectorAll<HTMLElement>("[data-billing-id]"))
-    .find((element) => element.dataset.billingId === result.id);
+  const { findBillingPrintRoot, prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
+  const root = findBillingPrintRoot(result);
   if (!root) return false;
   const qrImage = root.querySelector<HTMLImageElement>("img[data-billing-qr]");
   if (/^LV-\d+$/.test(result.id) && !qrImage) {
@@ -182,7 +182,6 @@ export async function printBillingPdf(result: SheetInvoices) {
   }
   let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>>;
   try {
-    const { prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
     prepared = await prepareBillingV4(result);
   } catch (error) {
     window.alert(error instanceof Error ? error.message : "Unable to paginate the A4 invoice.");
@@ -214,6 +213,7 @@ export async function printBillingPdf(result: SheetInvoices) {
   const queueRestore = () => {
     // Some print dialogs dispatch afterprint before the OS Save As picker
     // has finished; avoid resetting the suggested filename too early.
+    prepared.dispose();
     if (!restoreDelay) restoreDelay = window.setTimeout(restoreTitle, 15000);
   };
   window.addEventListener("beforeprint", keepPdfTitle);

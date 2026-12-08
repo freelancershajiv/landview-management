@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 
 type Status = "issued" | "partial" | "paid" | "review";
 type InvoiceRow = {
+  invoiceId: string; billed: number | null; discount: number | null; printable: boolean;
+  advancesApplied: number; writeoffTotal: number;
   invoiceCode: string; billCode: string; projectCode: string; projectName: string;
   clientName: string; service: string; category: string; issueDate: string; dueDate: string;
   amount: number; allocated: number; invoiceUnallocatedBalance: number;
@@ -96,7 +98,16 @@ function InvoiceCenter() {
     });
   }, [report, search, status, category, onlyProjectDue, fromDate, toDate]);
   const categories = useMemo(() => [...new Set((report?.rows || []).map((row) => row.category))].sort(), [report]);
-  const filtered = visible.reduce((sum, row) => ({ net: sum.net + row.amount, allocated: sum.allocated + row.allocated }), { net: 0, allocated: 0 });
+  const groups = useMemo(() => {
+    const projects = new Map<string, InvoiceRow[]>();
+    for (const row of visible) {
+      const group = projects.get(row.projectCode);
+      if (group) group.push(row);
+      else projects.set(row.projectCode, [row]);
+    }
+    return [...projects.values()];
+  }, [visible]);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   function reload() { setError(""); setNotice(""); setLoading(true); setRevision((v) => v + 1); }
   async function sendReminder(row: InvoiceRow) {
@@ -123,10 +134,10 @@ function InvoiceCenter() {
       <div><h1>Invoice Center</h1>
         <p>Find an invoice by project, client, bill number or service.</p></div>
       <div className="ic-head-actions">
-        <Link className="ic-primary" href="/admin/billing/invoices">Generate document</Link>
         <details className="ic-tools">
           <summary>Billing tools</summary>
           <div className="ic-tool-list">
+            <Link href="/admin/billing/invoices">Document generator</Link>
             <button type="button" onClick={() => csvExport(visible)} disabled={!visible.length}>Export filtered CSV</button>
             <button type="button" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh register"}</button>
             <Link href="/admin/billing/service-payments">Record service payment</Link>
@@ -141,15 +152,15 @@ function InvoiceCenter() {
     {notice && <p role="status" className="ic-notice">{notice}</p>}
     {loading && <p className="ic-notice" role="status">Loading canonical invoice data…</p>}
     {report && <>
-      {!report.remindersEnabled && <p className="ic-notice">Client WhatsApp billing reminders are paused pending financial verification and explicit production activation.</p>}
+
       {!report.complete && <p className="ic-error" role="alert">The finance data limit was reached; report totals may be incomplete. Do not use this export for reconciliation until pagination is available.</p>}
-      <section className="ic-stats" aria-label="Invoice overview">
+      <details className="ic-filters"><summary>Billing overview</summary><section className="ic-stats" aria-label="Invoice overview">
         <div><span>Invoices</span><strong>{s?.invoiceCount || 0}</strong><small>{s?.counts.review || 0} historical reviews</small></div>
         <div><span>Invoice value</span><strong>{money(s?.invoiceValue || 0)}</strong><small>Active invoice lines</small></div>
         <div><span>Invoice allocations</span><strong>{money(s?.invoiceAllocated || 0)}</strong><small>Verified allocations</small></div>
         <div><span>Project collectible due</span><strong>{money(s?.collectibleDue || 0)}</strong><small>After project relief & advances</small></div>
         <div><span>Unallocated advances</span><strong>{money(s?.availableAdvances || 0)}</strong><small>Not new invoice debt</small></div>
-      </section>
+      </section></details>
       <section className="ic-panel">
         <div className="ic-filterbar">
           <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} type="search" placeholder="Project, client, invoice or service"/></label>
@@ -168,27 +179,49 @@ function InvoiceCenter() {
           <label className="ic-check"><input type="checkbox" checked={onlyProjectDue} onChange={(e) => setOnlyProjectDue(e.target.checked)}/> Project due only</label>
           </div>
         </details>
-        <div className="ic-filter-summary"><strong>{visible.length} invoices</strong> shown · Net {money(filtered.net)} · Allocated {money(filtered.allocated)} <span>Project due is shown per file; do not sum repeated project balances across invoice rows.</span></div>
-        <div className="ic-table"><table data-mobile-table="invoices">
-          <thead><tr><th>File / Client</th><th>Invoice / Bill</th><th>Service</th><th>Net</th><th>Allocated</th><th>Project due</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>{visible.map((row) => <tr key={row.invoiceCode || row.billCode}>
-            <td data-mobile-label="File / Client"><Link href={"/admin/billing/project?fileId=" + encodeURIComponent(row.projectCode)}>{row.projectCode}</Link><small>{row.clientName || row.projectName || "—"}</small></td>
-            <td data-mobile-label="Invoice / Bill"><strong>{row.invoiceCode || "—"}</strong><small>{row.billCode || "—"}</small><small>Issued {row.issueDate.slice(0, 10) || "—"}</small>{row.dueDate && <small>Due {row.dueDate.slice(0, 10)}</small>}</td>
-            <td data-mobile-label="Service">{row.service || row.category}<small>{row.category}</small></td>
-            <td data-mobile-label="Net">{money(row.amount)}</td><td data-mobile-label="Allocated">{money(row.allocated)}<small>Balance* {money(row.invoiceUnallocatedBalance)}</small></td>
-            <td data-mobile-label="Project due" className={row.projectCollectibleDue > 0.009 ? "ic-due" : "ic-paid"}>{money(row.projectCollectibleDue)}</td>
-            <td data-mobile-label="Status"><span className={"ic-status is-" + row.status}>{statusNames[row.status]}</span></td>
-            <td data-mobile-label="Actions"><div className="ic-row-actions">
-              <Link href={"/admin/billing/invoices?fileId=" + encodeURIComponent(row.projectCode)}>Project documents</Link>
-              
-              {report.remindersEnabled && row.reminderEligible && <button type="button" disabled={Boolean(sending) || notified.includes(row.projectCode)}
-                onClick={() => void sendReminder(row)}>{sending === row.projectCode ? "Queueing…" : notified.includes(row.projectCode) ? "Queued" : "WhatsApp reminder"}</button>}
-            </div></td>
-          </tr>)}
-          {!visible.length && <tr><td colSpan={8} className="ic-empty">No invoices match the selected filters.</td></tr>}
-          </tbody></table></div>
+        <h2 className="ic-register-title">Project register <small>{groups.length} projects · {visible.length} invoices</small></h2>
+        {groups.map((rows, index) => {
+          const project = rows[0];
+          const code = project.projectCode;
+          const open = expanded[code] ?? (index === 0 || Boolean(search.trim()));
+          const documents = "/admin/billing/invoices?fileId=" + encodeURIComponent(code);
+          const reminder = rows.find(row => row.reminderEligible);
+          return <section className="ic-project" key={code}>
+            <div className="ic-project-head">
+              <button className="ic-expand" type="button" aria-expanded={open} onClick={() => setExpanded(previous => ({ ...previous, [code]: !open }))}>
+                <span aria-hidden="true">{open ? "▾" : "▸"}</span> {code} <span>{project.clientName || project.projectName}</span>
+              </button>
+              <div className="ic-project-actions">
+                <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
+                {project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
+                {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}
+                <details className="ic-tools"><summary aria-label={"More actions for " + code}>More</summary><div className="ic-tool-list">
+                  <Link href={documents}>Full Project Statement</Link>
+                  <Link href={"/admin/billing/project?fileId=" + encodeURIComponent(code)}>Open project billing</Link>
+                  {report.remindersEnabled && reminder && <button disabled={Boolean(sending) || notified.includes(code)} onClick={() => void sendReminder(reminder)}>{notified.includes(code) ? "Queued" : "WhatsApp reminder"}</button>}
+                </div></details>
+              </div>
+            </div>
+            {open && <>
+              <div className="ic-table"><table data-mobile-table="invoices">
+                <thead><tr><th>Invoice</th><th>Service</th><th>Billed</th><th>Discount</th><th>Paid</th><th>Invoice balance</th><th>Action</th></tr></thead>
+                <tbody>{rows.map(row => <tr key={row.invoiceId}>
+                  <td data-mobile-label="Invoice"><strong>{row.invoiceCode || row.billCode}</strong><small>{row.issueDate.slice(0, 10)} · {statusNames[row.status]}</small></td>
+                  <td data-mobile-label="Service">{row.service || row.category}</td>
+                  <td data-mobile-label="Billed">{row.billed === null ? "Unavailable" : money(row.billed)}</td>
+                  <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
+                  <td data-mobile-label="Paid">{money(row.allocated)}</td>
+                  <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
+                  <td data-mobile-label="Action">{row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
+                </tr>)}</tbody>
+              </table></div>
+              <p className="ic-relief">Advances applied {money(project.advancesApplied)} · Write-offs {money(project.writeoffTotal)}</p>
+            </>}
+          </section>;
+        })}
+        {!groups.length && <p className="ic-empty">No invoices match the selected filters.</p>}
         <footer className="ic-footer">
-          * Invoice balance is before project-wide advances and write-off relief. The project collectible due comes from the canonical receivables engine.
+          Invoice balance is before project-wide advances and write-off relief. The project collectible due comes from the canonical receivables engine.
           <span>Historical review means a Paid marker has less allocated payment than its bill amount; it is not proof of additional debt.</span>
         </footer>
       </section>
@@ -212,9 +245,14 @@ const styles = String.raw`
 .ic-table{overflow:auto}.ic-table table{border-collapse:collapse;width:100%;min-width:780px}.ic-table th,.ic-table td{font-size:11px;text-align:left;padding:12px 10px;border-top:1px solid var(--lv-border-subtle);vertical-align:top}.ic-table th{color:var(--lv-text-muted);font-weight:900;white-space:nowrap}.ic-table td strong{font-size:11px}.ic-table td small{display:block;margin-top:5px;color:var(--lv-text-muted);font-size:10px}.ic-table td.ic-due{color:var(--lv-warning);font-weight:900}.ic-table td.ic-paid{color:var(--lv-success);font-weight:900}
 .ic-status{display:inline-block;padding:5px 7px;border:1px solid var(--lv-border-default);border-radius:6px;white-space:nowrap;font-weight:800}.ic-status.is-paid{color:var(--lv-success)}.ic-status.is-partial,.ic-status.is-review{color:var(--lv-warning)}.ic-status.is-issued{color:var(--lv-brand-text)}
 .ic-row-actions{display:flex;flex-wrap:wrap;gap:5px;max-width:270px}.ic-row-actions a,.ic-row-actions button{font-size:10px;padding:6px 8px}.ic-row-actions button{color:var(--lv-brand-text)}
+.ic-register-title{font-size:18px;margin:18px}.ic-register-title small,.ic-relief{font-size:12px;font-weight:400;color:var(--lv-text-muted)}.ic-register-title small{margin-left:10px}
+.ic-panel{overflow:visible}.ic-project{margin:12px;border:1px solid var(--lv-border-default);border-radius:10px}.ic-project-head,.ic-project-actions,.ic-expand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ic-project-head{justify-content:space-between;padding:12px}.ic-expand{font:inherit;font-weight:700;color:inherit;background:transparent;border:0;cursor:pointer;text-align:left}.ic-expand span:last-child{font-weight:500}.ic-project-actions{font-size:13px}.ic-project-actions .ic-due-action{background:var(--lv-brand-primary);color:#fff;padding:9px 12px;border-radius:7px;text-decoration:none;font-weight:700}.ic-project .ic-tool-list{background:var(--lv-surface-panel);box-shadow:0 4px 16px #0002}.ic-project .ic-tool-list a,.ic-project .ic-tool-list button{color:var(--lv-text-primary);font-size:12px;padding:7px}.ic-relief{margin:12px}
 .ic-empty{text-align:center;padding:30px!important;color:var(--lv-text-muted)}
 .ic-footer{padding:14px;font-size:11px;color:var(--lv-text-muted);line-height:1.55}.ic-footer span{display:block;margin-top:5px}
 .ic-error,.ic-notice{border:1px solid var(--lv-border-default);border-radius:9px;padding:12px;font-size:12px;background:var(--lv-surface-muted)}.ic-error{color:var(--lv-danger,#c64747)}
 @media(max-width:1000px){.ic-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ic-head{align-items:start;flex-direction:column}}
+@media(max-width:650px){
+.ic-project-head,.ic-project-actions{gap:8px}.ic-project-actions{width:100%;justify-content:space-between}.ic-table table{min-width:0}.ic-project .ic-table thead{display:none}.ic-project .ic-table tbody,.ic-project .ic-table tr{display:block}.ic-project .ic-table tr{padding:8px 12px;border-top:1px solid var(--lv-border-default)}.ic-project .ic-table td{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;border:0;padding:4px 0}.ic-project .ic-table td::before{content:attr(data-mobile-label);font-weight:700;color:var(--lv-text-muted)}.ic-project .ic-table td small{width:100%;text-align:right}
+}
 @media(max-width:600px){.ic-stats{grid-template-columns:1fr}.ic-head-actions{width:100%}.ic-head-actions>*{flex:1;text-align:center}}
 `;
