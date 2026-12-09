@@ -64,3 +64,16 @@ test("ledger and outsourcing remain separate and old financial data is not rewri
   assert.match(read("app/admin/finance/billing-v4-accessibility.css"), /@media screen/);
   assert.doesNotMatch(read("app/admin/finance/billing-v4-accessibility.css"), /@media print|create table|alter table/i);
 });
+
+test("Invoice Center generation uses the same A4 renderer as export and keeps pagination bounded", () => {
+  const invoice = read("app/admin/finance/invoices/page.tsx");
+  const pdf = read("lib/billing-pdf-v4.ts");
+  const print = read("components/project-billing-document.tsx");
+  assert.match(invoice, /import ProjectBillingDocument from "@\/components\/project-billing-document-revamp"/);
+  assert.match(invoice, /downloadBillingJpgV4\(result, billingPdfTitle\(result\)\)/);
+  assert.match(pdf, /await bounded\(waitForImages\(clone\)/);
+  assert.match(pdf, /await paginate\(original, sheet, pages\)/);
+  assert.match(print, /billingPrintPending = true;[\s\S]*?await import\("@\/lib\/billing-pdf-v4"\)/);
+  assert.match(print, /if \(!launched\)/);
+  assert.match(read("tests/project-billing-route.test.cjs"), /"@\/lib\/invoice-project-details": loadTs\(/);
+});
