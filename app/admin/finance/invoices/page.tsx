@@ -9,7 +9,8 @@ import {
   normalizeFileId,
   type SheetInvoices,
 } from "@/lib/sheet-invoices";
-import ProjectBillingDocument, {
+import ProjectBillingDocument from "@/components/project-billing-document-revamp";
+import {
   billingVerificationSnapshot,
   printBillingPdf,
   billingPdfTitle,
@@ -458,7 +459,9 @@ export default function ProjectBillingPage() {
       setSingleBillVerificationUrl("");
     };
     window.addEventListener("afterprint", restore, { once: true });
-    const printTimer = window.setTimeout(() => { void printBillingPdf(singleBillPrint); }, 160);
+    const printTimer = window.setTimeout(() => {
+      void printBillingPdf(singleBillPrint).then((printed) => { if (!printed) restore(); }, restore);
+    }, 160);
     const fallbackTimer = window.setTimeout(restore, 60000);
     return () => {
       window.clearTimeout(printTimer);
