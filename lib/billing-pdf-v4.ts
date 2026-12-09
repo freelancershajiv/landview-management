@@ -159,7 +159,7 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
-    disposed = true; host.remove(); style.remove();
+    disposed = true; host.remove(); style.remove(); preparing = false;
   };
 
   try {
@@ -184,8 +184,6 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
     return { host, pages, css, dispose };
   } catch (error) {
     dispose(); throw error;
-  } finally {
-    preparing = false;
   }
 }
 
