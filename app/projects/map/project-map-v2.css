@@ -2,3 +2,13 @@
 
 .project-map-preview-actions a.primary { color: white; }
 .project-map-office-preview .project-map-preview-actions a.primary { color: #17202b; }
+
+.map-directory-title { margin: 0 0 8px; font-size: 1.4rem; line-height: 1.25; }
+.project-map-controls.map-quick-controls { grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(140px, 1fr)) auto; }
+.project-map-controls.map-extra-controls { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); margin-top: 8px; }
+.map-summary-footer { padding-bottom: 32px; }
+.map-share-link { border: 1px solid var(--public-site-line); border-radius: 8px; background: var(--public-site-panel); color: var(--public-site-ink); font: inherit; font-size: .75rem; cursor: pointer; }
+@media (max-width: 760px) {
+  .project-map-controls.map-quick-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-quick-controls .project-map-search { grid-column: 1 / -1; }
+}
