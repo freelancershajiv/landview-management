@@ -175,7 +175,8 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   const services = useMemo(() => ["All", ...unique(mappedProjects.flatMap((p) => p.services || []))], [mappedProjects]);
 
   const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = query.trim().toLowerCase().replace(/[০-৯]/g, digit => String("০১২৩৪৫৬৭৮৯".indexOf(digit)));
+    const fileNumber = term.match(/^(?:lv[\s-]*)?(\d+)$/)?.[1];
     return mappedProjects.filter((project) =>
       (division === "All" || text(project.division) === division) &&
       (district === "All" || text(project.district) === district) &&
@@ -185,7 +186,8 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
       (category === "All" || text(project.category) === category) &&
       (stage === "All" || text(project.currentStage) === stage) &&
       (service === "All" || (project.services || []).some((item) => text(item) === service)) &&
-      (!term || searchText(project).includes(term))
+      (!term || searchText(project).includes(term) ||
+        (fileNumber && Number(text(project.projectId).match(/^LV-(\d+)$/i)?.[1]) === Number(fileNumber)))
     );
   }, [mappedProjects, query, division, district, upazila, localBody, ward, category, stage, service]);
 
@@ -388,7 +390,13 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   function selectUpazila(value: string) { setUpazila(value); setLocalBody("All"); setWard("All"); setSelectedId(""); }
   function selectLocal(value: string) { setLocalBody(value); setWard("All"); setSelectedId(""); }
   function selectOffice(id: string) { setSelectedId(""); setSelectedOfficeId(id); }
-  function selectProject(id: string) { setSelectedOfficeId(""); setSelectedId(id); }
+  function selectProject(id: string) {
+    setSelectedOfficeId("");
+    setSelectedId(id);
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      mapNode.current?.scrollIntoView({ block: "center" });
+    }
+  }
 
   const previewImage = selected ? projectImage(selected) : "";
   const previewServices = selected?.services?.filter(Boolean).slice(0, 3) || [];
@@ -399,28 +407,43 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
       <Script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" strategy="afterInteractive" onLoad={() => setScriptReady(true)} />
 
 
+      <section className="project-map-hero">
+        <div className="project-map-wrap project-map-hero-grid">
+          <div>
+            <span className="project-map-kicker">LAND VIEW PROJECT &amp; OFFICE DIRECTORY</span>
+            <h1>Explore LAND VIEW projects by location.</h1>
+            <p>Browse published architecture and engineering projects across Bangladesh. Select a marker or project card to see a photo-rich project preview, then open the full case-study page or contact LAND VIEW directly.</p>
+          </div>
+          <div className="project-map-stats" aria-label="Project map summary">
+            <div className="project-map-stat"><strong>{mappedProjects.length}</strong><span>Mapped projects</span></div>
+            <div className="project-map-stat"><strong>{districtCount}</strong><span>Districts</span></div>
+            <div className="project-map-stat"><strong>{completedCount}</strong><span>Completed</span></div>
+            <div className="project-map-stat"><strong>{filtered.length}</strong><span>Current results</span></div>
+          </div>
+        </div>
+      </section>
+
       <section className="project-map-toolbar" aria-label="Map filters">
         <div className="project-map-wrap">
-          <h1 className="map-directory-title">{bangla ? "প্রকল্পের মানচিত্র" : "Project map"}</h1>
-          <div className="project-map-controls map-quick-controls">
-            <input className="project-map-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={bangla ? "এলাকা, প্রকল্প বা ফাইল আইডি খুঁজুন" : "Search by area, project name or file ID"} aria-label="Search mapped projects" />
-            <select className="project-map-select" value={district} onChange={(e) => selectDistrict(e.target.value)} disabled={districts.length <= 1} aria-label="Filter by district">{districts.map((value) => <option key={value} value={value}>{value === "All" ? "All districts / zila" : value}</option>)}</select>
-            <select className="project-map-select" value={category} onChange={(e) => { setCategory(e.target.value); setSelectedId(""); }} aria-label="Filter by project type">{categories.map((value) => <option key={value} value={value}>{value === "All" ? "All project types" : value}</option>)}</select>
-            <button className="project-map-reset" type="button" aria-controls="map-extra-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-              {filtersOpen ? (bangla ? "কম ফিল্টার" : "Fewer filters") : (bangla ? "আরও ফিল্টার" : "More filters")}
-            </button>
-          </div>
-          <div id="map-extra-filters" hidden={!filtersOpen}>
-            <div className="project-map-controls map-extra-controls">
+          <button className="project-map-filter-toggle" type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
+            <span>{filtersOpen ? "Hide map filters" : "Filter projects"}</span><span className="project-map-filter-count">{activeFilterCount}</span>
+          </button>
+          <div className={`project-map-filter-panel ${filtersOpen ? "open" : ""}`}>
+            <div className="project-map-controls">
+              <input className="project-map-search" value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder={bangla ? "ফাইল আইডি, প্রকল্প, সেবা বা এলাকা খুঁজুন" : "Search file ID, project, service or area…"} aria-label="Search mapped projects" />
               <select className="project-map-select" value={division} onChange={(e) => selectDivision(e.target.value)} aria-label="Filter by division">{divisions.map((value) => <option key={value} value={value}>{value === "All" ? "All divisions" : value}</option>)}</select>
+              <select className="project-map-select" value={district} onChange={(e) => selectDistrict(e.target.value)} disabled={districts.length <= 1} aria-label="Filter by district">{districts.map((value) => <option key={value} value={value}>{value === "All" ? "All districts / zila" : value}</option>)}</select>
               <select className="project-map-select" value={upazila} onChange={(e) => selectUpazila(e.target.value)} disabled={upazilas.length <= 1} aria-label="Filter by upazila or thana">{upazilas.map((value) => <option key={value} value={value}>{value === "All" ? "All upazila / thana" : value}</option>)}</select>
               <select className="project-map-select" value={localBody} onChange={(e) => selectLocal(e.target.value)} disabled={localBodies.length <= 1} aria-label="Filter by local authority">{localBodies.map((value) => <option key={value} value={value}>{value === "All" ? "All union / municipality" : value}</option>)}</select>
+            </div>
+            <div className="project-map-controls second">
               <select className="project-map-select" value={ward} onChange={(e) => { setWard(e.target.value); setSelectedId(""); }} disabled={wards.length <= 1} aria-label="Filter by ward">{wards.map((value) => <option key={value} value={value}>{value === "All" ? "All wards" : `Ward ${value}`}</option>)}</select>
+              <select className="project-map-select" value={category} onChange={(e) => { setCategory(e.target.value); setSelectedId(""); }} aria-label="Filter by project type">{categories.map((value) => <option key={value} value={value}>{value === "All" ? "All project types" : value}</option>)}</select>
               <select className="project-map-select" value={stage} onChange={(e) => { setStage(e.target.value); setSelectedId(""); }} aria-label="Filter by project stage">{stages.map((value) => <option key={value} value={value}>{value === "All" ? "All stages" : value}</option>)}</select>
               <select className="project-map-select" value={service} onChange={(e) => { setService(e.target.value); setSelectedId(""); }} aria-label="Filter by LAND VIEW service">{services.map((value) => <option key={value} value={value}>{value === "All" ? "All services" : value}</option>)}</select>
+              <button className="project-map-reset" type="button" onClick={resetFilters}>Reset filters</button>
             </div>
           </div>
-          {activeFilterCount > 0 && <button className="project-map-reset" type="button" onClick={resetFilters}>{bangla ? "ফিল্টার মুছুন" : "Reset filters"} ({activeFilterCount})</button>}
         </div>
       </section>
 
@@ -494,14 +517,6 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
           </div>
         </div>
       </section>
-      <div className="project-map-wrap map-summary-footer">
-          <div className="project-map-stats" aria-label="Project map summary">
-            <div className="project-map-stat"><strong>{mappedProjects.length}</strong><span>Mapped projects</span></div>
-            <div className="project-map-stat"><strong>{districtCount}</strong><span>Districts</span></div>
-            <div className="project-map-stat"><strong>{completedCount}</strong><span>Completed</span></div>
-            <div className="project-map-stat"><strong>{filtered.length}</strong><span>Current results</span></div>
-          </div>
-      </div>
     </div>
   );
 }
