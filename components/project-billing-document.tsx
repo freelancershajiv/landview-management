@@ -152,77 +152,85 @@ export function billingPdfTitle(result: SheetInvoices) {
 }
 
 let billingPrintPending = false;
+let previousPrintCleanup: (() => void) | undefined;
 
 export async function printBillingPdf(result: SheetInvoices) {
   if (billingPrintPending) return false;
-  const { findBillingPrintRoot, prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
-  const root = findBillingPrintRoot(result);
-  if (!root) return false;
-  const qrImage = root.querySelector<HTMLImageElement>("img[data-billing-qr]");
-  if (/^LV-\d+$/.test(result.id) && !qrImage) {
-    window.alert("The invoice QR is not ready. Wait for verification to finish, or reload the billing statement and try again.");
-    return false;
-  }
+  previousPrintCleanup?.();
   billingPrintPending = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const qrSource = qrImage?.src;
+  let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>> | undefined;
+  let titleObserver: MutationObserver | undefined;
+  let cleanup: (() => void) | undefined;
+  let launched = false;
   try {
-    await Promise.race([
-      Promise.all(Array.from(root.querySelectorAll<HTMLImageElement>("img")).map((image) => image.decode())),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Invoice images did not load.")), 10000); }),
-    ]);
-    if (!root.isConnected || root.dataset.billingId !== result.id || qrImage?.src !== qrSource) return false;
-  } catch {
-    window.alert("The invoice images could not load. Reload the billing statement before saving the PDF.");
+    const { findBillingPrintRoot, prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
+    const root = findBillingPrintRoot(result);
+    if (!root) throw new Error("Open the selected invoice before printing.");
+    const qrImage = root.querySelector<HTMLImageElement>("img[data-billing-qr]");
+    if (/^LV-\d+$/.test(result.id) && !qrImage) {
+      throw new Error("The invoice QR is not ready. Wait for verification to finish, then retry.");
+    }
+    // The shared preparation step validates QR/images, fonts and pagination.
+    prepared = await prepareBillingV4(result);
+    const previousTitle = document.title;
+    const pdfTitle = billingPdfTitle(result);
+    const keepPdfTitle = () => {
+      if (document.title !== pdfTitle) document.title = pdfTitle;
+    };
+    let restored = false;
+    let restoreDelay: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      titleObserver?.disconnect();
+      prepared?.dispose();
+      window.removeEventListener("beforeprint", keepPdfTitle);
+      window.removeEventListener("afterprint", queueRestore);
+      clearTimeout(restoreDelay);
+      clearTimeout(watchdog);
+      if (document.title === pdfTitle) document.title = previousTitle;
+      if (previousPrintCleanup === restoreTitle) previousPrintCleanup = undefined;
+      billingPrintPending = false;
+    };
+    const queueRestore = () => {
+      // Keep the suggested filename briefly, but release the export host and
+      // lock immediately. A new print cleans up this title observer first.
+      prepared?.dispose();
+      billingPrintPending = false;
+      clearTimeout(watchdog);
+      if (!restoreDelay) restoreDelay = setTimeout(restoreTitle, 15000);
+    };
+    cleanup = restoreTitle;
+    previousPrintCleanup = restoreTitle;
+    titleObserver = new MutationObserver(keepPdfTitle);
+    titleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
+    keepPdfTitle();
+    window.addEventListener("beforeprint", keepPdfTitle);
+    window.addEventListener("afterprint", queueRestore, { once: true });
+    watchdog = setTimeout(restoreTitle, 120000);
+    await new Promise<void>((resolve) => {
+      let frame = 0;
+      const finish = () => { clearTimeout(timer); cancelAnimationFrame(frame); resolve(); };
+      const timer = setTimeout(finish, 100);
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+    });
+    if (restored) return false;
+    keepPdfTitle();
+    window.print();
+    launched = true;
+    return true;
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : "Unable to prepare the invoice.");
     return false;
   } finally {
-    clearTimeout(timer);
-    billingPrintPending = false;
+    if (!launched) {
+      cleanup?.();
+      titleObserver?.disconnect();
+      prepared?.dispose();
+      billingPrintPending = false;
+    }
   }
-  let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>>;
-  try {
-    prepared = await prepareBillingV4(result);
-  } catch (error) {
-    window.alert(error instanceof Error ? error.message : "Unable to paginate the A4 invoice.");
-    return false;
-  }
-  const previousTitle = document.title;
-  const pdfTitle = billingPdfTitle(result);
-  const keepPdfTitle = () => {
-    if (document.title !== pdfTitle) document.title = pdfTitle;
-  };
-  // Next.js may update the managed <title> during billing state changes.
-  // Keep the print filename stable until the browser finishes saving.
-  const titleObserver = new MutationObserver(keepPdfTitle);
-  titleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
-  keepPdfTitle();
-
-  let restored = false;
-  let restoreDelay: number | undefined;
-  const restoreTitle = () => {
-    if (restored) return;
-    restored = true;
-    titleObserver.disconnect();
-    prepared.dispose();
-    window.removeEventListener("beforeprint", keepPdfTitle);
-    window.removeEventListener("afterprint", queueRestore);
-    if (restoreDelay) window.clearTimeout(restoreDelay);
-    document.title = previousTitle;
-  };
-  const queueRestore = () => {
-    // Some print dialogs dispatch afterprint before the OS Save As picker
-    // has finished; avoid resetting the suggested filename too early.
-    prepared.dispose();
-    if (!restoreDelay) restoreDelay = window.setTimeout(restoreTitle, 15000);
-  };
-  window.addEventListener("beforeprint", keepPdfTitle);
-  window.addEventListener("afterprint", queueRestore, { once: true });
-  window.setTimeout(restoreTitle, 120000);
-  await new Promise<void>((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-    keepPdfTitle();
-    window.print(); resolve();
-  })));
-  return true;
 }
 
 type Props = {
