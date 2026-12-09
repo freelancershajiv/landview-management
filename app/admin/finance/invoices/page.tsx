@@ -17,8 +17,7 @@ import {
 } from "@/components/project-billing-document";
 import EmailInvoiceButton from "@/components/email-invoice-button";
 import WhatsAppInvoiceButton from "@/components/whatsapp-invoice-button";
-import { saveBillingJpg } from "@/lib/save-document-jpg";
-import { downloadBillingPdfV4, openBillingPreviewV4 } from "@/lib/billing-pdf-v4";
+import { downloadBillingJpgV4, downloadBillingPdfV4, openBillingPreviewV4 } from "@/lib/billing-pdf-v4";
 import InvoicePaymentReconciliationPanel, { type InvoicePaymentReconciliation } from "@/components/invoice-payment-reconciliation-panel";
 import styles from "./invoice.module.css";
 
@@ -610,7 +609,7 @@ export default function ProjectBillingPage() {
             <details className="lvb5-invoice-tools"><summary>More document options</summary><div style={{display:"flex",gap:8,flexWrap:"wrap",padding:"8px 0"}}>
             <button className={styles.printButton} type="button" onClick={() => { try { openBillingPreviewV4(result, billingPdfTitle(result)); } catch (error) { setError(error instanceof Error ? error.message : "Could not open A4 preview."); } }} disabled={singleBillPrint !== null || archivingStatement}>A4 Preview</button>
             <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingPdfV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not download PDF."))} disabled={singleBillPrint !== null || archivingStatement}>Download PDF</button>
-            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await saveBillingJpg(result); })().catch((error) => setError(error instanceof Error ? error.message : "Could not save JPG."))} disabled={singleBillPrint !== null || archivingStatement}>Save JPG</button>
+            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingJpgV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not save JPG."))} disabled={singleBillPrint !== null || archivingStatement}>Save JPG</button>
             <EmailInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
             <WhatsAppInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
             </div></details>
