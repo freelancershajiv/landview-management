@@ -6,7 +6,33 @@ import { downloadBlob, getScopedPrintCss, renderPageToJpeg, waitForImages } from
 type Prepared = { host: HTMLElement; pages: HTMLElement[]; css: string; dispose: () => void };
 const HOST = "[data-lv-v4-print]";
 let preparing = false;
-const nextPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+// A background tab can suspend animation frames. Always settle the wait.
+const nextPaint = () => new Promise<void>((resolve) => {
+  let frame = 0;
+  const finish = () => { clearTimeout(timer); cancelAnimationFrame(frame); resolve(); };
+  const timer = setTimeout(finish, 100);
+  frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+});
+
+function bounded<T>(promise: PromiseLike<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// Clone only the header, footer and container ancestors; the rows are placed once.
+function cloneWithEmpty(source: Element, empty: Element): HTMLElement {
+  const clone = source.cloneNode(false) as HTMLElement;
+  if (source === empty) return clone;
+  for (const child of Array.from(source.childNodes)) {
+    clone.appendChild(child instanceof Element && child.contains(empty)
+      ? cloneWithEmpty(child, empty)
+      : child.cloneNode(true));
+  }
+  return clone;
+}
 
 function fits(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>(".lvInvoiceBody");
@@ -15,12 +41,12 @@ function fits(page: HTMLElement) {
   return body.getBoundingClientRect().bottom + 10 <= footer.getBoundingClientRect().top;
 }
 
-function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]) {
+async function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]) {
   const contents = source.querySelector<HTMLElement>(".lvInvoiceBody");
   if (!contents) throw new Error("Invoice sections are missing.");
   function newPage() {
     if (pages.length >= 100) throw new Error("Invoice exceeds the 100-page export limit.");
-    const page = source.cloneNode(true) as HTMLElement;
+    const page = cloneWithEmpty(source, contents!);
     const body = page.querySelector<HTMLElement>(".lvInvoiceBody");
     if (!body) throw new Error("The invoice section is not available.");
     body.replaceChildren();
@@ -57,7 +83,7 @@ function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]
       const title = heading ? heading.cloneNode(true) as HTMLElement : null;
       if (title && !first) title.setAttribute("data-lv-continued", "");
       if (title) current.body.append(title);
-      const wrap = section.cloneNode(true) as HTMLElement;
+      const wrap = cloneWithEmpty(section, section.querySelector("tbody")!);
       const tbody = wrap.querySelector<HTMLTableSectionElement>("tbody");
       if (!tbody) throw new Error("Invoice table body is missing.");
       tbody.replaceChildren();
@@ -76,6 +102,7 @@ function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]
         if (!fits(current.page)) { row.remove(); break; }
         index++;
         added++;
+        if (index % 24 === 0) await nextPaint();
       }
       if (!added) {
         wrap.remove(); title?.remove();
@@ -84,7 +111,7 @@ function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLElement[]
         continue;
       }
       first = false;
-      if (index < rows.length) current = newPage();
+      if (index < rows.length) { current = newPage(); await nextPaint(); }
     }
     heading = null;
   }
@@ -113,7 +140,10 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
   const host = document.createElement("div");
   host.dataset.lvV4Print = "1";
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:210mm;background:#fff;pointer-events:none;z-index:-2147483640";
-  const clone = root.cloneNode(true) as HTMLElement;
+  const clone = root.cloneNode(false) as HTMLElement;
+  const printable = root.querySelector<HTMLElement>(".lvInvoiceRevampPrint");
+  if (!printable) { preparing = false; throw new Error("The printable invoice could not be found."); }
+  clone.append(printable.cloneNode(true));
   host.append(clone);
   const css = getScopedPrintCss(HOST) + [
     HOST + "{width:210mm!important;background:white!important}",
@@ -139,12 +169,12 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
     if (!sheet) throw new Error("The printable invoice could not be found.");
     const originals = Array.from(sheet.querySelectorAll<HTMLElement>(":scope > article.lvInvoicePage"));
     if (!originals.length) throw new Error("The invoice has no printable pages.");
-    await waitForImages(clone);
-    if (document.fonts?.ready) await document.fonts.ready;
+    await bounded(waitForImages(clone), 10000, "Invoice images did not load. Refresh and retry.");
+    if (document.fonts?.ready) await bounded(document.fonts.ready, 8000, "Invoice fonts did not load. Refresh and retry.");
     await nextPaint();
     sheet.replaceChildren();
     const pages: HTMLElement[] = [];
-    for (const original of originals) paginate(original, sheet, pages);
+    for (const original of originals) { await paginate(original, sheet, pages); await nextPaint(); }
     pages.forEach((page, index) => {
       const counter = page.querySelector<HTMLElement>(".lvTitleBlock small");
       if (counter) counter.textContent = "Page " + (index + 1) + " of " + pages.length;
