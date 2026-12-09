@@ -261,6 +261,19 @@ export async function downloadBillingPdfV4(result: SheetInvoices, filename: stri
   } finally { ready.dispose(); }
 }
 
+export async function downloadBillingJpgV4(result: SheetInvoices, filename: string) {
+  const ready = await prepareBillingV4(result);
+  try {
+    const count = ready.pages.length;
+    for (const [index, page] of ready.pages.entries()) {
+      const suffix = count > 1 ? "-" + String(index + 1).padStart(2, "0") : "";
+      downloadBlob(await renderPageToJpeg(page), filename + suffix + ".jpg");
+      await nextPaint();
+    }
+    return count;
+  } finally { ready.dispose(); }
+}
+
 export function openBillingPreviewV4(result: SheetInvoices, filename: string) {
   const viewer = window.open("", "_blank");
   if (!viewer) throw new Error("Allow pop-ups to open the invoice preview.");
