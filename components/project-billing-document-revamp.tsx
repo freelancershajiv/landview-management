@@ -207,7 +207,9 @@ export default function ProjectBillingDocumentRevamp({
           const paid = Math.max(0, Number(category.paid || 0));
           // Never print FULL PAID for a positive net bill without enough
           // bill-specific payments, even when a stale due snapshot says zero.
-          const due = Math.max(0, Number(category.due || 0), grandTotal - paid);
+          const isSingle = result.document?.kind === "single";
+          const due = isSingle ? Math.max(0, Number(category.due || 0), grandTotal - paid) : Math.max(0, Number(category.due || 0));
+          const settlementAdjustment = !isSingle && !dueOnly ? grandTotal - paid - due : 0;
           const reviewNeeded = Boolean(result.document?.kind === "single" && result.document?.allocationReview);
           const fullyPaid = !reviewNeeded && due <= 0.009;
           const engineeringBill = isEngineeringCategory(result.document?.kind === "single" ? result.document.category : category.name);
@@ -311,6 +313,7 @@ export default function ProjectBillingDocumentRevamp({
                   {showDiscount && <div><span>Discount (BDT)</span><strong>{amountText(discount)}</strong></div>}
                   <div className="lvGrandTotal"><span>Net Invoice Amount (BDT)</span><strong>{amountText(grandTotal)}</strong></div>
                   <div><span>Total Recorded Received (BDT)</span><strong>{amountText(paid)}</strong></div>
+                  {Math.abs(settlementAdjustment) > 0.009 && <div><span>Net settlement adjustment (BDT)</span><strong>{amountText(-settlementAdjustment)}</strong></div>}
                   <div className="lvInvoiceBalanceDue"><span>Balance Due (BDT)</span><strong>{amountText(due)}</strong></div>
                 </div>}
 
@@ -344,7 +347,7 @@ export default function ProjectBillingDocumentRevamp({
                 {fullyPaid ? (
                   <div className="lvPaidBlock">
                     <div><strong>Payment Status</strong><span>Balance due: BDT 0</span></div>
-                    <b>PAID IN FULL</b>
+                    <b>{settlementAdjustment > 0.009 ? "SETTLED" : "PAID IN FULL"}</b>
                   </div>
                 ) : reviewNeeded ? null : (
                   <div className="lvDueBlock">

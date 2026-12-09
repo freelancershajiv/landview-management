@@ -152,77 +152,85 @@ export function billingPdfTitle(result: SheetInvoices) {
 }
 
 let billingPrintPending = false;
+let previousPrintCleanup: (() => void) | undefined;
 
 export async function printBillingPdf(result: SheetInvoices) {
   if (billingPrintPending) return false;
-  const { findBillingPrintRoot, prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
-  const root = findBillingPrintRoot(result);
-  if (!root) return false;
-  const qrImage = root.querySelector<HTMLImageElement>("img[data-billing-qr]");
-  if (/^LV-\d+$/.test(result.id) && !qrImage) {
-    window.alert("The invoice QR is not ready. Wait for verification to finish, or reload the billing statement and try again.");
-    return false;
-  }
+  previousPrintCleanup?.();
   billingPrintPending = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const qrSource = qrImage?.src;
+  let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>> | undefined;
+  let titleObserver: MutationObserver | undefined;
+  let cleanup: (() => void) | undefined;
+  let launched = false;
   try {
-    await Promise.race([
-      Promise.all(Array.from(root.querySelectorAll<HTMLImageElement>("img")).map((image) => image.decode())),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Invoice images did not load.")), 10000); }),
-    ]);
-    if (!root.isConnected || root.dataset.billingId !== result.id || qrImage?.src !== qrSource) return false;
-  } catch {
-    window.alert("The invoice images could not load. Reload the billing statement before saving the PDF.");
+    const { findBillingPrintRoot, prepareBillingV4 } = await import("@/lib/billing-pdf-v4");
+    const root = findBillingPrintRoot(result);
+    if (!root) throw new Error("Open the selected invoice before printing.");
+    const qrImage = root.querySelector<HTMLImageElement>("img[data-billing-qr]");
+    if (/^LV-\d+$/.test(result.id) && !qrImage) {
+      throw new Error("The invoice QR is not ready. Wait for verification to finish, then retry.");
+    }
+    // The shared preparation step validates QR/images, fonts and pagination.
+    prepared = await prepareBillingV4(result);
+    const previousTitle = document.title;
+    const pdfTitle = billingPdfTitle(result);
+    const keepPdfTitle = () => {
+      if (document.title !== pdfTitle) document.title = pdfTitle;
+    };
+    let restored = false;
+    let restoreDelay: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      titleObserver?.disconnect();
+      prepared?.dispose();
+      window.removeEventListener("beforeprint", keepPdfTitle);
+      window.removeEventListener("afterprint", queueRestore);
+      clearTimeout(restoreDelay);
+      clearTimeout(watchdog);
+      if (document.title === pdfTitle) document.title = previousTitle;
+      if (previousPrintCleanup === restoreTitle) previousPrintCleanup = undefined;
+      billingPrintPending = false;
+    };
+    const queueRestore = () => {
+      // Keep the suggested filename briefly, but release the export host and
+      // lock immediately. A new print cleans up this title observer first.
+      prepared?.dispose();
+      billingPrintPending = false;
+      clearTimeout(watchdog);
+      if (!restoreDelay) restoreDelay = setTimeout(restoreTitle, 15000);
+    };
+    cleanup = restoreTitle;
+    previousPrintCleanup = restoreTitle;
+    titleObserver = new MutationObserver(keepPdfTitle);
+    titleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
+    keepPdfTitle();
+    window.addEventListener("beforeprint", keepPdfTitle);
+    window.addEventListener("afterprint", queueRestore, { once: true });
+    watchdog = setTimeout(restoreTitle, 120000);
+    await new Promise<void>((resolve) => {
+      let frame = 0;
+      const finish = () => { clearTimeout(timer); cancelAnimationFrame(frame); resolve(); };
+      const timer = setTimeout(finish, 100);
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+    });
+    if (restored) return false;
+    keepPdfTitle();
+    window.print();
+    launched = true;
+    return true;
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : "Unable to prepare the invoice.");
     return false;
   } finally {
-    clearTimeout(timer);
-    billingPrintPending = false;
+    if (!launched) {
+      cleanup?.();
+      titleObserver?.disconnect();
+      prepared?.dispose();
+      billingPrintPending = false;
+    }
   }
-  let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>>;
-  try {
-    prepared = await prepareBillingV4(result);
-  } catch (error) {
-    window.alert(error instanceof Error ? error.message : "Unable to paginate the A4 invoice.");
-    return false;
-  }
-  const previousTitle = document.title;
-  const pdfTitle = billingPdfTitle(result);
-  const keepPdfTitle = () => {
-    if (document.title !== pdfTitle) document.title = pdfTitle;
-  };
-  // Next.js may update the managed <title> during billing state changes.
-  // Keep the print filename stable until the browser finishes saving.
-  const titleObserver = new MutationObserver(keepPdfTitle);
-  titleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
-  keepPdfTitle();
-
-  let restored = false;
-  let restoreDelay: number | undefined;
-  const restoreTitle = () => {
-    if (restored) return;
-    restored = true;
-    titleObserver.disconnect();
-    prepared.dispose();
-    window.removeEventListener("beforeprint", keepPdfTitle);
-    window.removeEventListener("afterprint", queueRestore);
-    if (restoreDelay) window.clearTimeout(restoreDelay);
-    document.title = previousTitle;
-  };
-  const queueRestore = () => {
-    // Some print dialogs dispatch afterprint before the OS Save As picker
-    // has finished; avoid resetting the suggested filename too early.
-    prepared.dispose();
-    if (!restoreDelay) restoreDelay = window.setTimeout(restoreTitle, 15000);
-  };
-  window.addEventListener("beforeprint", keepPdfTitle);
-  window.addEventListener("afterprint", queueRestore, { once: true });
-  window.setTimeout(restoreTitle, 120000);
-  await new Promise<void>((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-    keepPdfTitle();
-    window.print(); resolve();
-  })));
-  return true;
 }
 
 type Props = {
@@ -323,8 +331,8 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
   return <div data-billing-id={result.id}>
     <main className={styles.report}>
       <header className={styles.printHeader}><div><strong>LAND <span>VIEW</span></strong><small>Engineers and Architects</small></div><div><h2>PROJECT BILLING STATEMENT</h2><p>Issue date {issueDate}</p></div></header>
-      <section className={styles.projectCard}><div><span>FILE ID</span><strong>{result.id}</strong></div><div><span>CLIENT</span><strong>{result.client.name||"—"}</strong><small>{result.client.phone||"—"}</small></div><div><span>PROJECT TYPE</span><strong>{result.client.type||"—"}</strong><small>{result.client.floor||"—"}</small></div><div className={styles.totalDueCard}><span>TOTAL DUE (BDT)</span><strong>{amountText(result.totals.due)}</strong></div></section>
-      <section className={styles.categoryGrid}>{activeCategories.map(category=><article className={styles.category} key={category.name}><div className={styles.categoryHeader}><div><span>{category.name.toUpperCase()}</span><h2>{category.name} Billing</h2></div><div className={category.due>0||result.document?.allocationReview?styles.dueBadge:styles.paidBadge}>{result.document?.allocationReview?"REVIEW":category.due>0?"DUE":"PAID"}</div></div><div className={styles.metrics}><div><span>Bill (BDT)</span><strong>{amountText(category.gross)}</strong></div>{hasInvoiceDiscount(category) && <div><span>Discount (BDT)</span><strong>{amountText(category.discount)}</strong></div>}<div><span>Net Billed (BDT)</span><strong>{amountText(Math.max(0, category.gross - category.discount))}</strong></div><div><span>Deposited (BDT)</span><strong>{amountText(category.paid)}</strong></div><div><span>Due (BDT)</span><strong>{amountText(category.due)}</strong></div></div><div className={styles.split}><section><h3>{category.name} Bill</h3>{renderTable(category,"bill")}</section><section><h3>{category.name} Deposit</h3>{renderTable(category,"deposit")}</section></div><div className={styles.formula}><span>{amountText(category.gross)}{hasInvoiceDiscount(category) ? ` − ${amountText(category.discount)}` : ""} − {amountText(category.paid)}</span><strong>= {amountText(category.due)}</strong></div></article>)}</section>
+      <section className={styles.projectCard}><div><span>FILE ID</span><strong>{result.id}</strong></div><div><span>CLIENT</span><strong>{result.client.name||"—"}</strong><small>{result.client.phone||"—"}</small></div><div><span>PROJECT TYPE</span><strong>{result.client.type||"—"}</strong><small>{result.client.floor||"—"} · Land: {result.client.area||"—"}</small></div><div className={styles.totalDueCard}><span>TOTAL DUE (BDT)</span><strong>{amountText(result.totals.due)}</strong></div></section>
+      <section className={styles.categoryGrid}>{activeCategories.map(category=><article className={styles.category} key={category.name}><div className={styles.categoryHeader}><div><span>{category.name.toUpperCase()}</span><h2>{category.name} Billing</h2></div><div className={category.due>0||result.document?.allocationReview?styles.dueBadge:styles.paidBadge}>{result.document?.allocationReview?"REVIEW":category.due>0?"DUE":category.gross-category.discount-category.paid>0.009?"SETTLED":"PAID"}</div></div><div className={styles.metrics}><div><span>Bill (BDT)</span><strong>{amountText(category.gross)}</strong></div>{hasInvoiceDiscount(category) && <div><span>Discount (BDT)</span><strong>{amountText(category.discount)}</strong></div>}<div><span>Net Billed (BDT)</span><strong>{amountText(Math.max(0, category.gross - category.discount))}</strong></div><div><span>Deposited (BDT)</span><strong>{amountText(category.paid)}</strong></div><div><span>Due (BDT)</span><strong>{amountText(category.due)}</strong></div></div><div className={styles.split}><section><h3>{category.name} Bill</h3>{renderTable(category,"bill")}</section><section><h3>{category.name} Deposit</h3>{renderTable(category,"deposit")}</section></div><div className={styles.formula}><span>Collectible balance{Math.abs(category.gross-category.discount-category.paid-category.due)>0.009 ? " (after settlement adjustments)" : ""}</span><strong>{amountText(category.due)}</strong></div></article>)}</section>
       <section className={styles.grandSummary}><div><span>Total Bill (BDT)</span><strong>{amountText(result.totals.gross)}</strong></div>{Number(result.totals.discount || 0) > 0.009 && <div><span>Total Discount (BDT)</span><strong>{amountText(result.totals.discount)}</strong></div>}<div><span>Net Billed (BDT)</span><strong>{amountText(Math.max(0, result.totals.gross - result.totals.discount))}</strong></div><div><span>Total Deposit (BDT)</span><strong>{amountText(result.totals.paid)}</strong></div><div className={styles.grandDue}><span>Grand Total Due (BDT)</span><strong>{amountText(result.totals.due)}</strong></div></section>
       <section className={styles.verificationBlock}><div><span className={styles.verificationLabel}>PROJECT QR</span><strong>{qr.error || verificationError ? "QR unavailable" : verificationUrl ? "Live billing verification" : "Preparing project QR…"}</strong><p>{qr.error || verificationError || (verificationUrl ? "Scan this QR to view the project’s current billing and payment verification." : "A secure project verification link is being generated.")}</p>{verificationUrl&&<a href={verificationUrl} target="_blank" rel="noreferrer">Open billing verification ↗</a>}</div>{qrUrl&&<img data-billing-qr="true" className={styles.qrCode} src={qrUrl} loading="eager" alt={`Billing QR for ${result.id}`} width={132} height={132}/>}</section>
     </main>

@@ -56,6 +56,7 @@ test("project billing routes preserve exact allocations and show collectible due
     "@/lib/service-workflow": {},
     "@/lib/billing-receivable-authority": authority,
     "@/lib/invoice-allocation-assessment": loadTs("lib/invoice-allocation-assessment.ts"),
+    "@/lib/invoice-project-details": loadTs("lib/invoice-project-details.ts"),
   });
   const { proxy } = loadTs("proxy.ts");
   const url = (path) => `https://app.landview.com.bd${path}`;

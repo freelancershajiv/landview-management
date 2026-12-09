@@ -55,3 +55,73 @@ test("printed due bill includes only the outstanding portion of partially paid s
   assert.match(html, /4,500/);
   assert.doesNotMatch(html, /Paid design|Paid approval|12,000|Total Recorded Received/);
 });
+
+test("project statement retains canonical zero due after settlement, while individual invoice cannot hide unproved debt", () => {
+  const { default: Document } = loadSource("components/project-billing-document-revamp.tsx", {
+    "@/components/developer-credit-link": { default: () => null },
+    "@/app/admin/finance/invoices/invoice.module.css": { default: {} },
+    "@/lib/billing-qr": {},
+    "@/lib/invoice-unit-pricing": loadSource("lib/invoice-unit-pricing.ts", {}),
+    "./project-billing-document": { default: () => null, billingIssueDate: () => "2026-12-08", hasBillingData: () => true, hasInvoiceDiscount: () => false },
+  });
+  const result = {
+    id: "LV-178", client: { floor: "G+7 Story", area: "5 Decimal", status: "Settled" },
+    document: { kind: "project" }, totals: { due: 0 },
+    invoices: [{ name: "Engineering", gross: 18000, discount: 0, paid: 10000, due: 0, items: [{ service: "Architectural Design", amount: 18000 }], payments: [] }],
+  };
+  const html = renderToStaticMarkup(React.createElement(Document, { result }));
+  assert.match(html, /G\+7 Story/);
+  assert.match(html, /5 Decimal/);
+  assert.match(html, /Net settlement adjustment/);
+  assert.match(html, /Balance Due \(BDT\)<\/span><strong>0<\/strong>/);
+  assert.match(html, /<b>SETTLED<\/b>/);
+  const single = renderToStaticMarkup(React.createElement(Document, { result: { ...result, document: { kind: "single", allocationReview: true } } }));
+  assert.match(single, /PAYMENT ALLOCATION REVIEW REQUIRED/);
+  assert.match(single, /Balance Due \(BDT\)<\/span><strong>8,000<\/strong>/);
+  assert.doesNotMatch(single, /<b>PAID IN FULL<\/b>/);
+});
+
+test("invoice print locks immediately, rejects duplicates, and cleans up a failed preparation", async () => {
+  let finishPreparation;
+  let prepareCalls = 0;
+  let missing = false;
+  const alerts = [];
+  const originalWindow = globalThis.window;
+  globalThis.window = { alert: message => alerts.push(message) };
+  try {
+    const { printBillingPdf } = loadSource("components/project-billing-document.tsx", {
+      "@/components/developer-credit-link": { default: () => null },
+      "@/app/admin/finance/invoices/invoice.module.css": { default: {} },
+      "@/lib/billing-qr": {},
+      "@/lib/service-order": {},
+      "@/lib/invoice-unit-pricing": loadSource("lib/invoice-unit-pricing.ts", {}),
+      "@/lib/billing-pdf-v4": {
+        findBillingPrintRoot: () => missing ? null : { querySelector: () => ({}) },
+        prepareBillingV4: () => { prepareCalls++; return new Promise((_, reject) => { finishPreparation = reject; }); },
+      },
+    });
+    const result = { id: "LV-178" };
+    const first = printBillingPdf(result);
+    assert.equal(await printBillingPdf(result), false);
+    await Promise.resolve();
+    assert.equal(prepareCalls, 1);
+    finishPreparation(new Error("Image timeout"));
+    assert.equal(await first, false);
+    missing = true;
+    assert.equal(await printBillingPdf(result), false);
+    assert.equal(alerts.length, 2);
+    assert.match(alerts[1], /selected invoice/);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test("document generator and measured A4 export use the same renderer, including JPEGs", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../app/admin/finance/invoices/page.tsx"), "utf8");
+  const pdf = fs.readFileSync(path.join(__dirname, "../lib/billing-pdf-v4.ts"), "utf8");
+  assert.match(page, /import ProjectBillingDocument from "@\/components\/project-billing-document-revamp"/);
+  assert.match(page, /downloadBillingJpgV4\(result, billingPdfTitle\(result\)\)/);
+  assert.match(pdf, /await paginate\(original, sheet, pages\)/);
+  assert.match(pdf, /cloneWithEmpty\(source, contents!/);
+});

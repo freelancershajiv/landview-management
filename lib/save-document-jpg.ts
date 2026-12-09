@@ -106,20 +106,19 @@ function waitForFrame() {
 
 export async function waitForImages(root: HTMLElement) {
   const images = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
-  await Promise.all(images.map(async (image) => {
-    if (!image.complete) {
-      await new Promise<void>((resolve) => {
-        const done = () => resolve();
-        image.addEventListener("load", done, { once: true });
-        image.addEventListener("error", done, { once: true });
-      });
-    }
-    try {
-      await image.decode();
-    } catch {
-      // A broken optional image should not stop text/table export.
-    }
-  }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(images.map(async (image) => {
+        try { await image.decode(); }
+        catch {
+          if (image.hasAttribute("data-billing-qr")) throw new Error("The invoice verification QR could not load.");
+          // Broken optional images must not block document generation.
+        }
+      })),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Invoice images did not load. Refresh and retry.")), 10000); }),
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 function safeComputedValue(property: string, value: string) {
@@ -251,7 +250,8 @@ export async function renderPageToJpeg(page: HTMLElement) {
   const rect = page.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
   const height = Math.max(1, Math.round(rect.height));
-  const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+  // 192 dpi at A4, independent of high-DPI screen density.
+  const scale = 2;
 
   // The page lives only inside the off-screen JPG export host, so it is
   // safe to sanitize it in place. Embedding all <img> resources and
@@ -277,7 +277,8 @@ export async function renderPageToJpeg(page: HTMLElement) {
     imageTimeout: 5000,
   });
 
-  return canvasToJpeg(canvas);
+  try { return await canvasToJpeg(canvas); }
+  finally { canvas.width = 0; canvas.height = 0; }
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
