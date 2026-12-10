@@ -1009,3 +1009,17 @@
 .report .totalDueCard strong, .report .formula strong, .report .metrics > div:last-child strong {
   color: var(--lv-text-primary) !important;
 }
+
+/* Phase 10 legacy A4 adapter: use page-local shared design tokens, not dashboard colors. */
+@media print{
+  .printPage .sheetHeader{border-bottom-color:var(--lv-doc-green,#39aa08)!important}
+  .printPage .sheetBrandWords>strong span,.printPage .sheetMain h2 span{color:var(--lv-doc-green-text,#206c08)!important}
+  .printPage .sheetTitle strong{color:var(--lv-doc-navy,#091536)!important}
+  .printPage .sheetInfoBoard,.printPage .sheetSummary,.printPage .sheetMetaPair span,.printPage .sheetMetaPair strong,.printPage .sheetInfoRow span,.printPage .sheetInfoRow strong{border-color:var(--lv-doc-rule,#d6dbe0)!important}
+  .printPage .sheetMain th,.printPage .sheetInfoRow span,.printPage .sheetMetaPair span,.printPage .sheetPanelTitles strong{background:var(--lv-doc-navy,#091536)!important;color:#fff!important;border-bottom-color:var(--lv-doc-rule,#d6dbe0)!important}
+  .printPage .sheetSummary h3{background:var(--lv-doc-soft,#f3f8f1)!important;color:var(--lv-doc-navy,#091536)!important;border-bottom-color:var(--lv-doc-rule,#d6dbe0)!important}
+  .printPage .sheetSummary > div.sheetDue,.printPage .sheetSummary > div.sheetGrandDue{background:var(--lv-doc-navy,#091536)!important;color:#fff!important}
+  .printPage .sheetFooter{border-top-color:var(--lv-doc-green,#39aa08)!important}
+  .printPage .sheetTitle b{border-top-color:var(--lv-doc-green,#39aa08)!important}
+  .printPage .sheetQr{border-color:var(--lv-doc-rule,#d6dbe0)!important}
+}

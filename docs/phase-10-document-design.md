@@ -19,3 +19,6 @@ Status: proposed shared primitives and nine synthetic document previews; **no cu
 - QR only when a document has an actual verification contract. Demo placeholder never passes as verification.
 - Repeat table headers, keep rows together; production pagination remains renderer-specific until long-document, Bangla, QR and export tests pass.
 - Shared code provides escaped text/metadata/table/totals/page shell. Section HTML must be trusted, built from escaped data; use sample gallery before approval. No data access, no schema changes, no existing route changes.
+
+## Phase 10.2 migration preview
+The discovered live document renderers now consume shared palette tokens or page-local CSS variables. Receipts retain their measured export DOM; statements retain fixed pages; certificates retain original text, Bengali font, QR and signatures; proposals are explicitly labelled as proposals in print; estimates and ledgers preserve quantities and financial evidence. The approved invoice layout uses the same exact existing colors. The gallery remains synthetic and cannot issue documents. Print/PDF/JPG acceptance, long-page visual checks, and full repository inventory are outstanding until verified. Some legacy layouts retain existing renderer-specific margins and QR positions deliberately for compatibility. No data or permission changes.

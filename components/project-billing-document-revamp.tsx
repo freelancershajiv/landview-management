@@ -1,5 +1,7 @@
 "use client";
 
+import { documentA4 } from "@/lib/document-a4";
+
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
 import { useMemo } from "react";
@@ -380,19 +382,19 @@ export default function ProjectBillingDocumentRevamp({
           .lvInvoiceRevampPrint.${styles.printSheets}{display:block!important}
           .lvInvoicePage.${styles.printPage}{padding:7mm 7.5mm 7mm!important;font-family:Arial,Helvetica,sans-serif!important;color:#111!important}
 
-          .lvInvoiceHeader{display:grid!important;grid-template-columns:1.28fr .92fr 23mm!important;gap:4mm!important;align-items:start!important;border-bottom:.75mm solid #39aa08!important;padding-bottom:2.7mm!important;margin-bottom:3mm!important}
+          .lvInvoiceHeader{display:grid!important;grid-template-columns:1.28fr .92fr 23mm!important;gap:4mm!important;align-items:start!important;border-bottom:.75mm solid ${documentA4.green}!important;padding-bottom:2.7mm!important;margin-bottom:3mm!important}
           .lvBrandBlock{display:flex!important;flex-direction:column!important;min-width:0!important}
           .lvBrandLockup{display:flex!important;align-items:center!important;gap:2.4mm!important}
           .lvBrandLockup img{display:block!important;width:17mm!important;height:17mm!important;object-fit:contain!important}
           .lvBrandLockup>div{display:flex!important;flex-direction:column!important;min-width:0!important}
           .lvBrandLockup strong{font-size:16.5pt!important;line-height:1!important;white-space:nowrap!important;color:#111!important}
-          .lvBrandLockup strong span{color:#206c08!important}
+          .lvBrandLockup strong span{color:${documentA4.greenText}!important}
           .lvBrandLockup small{font-size:7.8pt!important;letter-spacing:.28px!important;margin-top:1mm!important;white-space:nowrap!important;color:#222!important}
           .lvBrandBlock em{font-style:normal!important;font-size:7.6pt!important;color:#666!important;margin:1.2mm 0 0 19.4mm!important}
           .lvTitleBlock{display:flex!important;flex-direction:column!important;align-items:flex-end!important;text-align:right!important;padding-top:.6mm!important}
           .lvTitleBlock small{font-size:7.8pt!important;color:#555!important;margin-bottom:1.4mm!important}
           .lvTitleBlock b{font-size:11pt!important;color:#111!important;white-space:nowrap!important}
-          .lvTitleBlock strong{font-size:13pt!important;color:#091536!important;margin-top:.8mm!important;text-transform:capitalize!important;white-space:nowrap!important}
+          .lvTitleBlock strong{font-size:13pt!important;color:${documentA4.navy}!important;margin-top:.8mm!important;text-transform:capitalize!important;white-space:nowrap!important}
           .lvQrBlock{display:flex!important;flex-direction:column!important;align-items:center!important;gap:.8mm!important}
           .lvQrBlock img,.lvQrPlaceholder{width:19mm!important;height:19mm!important;background:#fff!important;border:1px solid #cfd4d8!important;box-sizing:border-box!important}
           .lvQrPlaceholder{display:grid!important;place-items:center!important;color:#777!important;font-size:7.5pt!important}
@@ -468,7 +470,7 @@ export default function ProjectBillingDocumentRevamp({
           .lvPaidBlock>div strong{color:#137a3a!important;font-size:10.5pt!important}.lvPaidBlock>div span{font-size:8.3pt!important;color:#2d4935!important}
           .lvPaidBlock>b{display:grid!important;place-items:center!important;background:#138a42!important;color:#fff!important;font-size:14.8pt!important;letter-spacing:.2px!important}
 
-          .lvInvoiceFooter{position:absolute!important;left:7.5mm!important;right:7.5mm!important;bottom:5mm!important;display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;gap:5mm!important;align-items:start!important;border-top:.5mm solid #39aa08!important;padding-top:1.7mm!important;font-size:7.5pt!important;color:#59636a!important}
+          .lvInvoiceFooter{position:absolute!important;left:7.5mm!important;right:7.5mm!important;bottom:5mm!important;display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;gap:5mm!important;align-items:start!important;border-top:.5mm solid ${documentA4.green}!important;padding-top:1.7mm!important;font-size:7.5pt!important;color:#59636a!important}
           .lvFooterOffice{display:grid!important;gap:.8mm!important;line-height:1.25!important}
           .lvInvoiceFooter strong{color:#111!important;font-size:8.4pt!important}
           .lvInvoiceFooterDetails{display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:.35mm!important;text-align:right!important;line-height:1.15!important}
