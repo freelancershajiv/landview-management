@@ -102,6 +102,16 @@ async function backend(token: string, action: string, payload: Record<string, un
   throw lastError || new Error("LAND VIEW backend request failed.");
 }
 
+// Optional for legacy clients; the document generator supplies its displayed totals.
+function matchesExpectedTotals(expected: unknown, actual: { net: number; paid: number; due: number }) {
+  if (expected === undefined) return true;
+  if (!expected || typeof expected !== "object") return false;
+  const values = expected as Record<string, unknown>;
+  return (["net", "paid", "due"] as const).every(key =>
+    typeof values[key] === "number" && Number.isFinite(values[key]) &&
+    Math.round(Number(values[key]) * 100) === Math.round(actual[key] * 100));
+}
+
 export async function POST(request: NextRequest) {
   try {
     if (!sameOrigin(request)) return NextResponse.json({ success: false, error: "Invalid request origin." }, { status: 403 });
@@ -152,11 +162,15 @@ export async function POST(request: NextRequest) {
         selectRows("invoices", { filters: { project_id: project.id, bill_code: billCode }, order: "created_at:desc", limit: 1 }),
         loadReceivableAuthority({ projectId: project.id }),
       ]);
+      if (!authority.complete) return NextResponse.json({ success: false, error: "Billing records are incomplete. Refresh and retry." }, { status: 503 });
       const bill = bills[0];
       const invoice = invoices[0];
       const state = authority.billByCode.get(billCode);
       if (!bill || !invoice || !state || ["cancelled", "canceled", "void", "voided", "draft", "rejected"].includes(String(bill.status || "").toLowerCase())) {
         return NextResponse.json({ success: false, error: "An issued invoice for this bill was not found." }, { status: 404 });
+      }
+      if (!matchesExpectedTotals(input.expectedTotals, { net: state.effectiveAmount, paid: state.paidForReceivable, due: state.dueBeforeRelief })) {
+        return NextResponse.json({ success: false, error: "Invoice totals have changed. Refresh billing before generating the document." }, { status: 409 });
       }
       invoiceCode = String(invoice.invoice_code || invoice.invoice_no || "").trim();
       token = signBillVerification(fileId, billCode);
@@ -191,6 +205,7 @@ export async function POST(request: NextRequest) {
       }))[0];
       if (!project) return NextResponse.json({ success: false, error: "Project not found." }, { status: 404 });
       const authority = await loadReceivableAuthority({ projectId: project.id });
+      if (!authority.complete) return NextResponse.json({ success: false, error: "Billing records are incomplete. Refresh and retry." }, { status: 503 });
       // A valid project may have no issued receivables yet (for example, all
       // proposal-transfer bills are still Draft). A project statement is still
       // a valid document in that state; represent its issued-billing balance as
@@ -200,6 +215,9 @@ export async function POST(request: NextRequest) {
         paid: 0,
         totalDue: 0,
       };
+      if (!matchesExpectedTotals(input.expectedTotals, { net: balance.billed, paid: balance.paid, due: balance.totalDue })) {
+        return NextResponse.json({ success: false, error: "Project totals have changed. Refresh billing before generating the document." }, { status: 409 });
+      }
       if (documentKind === "due" && balance.totalDue <= 0.009) {
         return NextResponse.json({ success: false, error: "There is no outstanding due balance." }, { status: 409 });
       }
