@@ -12,7 +12,7 @@ function loadSource(file, dependencies) {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
   const exports = {};
-  new Function("exports", "require", compiled.outputText)(exports, name => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name));
+  new Function("exports", "require", compiled.outputText)(exports, name => Object.hasOwn(dependencies, name) ? dependencies[name] : name === "@/lib/document-a4" ? loadSource("lib/document-a4.ts", {"@/lib/developer-credit":{DEVELOPER_CREDIT_HTML:"Developed by LAND VIEW"}}) : require(name));
   return exports;
 }
 

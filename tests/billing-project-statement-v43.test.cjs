@@ -19,10 +19,13 @@ const creditMatch = creditSource.match(/export const DEVELOPER_NAME\s*=\s*"([^"]
 const profilePath = creditSource.match(/export const DEVELOPER_PROFILE_PATH\s*=\s*"([^"]+)"/);
 assert.ok(creditMatch && profilePath, "Shared developer profile constants must exist");
 const creditMarkup = 'Developed by <a href="https://www.landview.com.bd' + profilePath[1] + '">' + creditMatch[1] + "</a>";
+const documentModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(read("lib/document-a4.ts"), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:documentModule,exports:documentModule.exports,require:id=>{if(id==="@/lib/developer-credit")return {DEVELOPER_CREDIT_HTML:creditMarkup};throw new Error(id)}});
 const context = {
   module: { exports: {} },
   require(id) {
     if (id === "@/lib/developer-credit") return { DEVELOPER_CREDIT_HTML: creditMarkup };
+    if (id === "@/lib/document-a4") return documentModule.exports;
     throw new Error("Unexpected test renderer import: " + id);
   },
 };

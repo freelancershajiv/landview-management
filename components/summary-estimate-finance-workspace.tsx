@@ -1,5 +1,8 @@
 "use client";
 
+import { documentA4Variables } from "@/lib/document-a4";
+import DeveloperCreditLink from "@/components/developer-credit-link";
+
 import Link from "next/link";
 import EstimateRateTemplates from "@/components/estimate-rate-templates";
 import { useEffect, useMemo, useState } from "react";
@@ -355,7 +358,7 @@ export default function SummaryEstimateFinanceWorkspace() {
     </section>
 
     <section className={styles.printSheets}>
-      <article className={`${styles.printPage} summary-estimate-compact`}>
+      <article className={`${styles.printPage} summary-estimate-compact`} style={documentA4Variables}>
         <header className={styles.sheetHeader}>
           <div className={styles.sheetBrand}><div className={styles.sheetBrandLockup}><img className={styles.sheetBrandLogo} src="/land-view-logo.svg" alt="LAND VIEW logo"/><div className={styles.sheetBrandWords}><strong>LAND <span>VIEW</span></strong><small>ENGINEERS AND ARCHITECTS</small></div></div><em>Building a safer tomorrow</em></div>
           <div className={styles.sheetTitle}><small>Page 1 of 1</small><b>Summary Estimate</b><strong>{estimateId || "EST-NEW"}</strong></div>
@@ -381,7 +384,7 @@ export default function SummaryEstimateFinanceWorkspace() {
           <aside className={styles.sheetSummary}><h3>SUMMARY ESTIMATE</h3><div><span>Base Construction (BDT)</span><strong>{amount(totals.baseCost)}</strong></div><div><span>Allowances (BDT)</span><strong>{amount(totals.allowanceTotal)}</strong></div><div><span>Contingency (BDT)</span><strong>{amount(totals.contingency)}</strong></div><div className={styles.sheetGrandDue}><span>Grand Total (BDT)</span><strong>{amount(totals.grand)}</strong></div></aside>
         </section>
 
-        <footer className={styles.sheetFooter}><strong>LAND VIEW</strong><span>Estimated Project Cost (BDT): {amount(totals.grand)} · Feni Sadar, Feni · +88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd</span></footer>
+        <footer className={styles.sheetFooter}><strong>LAND VIEW</strong><span>Estimated Project Cost (BDT): {amount(totals.grand)} · Feni Sadar, Feni · +88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd<small style={{display:"block",fontSize:"6pt"}}><DeveloperCreditLink showPrintUrl /></small></span></footer>
       </article>
     </section>
   </div>;

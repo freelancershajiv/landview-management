@@ -1,3 +1,4 @@
+import { documentA4 } from "@/lib/document-a4";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 import { certificateContent } from "../lib/certificate-content";
 
@@ -62,6 +63,29 @@ export const certificateStyles = `
 .lv-cert .lv-cert-footer small{display:block;font-size:6.2px;line-height:1.25;letter-spacing:.3px;color:var(--theme-ink-_d6d6d6,#d6d6d6)!important;margin-top:3px;font-weight:500;white-space:nowrap}
 .lv-cert .lv-cert-footer .lv-cert-phone strong,.lv-cert .lv-cert-footer .lv-cert-phone small{white-space:nowrap}
 @media print{@page{size:A4 portrait;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.lv-cert-scroll{overflow:visible}.lv-cert{width:210mm!important;min-height:297mm!important;margin:0!important;box-shadow:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}.lv-cert .lv-cert-verify img{width:26mm!important;height:26mm!important;padding:1.2mm!important}.lv-cert .lv-cert-footer{height:78px!important;padding:18px 22px 8px!important;font-size:9.5px!important}.lv-cert .lv-cert-footer strong{font-size:9.5px!important}.lv-cert .lv-cert-footer small{font-size:6.2px!important}}
+
+/* Phase 10 certificate letterhead — isolated from portal themes; content and sizing remain authoritative. */
+.lv-cert{background:#fff!important;color:${documentA4.navy}!important;border:0!important;padding:135px 38px 100px!important}
+.lv-cert .lv-cert-corner{display:none!important}
+.lv-cert .lv-cert-brand{top:30px!important;left:38px!important;width:calc(100% - 76px)!important;border-bottom:3px solid ${documentA4.green};padding-bottom:12px}
+.lv-cert .lv-cert-slogan{text-align:left!important;margin-top:6px!important}
+.lv-cert .lv-cert-slogan small{letter-spacing:.8px}
+.lv-cert .lv-cert-slogan small:before,.lv-cert .lv-cert-slogan small:after{background:${documentA4.green}}
+.lv-cert .lv-cert-manifesto{display:none!important}
+.lv-cert .lv-cert-brandwords strong span,.lv-cert .lv-cert-red{color:${documentA4.greenText}!important}
+.lv-cert .lv-cert-concern:before,.lv-cert .lv-cert-concern:after{background:${documentA4.green}!important}
+.lv-cert .lv-cert-duty:before{border-color:${documentA4.green}!important}
+.lv-cert .lv-cert-ref span,.lv-cert .lv-cert-verify img{background:white!important}
+.lv-cert .lv-cert-identity{background:#fafafa!important;border-color:${documentA4.rule}!important}
+.lv-cert .lv-cert-identity div{border-color:${documentA4.rule}!important}
+.lv-cert .lv-cert-footer{left:38px!important;right:38px!important;bottom:20px!important;height:66px!important;grid-template-columns:1fr 1fr!important;background:#fff!important;border-top:2px solid ${documentA4.green}!important;padding:9px 0 12px!important;color:${documentA4.navy}!important}
+.lv-cert .lv-cert-footer:before{display:none!important}
+.lv-cert .lv-cert-footer div{border:0!important;padding:0!important;text-align:left!important}
+.lv-cert .lv-cert-footer div:nth-child(even){text-align:right!important}
+.lv-cert .lv-cert-footer strong{color:${documentA4.navy}!important;font-size:9px!important}
+.lv-cert .lv-cert-footer small,.lv-cert .lv-cert-credit{color:#59636a!important}
+.lv-cert .lv-cert-credit{bottom:0!important;text-align:right!important}
+@media print{.lv-cert .lv-cert-footer{height:66px!important;padding:9px 0 12px!important}.lv-cert{min-height:296.3mm!important}}
 `;
 
 function EmphasizedText({ value, issued }: { value: string; issued: Certificate }) {
@@ -126,7 +150,7 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
       <div className="lv-cert-verify">{issued.qrUrl && <img src={issued.qrUrl} alt="Certificate verification QR"/>}<strong>Verify Certificate</strong><span>Scan to verify authenticity and current status.</span></div>
       <div className="lv-cert-signatory"><strong>Authorized Signatory</strong><span>LAND VIEW — Engineers and Architects</span></div>
     </div>
-    <footer className="lv-cert-footer"><div><strong>● &nbsp; Feni, Bangladesh</strong><small>LOCAL EXPERTISE · SAFER TOMORROW</small></div><div><strong>◎ &nbsp; www.landview.com.bd</strong><small>ENGINEERING &amp; ARCHITECTURAL CONSULTANCY</small></div><div><strong>✉ &nbsp; info@landview.com.bd</strong><small>DESIGN · ENGINEER · SUPERVISE</small></div><div className="lv-cert-phone"><strong>☎ &nbsp; +88 0140 80 80 400</strong><small>+88 01902 500 400</small></div><span className="lv-cert-credit"><DeveloperCreditLink /></span></footer>
+    <footer className="lv-cert-footer"><div><strong>LAND VIEW Architects &amp; Engineers</strong><small>Feni Sadar, Feni, Bangladesh</small></div><div><strong>www.landview.com.bd</strong><small>+88 0140 80 80 400 · +88 01902 500 400</small></div><div><small>info@landview.com.bd</small></div><div><small>Building a safer tomorrow</small></div><span className="lv-cert-credit"><DeveloperCreditLink /></span></footer>
   </article></div>;
 }
 
