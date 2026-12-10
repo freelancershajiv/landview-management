@@ -1288,6 +1288,6 @@ app.listen(PORT, '0.0.0.0', () => {
   })
   // Wake requests and reconnect hooks remain immediate; this is only the missed-wake fallback.
   // Explicit queue wakes remain immediate; fallback covers missed wake events.
-  setInterval(() => scheduleSiteDrain(0, true), 90_000).unref()
-  setInterval(() => scheduleClientDrain(0, true), 90_000).unref()
+  setInterval(() => scheduleSiteDrain(0, true), 180_000).unref()
+  setInterval(() => scheduleClientDrain(0, true), 180_000).unref()
 })
