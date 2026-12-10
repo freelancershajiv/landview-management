@@ -319,21 +319,21 @@ export default function ProjectBillingDocumentRevamp({
                   <h2 className="lvSectionTitle lvDepositTitle"><span>{category.name.toUpperCase()}</span> <b>DEPOSIT / PAYMENTS</b></h2>
                   <div className="lvTableWrap">
                     <table className="lvInvoiceTable lvDepositTable">
-                      <colgroup><col /><col /><col /><col /><col /></colgroup>
-                      <thead><tr><th>SL.</th><th>DATE</th><th>PAYMENT DETAILS</th><th>VERIFICATION</th><th>AMOUNT (BDT)</th></tr></thead>
+                      <colgroup><col /><col /><col /><col /></colgroup>
+                      <thead><tr><th>SL.</th><th>DATE</th><th>PAYMENT DETAILS</th><th>AMOUNT (BDT)</th></tr></thead>
                       <tbody>
                         {category.payments.length ? category.payments.map((payment, paymentIndex) => (
                           <tr key={paymentIndex}>
                             <td>{paymentIndex + 1}</td>
                             <td>{parseDate(payment.date)}</td>
-                            <td>{payment.details || "—"}{payment.incomeId && <small className="lvInvoicePaymentRef">Ref: {payment.incomeId}</small>}</td>
-                            <td className={payment.verification === "Verified" ? "lvVerified" : "lvUnverified"}>{payment.verification || "Unverified"}</td>
-                            <td>BDT {amountText(payment.amount)}</td>
+                            <td>{payment.details || "—"}</td>
+                            <td>{amountText(payment.amount)}</td>
                           </tr>
-                        )) : <tr><td colSpan={5} className="lvEmptyRow">No deposit records.</td></tr>}
+                        )) : <tr><td colSpan={4} className="lvEmptyRow">No deposit records.</td></tr>}
                       </tbody>
                     </table>
                   </div>
+                  {category.payments.length > 0 && <div className="lvPaymentTotal"><span>Total Received (BDT)</span><strong>{amountText(category.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0))}</strong></div>}
                 </>}
 
                 {reviewNeeded && (
@@ -444,15 +444,16 @@ export default function ProjectBillingDocumentRevamp({
           .lvGrandTotal span,.lvGrandTotal strong{font-size:10pt!important;font-weight:900!important;color:#fff!important;border-color:rgba(255,255,255,.45)!important}
           .lvInvoiceBalanceDue{background:#f3f8f1!important}
           .lvInvoiceBalanceDue span,.lvInvoiceBalanceDue strong{color:#091536!important;font-weight:900!important}
-          .lvInvoicePaymentRef{display:block!important;font-size:6.8pt!important;color:#5e6870!important;margin-top:.5mm!important;overflow-wrap:anywhere!important}
           .lvAllocationReviewBlock{margin-top:2.6mm!important;border:1px solid #d4963c!important;background:#fffaf0!important;padding:2.4mm!important;box-sizing:border-box!important}
           .lvAllocationReviewBlock strong{display:block!important;color:#9b5610!important;font-size:9pt!important}
           .lvAllocationReviewBlock p{margin:1.4mm 0 0!important;font-size:8pt!important;line-height:1.3!important;color:#664a25!important}
 
-          .lvDepositTable col:nth-child(1){width:8%!important}.lvDepositTable col:nth-child(2){width:16%!important}.lvDepositTable col:nth-child(3){width:36%!important}.lvDepositTable col:nth-child(4){width:20%!important}.lvDepositTable col:nth-child(5){width:20%!important}
-          .lvDepositTable th:nth-child(2),.lvDepositTable td:nth-child(2),.lvDepositTable th:nth-child(4),.lvDepositTable td:nth-child(4){text-align:center!important;white-space:nowrap!important}
-          .lvDepositTable td:nth-child(5){text-align:right!important;white-space:nowrap!important}
-          .lvVerified{color:#118a3c!important;font-weight:900!important}.lvUnverified{color:#b42318!important;font-weight:900!important}
+          .lvDepositTable col:nth-child(1){width:8%!important}.lvDepositTable col:nth-child(2){width:16%!important}.lvDepositTable col:nth-child(3){width:56%!important}.lvDepositTable col:nth-child(4){width:20%!important}
+          .lvDepositTable th:nth-child(2),.lvDepositTable td:nth-child(2){text-align:center!important;white-space:nowrap!important}
+          .lvDepositTable th:nth-child(4),.lvDepositTable td:nth-child(4){text-align:right!important;white-space:nowrap!important}
+          .lvPaymentTotal{display:grid!important;grid-template-columns:minmax(0,80%) minmax(0,20%)!important;border:1px solid #d6dbe0!important;font-weight:800!important;font-variant-numeric:tabular-nums!important;background:#fff!important;color:#111!important}
+          .lvPaymentTotal span,.lvPaymentTotal strong{padding:1mm 1.5mm!important}
+          .lvPaymentTotal strong{text-align:right!important;border-left:1px solid #d6dbe0!important}
 
           .lvDueBlock,.lvPaidBlock{width:100%!important;margin-top:2.6mm!important;box-sizing:border-box!important}
           .lvDueBlock{border:1px solid #c3c7cc!important;background:#f3f8f1!important}

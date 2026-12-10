@@ -148,3 +148,25 @@ test("engineering documents omit unit pricing while supervision retains rate and
   assert.match(html, /<td>123\.45<\/td>/);
   assert.match(html, /<td>6\.78<\/td>/);
 });
+
+test("invoice payment tables show four columns and preserve the actual total without reference or verification labels", () => {
+  const { default: Document } = loadSource("components/project-billing-document-revamp.tsx", {
+    "@/components/developer-credit-link": { default: () => null },
+    "@/app/admin/finance/invoices/invoice.module.css": { default: {} },
+    "@/lib/billing-qr": {},
+    "./project-billing-document": { default: () => null, billingIssueDate: () => "2026-12-10", hasBillingData: () => true, hasInvoiceDiscount: () => false },
+  });
+  const payments = [87000, 6000, 1000, 6000].map((amount, index) => ({ amount, date: "2026-12-10", details: index === 3 ? "Cash · Hand Cash" : "Cash", incomeId: "PAY-HIDDEN-" + index, verification: "Verified" }));
+  const category = { name: "Others", gross: 121000, discount: 0, paid: 100000, due: 21000, items: [{ service: "Municipality File Pass", amount: 121000 }], payments };
+  for (const name of ["Engineering", "Design Books", "Supervision", "Others"]) {
+    const result = { id: "LV-177", client: {}, totals: { due: 21000 }, invoices: [{ ...category, name }] };
+    const html = renderToStaticMarkup(React.createElement(Document, { result }));
+    const table = html.match(/<table class="lvInvoiceTable lvDepositTable">([\s\S]*?)<\/table>/)[1];
+    assert.equal([...table.matchAll(/<th>/g)].length, 4);
+    assert.doesNotMatch(table, /PAY-HIDDEN|VERIFICATION|Verified|Unverified/);
+    assert.match(table, /Cash · Hand Cash/);
+    assert.match(table, /87,000/);
+    assert.match(html, /Total Received \(BDT\)<\/span><strong>100,000<\/strong>/);
+    assert.match(html, /Balance Due \(BDT\)<\/span><strong>21,000<\/strong>/);
+  }
+});

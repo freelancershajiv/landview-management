@@ -134,9 +134,8 @@
 
   .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(1) { width: 8% !important; }
   .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(2) { width: 15% !important; }
-  .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(3) { width: 37% !important; }
+  .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(3) { width: 57% !important; }
   .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(4) { width: 20% !important; }
-  .lvInvoiceRevampRoot .lvInvoicePage .lvDepositTable col:nth-child(5) { width: 20% !important; }
 
   .lvInvoiceRevampRoot .lvInvoicePage .lvTotalsBlock > div,
   .lvInvoiceRevampRoot .lvInvoicePage .lvDueRow,
