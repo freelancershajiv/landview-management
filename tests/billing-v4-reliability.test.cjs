@@ -77,3 +77,52 @@ test("Invoice Center generation uses the same A4 renderer as export and keeps pa
   assert.match(print, /if \(!launched\)/);
   assert.match(read("tests/project-billing-route.test.cjs"), /"@\/lib\/invoice-project-details": loadTs\(/);
 });
+
+test("Phase 9 rejects incomplete or stale financial snapshots before any archive write", async () => {
+  const ts = require("typescript");
+  const { NextRequest } = require("next/server");
+  const exports = {};
+  let complete = false;
+  let writes = 0;
+  const balance = { billed: 705000, paid: 480000, totalDue: 225000 };
+  const bill = { gross: 12000, debitAdjustment: 0, effectiveDiscount: 7000, effectiveAmount: 5000, paidForReceivable: 5000, dueBeforeRelief: 0 };
+  const deps = {
+    "@/lib/billing-verification": { signBillVerification: () => "test", signProjectVerification: () => "test" },
+    "@/lib/supabase-data": {
+      selectRows: async table => table === "projects" ? [{ id: "p" }] : table === "bills" ? [{ status: "Paid" }] : [{ invoice_code: "INV-TEST" }],
+      insertRows: async () => { writes++; },
+    },
+    "@/lib/billing-receivable-authority": { loadReceivableAuthority: async () => ({ complete, projects: new Map([["p", balance]]), billByCode: new Map([["BILL-TEST1", bill]]) }) },
+    "@/lib/local-session": { readSignedWorkspaceUser: () => ({ role: "admin" }), roleOf: user => user.role },
+  };
+  const js = ts.transpileModule(read("app/api/billing-verification/route.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", "require", js)(exports, name => Object.hasOwn(deps, name) ? deps[name] : require(name));
+  const send = (extra) => exports.POST(new NextRequest("https://app.landview.com.bd/api/billing-verification", {
+    method: "POST", headers: { origin: "https://app.landview.com.bd", "Content-Type": "application/json" },
+    body: JSON.stringify({ fileId: "LV-178", ...extra }),
+  }));
+  const project = { documentKind: "project", expectedTotals: { net: 705000, paid: 480000, due: 225000 } };
+  const single = { billCode: "BILL-TEST1", expectedTotals: { net: 5000, paid: 5000, due: 0 } };
+  assert.equal((await send(project)).status, 503);
+  assert.equal((await send(single)).status, 503);
+  complete = true;
+  assert.equal((await send({ ...project, expectedTotals: { ...project.expectedTotals, due: 0 } })).status, 409);
+  assert.equal((await send({ ...single, expectedTotals: { ...single.expectedTotals, paid: 0 } })).status, 409);
+  assert.equal(writes, 0);
+  assert.equal((await send(project)).status, 200);
+  assert.equal((await send(single)).status, 200);
+  assert.equal(writes, 2);
+});
+
+test("Phase 9 preview downloads its measured snapshot and cached refresh failures disable issuance", () => {
+  const pdf = read("lib/billing-pdf-v4.ts");
+  const page = read("app/admin/finance/invoices/page.tsx");
+  assert.match(pdf, /downloadPreviewSnapshot\(snapshot, ready\.css, filename\)/);
+  assert.match(pdf, /host = snapshot\.cloneNode\(true\)/);
+  assert.match(pdf, /return await downloadMeasuredPages\(pages, filename\)/);
+  assert.match(page, /if \(background\) setResult\(null\)/);
+  assert.doesNotMatch(page, /createVerification\(snapshot, version\)/);
+  assert.match(page, /expectedTotals: \{ net:/);
+});
