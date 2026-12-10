@@ -249,16 +249,44 @@ export function createA4Pdf(images: Uint8Array[]): Blob {
   return new Blob([bytes.buffer], { type: "application/pdf" });
 }
 
+async function downloadMeasuredPages(pages: HTMLElement[], filename: string) {
+  const images: Uint8Array[] = [];
+  for (const page of pages) {
+    images.push(new Uint8Array(await (await renderPageToJpeg(page)).arrayBuffer()));
+    await nextPaint();
+  }
+  downloadBlob(createA4Pdf(images), filename + ".pdf");
+  return pages.length;
+}
+
 export async function downloadBillingPdfV4(result: SheetInvoices, filename: string) {
   const ready = await prepareBillingV4(result);
+  try { return await downloadMeasuredPages(ready.pages, filename); }
+  finally { ready.dispose(); }
+}
+
+// Use the already measured document, never the current live project DOM.
+async function downloadPreviewSnapshot(snapshot: HTMLElement, css: string, filename: string) {
+  if (preparing) throw new Error("Another document is being prepared.");
+  preparing = true;
+  let host: HTMLElement | undefined;
+  let style: HTMLStyleElement | undefined;
   try {
-    const images: Uint8Array[] = [];
-    for (const page of ready.pages) {
-      images.push(new Uint8Array(await (await renderPageToJpeg(page)).arrayBuffer()));
-    }
-    downloadBlob(createA4Pdf(images), filename + ".pdf");
-    return ready.pages.length;
-  } finally { ready.dispose(); }
+    host = snapshot.cloneNode(true) as HTMLElement;
+    style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    document.body.append(host);
+    await bounded(waitForImages(host), 10000, "Invoice images did not load. Retry the download.");
+    await nextPaint();
+    const pages = Array.from(host.querySelectorAll<HTMLElement>(".lvInvoicePage"));
+    if (!pages.length || pages.some(page => !fits(page))) throw new Error("The preview no longer fits A4. Reopen it before downloading.");
+    return await downloadMeasuredPages(pages, filename);
+  } finally {
+    host?.remove();
+    style?.remove();
+    preparing = false;
+  }
 }
 
 export async function downloadBillingJpgV4(result: SheetInvoices, filename: string) {
@@ -281,6 +309,8 @@ export function openBillingPreviewV4(result: SheetInvoices, filename: string) {
   void (async () => {
     const ready = await prepareBillingV4(result);
     try {
+      if (viewer.closed) return;
+      const snapshot = ready.host.cloneNode(true) as HTMLElement;
       const d = viewer.document;
       d.head.replaceChildren(); d.body.replaceChildren();
       const base = d.createElement("base"); base.href = location.origin + "/"; d.head.append(base);
@@ -304,12 +334,12 @@ export function openBillingPreviewV4(result: SheetInvoices, filename: string) {
       const download = d.createElement("button"); download.textContent = "Download PDF";
       download.onclick = () => {
         download.disabled = true; download.textContent = "Preparing PDF…";
-        void downloadBillingPdfV4(result, filename)
+        void downloadPreviewSnapshot(snapshot, ready.css, filename)
           .catch((e) => viewer.alert(e instanceof Error ? e.message : "PDF download failed."))
           .finally(() => { download.disabled = false; download.textContent = "Download PDF"; });
       };
       toolbar.append(count, print, download);
-      d.body.append(toolbar, ready.host.cloneNode(true));
+      d.body.append(toolbar, snapshot.cloneNode(true));
     } finally { ready.dispose(); }
   })().catch((error) => {
     if (!viewer.closed) viewer.document.body.textContent = error instanceof Error ? error.message : "Preview unavailable.";
