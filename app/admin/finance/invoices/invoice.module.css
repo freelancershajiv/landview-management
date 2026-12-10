@@ -21,9 +21,8 @@
 
   .sheetMain .depositTable th:first-child,.sheetMain .depositTable td:first-child{width:8%!important;text-align:center!important}
   .sheetMain .depositTable th:nth-child(2),.sheetMain .depositTable td:nth-child(2){width:15%!important;text-align:left!important;white-space:nowrap!important}
-  .sheetMain .depositTable th:nth-child(3),.sheetMain .depositTable td:nth-child(3){width:39%!important;text-align:left!important;overflow-wrap:break-word!important}
-  .sheetMain .depositTable th:nth-child(4),.sheetMain .depositTable td:nth-child(4){width:18%!important;text-align:right!important;white-space:nowrap!important}
-  .sheetMain .depositTable th:nth-child(5),.sheetMain .depositTable td:nth-child(5){width:20%!important;text-align:center!important;white-space:normal!important}
+  .sheetMain .depositTable th:nth-child(3),.sheetMain .depositTable td:nth-child(3){width:57%!important;text-align:left!important;overflow-wrap:break-word!important}
+  .sheetMain .depositTable th:nth-child(4),.sheetMain .depositTable td:nth-child(4){width:20%!important;text-align:right!important;white-space:nowrap!important}
   .sheetMain .depositTable td{padding-top:1.45mm!important;padding-bottom:1.45mm!important}
   .verificationCell{padding-left:1mm!important;padding-right:1mm!important;text-align:center!important}
   .verificationVerified{color:#18743b!important;font-size:7.2pt!important}

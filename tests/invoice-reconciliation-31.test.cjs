@@ -27,12 +27,14 @@ test("single-bill PDF requires allocation review when paid amounts lack payment 
   assert.match(original, /result\.document\?\.allocationReview \? "Allocation review required"/);
 });
 
-test("print includes net amount, received, balance due, and payment references", () => {
+test("print includes net amount, received and balance due without exposing payment references", () => {
   const print = read("components/project-billing-document-revamp.tsx");
   assert.match(print, /Net Invoice Amount \(BDT\)/);
   assert.match(print, /Total Recorded Received \(BDT\)/);
   assert.match(print, /Balance Due \(BDT\)/);
-  assert.match(print, /Ref: \{payment\.incomeId\}/);
+  assert.doesNotMatch(print, /Ref: \{payment\.incomeId\}|<th>VERIFICATION<\/th>/);
+  assert.match(print, /Total Received \(BDT\)/);
+  assert.match(print, /data-billing-qr/);
 });
 
 test("the screen provides payment evidence, avoids categorizing advances as invoice receipts", () => {

@@ -302,11 +302,12 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
     if (type === "bill") return (result.document?.kind === "single" ? result.document.category === "Engineering" : isEngineeringBill(category)) ? renderEngineeringBill(category) : renderStandardBill(category);
     if (!category.payments.length) return <p className={styles.empty}>No deposit records.</p>;
     return <div className={styles.tableWrap}><table className={styles.depositTable}>
-      <thead><tr><th>SL.</th><th>Date</th><th>Details</th><th>Amount</th><th>Verification</th></tr></thead>
+      <thead><tr><th>SL.</th><th>Date</th><th>Payment Details</th><th>Amount (BDT)</th></tr></thead>
       <tbody>{category.payments.map((payment,index)=><tr key={index}>
         <td>{index+1}</td><td className={styles.dateCell}>{paymentDateOnly(payment.date)}</td><td className={styles.detailsCell}>{payment.details||"—"}</td>
-        <td className={styles.moneyCell}>{money(payment.amount)}</td><td className={styles.verificationCell}><strong className={payment.verification === "Verified" ? styles.verificationVerified : styles.verificationUnverified}>{payment.verification||"Unverified"}</strong>{payment.incomeId&&<small className={styles.verificationRef}>Ref: {payment.incomeId}</small>}</td>
+        <td className={styles.moneyCell}>{money(payment.amount)}</td>
       </tr>)}</tbody>
+      <tfoot><tr><td colSpan={3}><strong>Total Received (BDT)</strong></td><td className={styles.moneyCell}><strong>{money(category.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0))}</strong></td></tr></tfoot>
     </table></div>;
   };
 
