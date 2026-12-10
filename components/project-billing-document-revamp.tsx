@@ -1,6 +1,5 @@
 "use client";
 
-import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
 import { useMemo } from "react";
@@ -278,7 +277,6 @@ export default function ProjectBillingDocumentRevamp({
                     <tbody>
                       {category.items.length ? category.items.map((item, itemIndex) => {
                         const billingItem = item as BillingItem;
-                        const pricing = invoiceUnitPricing(item.price, item.quantity);
                         const amount = Number.isFinite(item.amount) ? Math.max(0, Number(item.amount)) : 0;
                         const serviceDiscount = engineeringBill && Number.isFinite(billingItem.billDiscount)
                           ? Math.max(0, Number(billingItem.billDiscount))
@@ -291,7 +289,7 @@ export default function ProjectBillingDocumentRevamp({
                         return (
                           <tr key={itemIndex}>
                             <td>{itemIndex + 1}</td>
-                            <td>{item.service || "—"}{engineeringBill && pricing && <small style={{ display: "block" }}>{dueOnly ? "Original " : ""}{pricing}</small>}</td>
+                            <td>{item.service || "—"}</td>
                             {engineeringBill ? <>
                               <td>{amountText(amount)}</td>
                               {showDiscount && <td>{serviceDiscount > 0.009 ? amountText(serviceDiscount) : "—"}</td>}
