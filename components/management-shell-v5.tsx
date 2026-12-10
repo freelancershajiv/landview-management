@@ -31,10 +31,6 @@ const SIDEBAR: SidebarEntry[] = [
     item: { href: "/admin", label: "Dashboard", icon: "⌂", permission: "dashboard.view" },
   },
   {
-    kind: "link",
-    item: { href: "/admin/todo", label: "To Do", icon: "✓", permission: "dashboard.view" },
-  },
-  {
     kind: "group",
     label: "Projects",
     icon: "▣",
@@ -73,7 +69,6 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Registers",
     icon: "▧",
     items: [
-      { href: "/admin/registers", label: "Document Registry", icon: "▧", permission: "documents.view" },
       { href: "/admin/certificates", label: "Certificates", icon: "⌑", permission: "certificates.view" },
       { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", permission: "municipality.view" },
     ],
@@ -516,7 +511,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
         </div>
         <button type="button" ref={mobileFindButtonRef} className="lv-mobile-find-toggle" aria-label={mobileFindOpen ? "Close page search" : "Find a page"} aria-expanded={mobileFindOpen} aria-controls="lv-mobile-page-finder" onClick={() => { setMobileOpen(false); setMobileFindOpen((open) => !open); }}>{mobileFindOpen ? "×" : "⌕"}</button>
         <div className="utility-items">
-          {(all || permissions["dashboard.view"]) && <Link href="/admin/todo" className="notification-button" aria-label="Open To Do" title="Open To Do" onClick={() => { setMobileOpen(false); setMobileFindOpen(false); }}><span aria-hidden="true">✓</span></Link>}
           <Link href="/admin/account" className="utility-item user-utility" style={{ textDecoration: "none", color: "inherit" }}><div className="utility-avatar">{String(name).slice(0, 1).toUpperCase()}</div><span><small>{roleLabel(role)}</small>{name}</span></Link>
           {isAdmin && <button className="utility-logout" onClick={switchToEmployeeMode} disabled={roleSwitchBusy}>{roleSwitchBusy ? "SWITCHING..." : "EMP-0002 MODE"}</button>}
           {(isAdmin || isManager) && quickConfigured && <button className="utility-logout" onClick={toggleTrustedDevice} disabled={quickBusy}>{trustedDevice ? `TRUSTED ${daysLeft}D` : "TRUST DEVICE"}</button>}
