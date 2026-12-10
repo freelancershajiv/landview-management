@@ -51,7 +51,7 @@ test("printed due bill includes only the outstanding portion of partially paid s
   const html = renderToStaticMarkup(React.createElement(Document, { result, dueOnly: true }));
   assert.match(html, /DUE BILL/);
   assert.match(html, /Structural Design/);
-  assert.match(html, /Rate \(BDT\) 32\.75 · Qty 1\.5/);
+  assert.doesNotMatch(html, /Rate \(BDT\)|Qty 1\.5|32\.75/);
   assert.match(html, /4,500/);
   assert.doesNotMatch(html, /Paid design|Paid approval|12,000|Total Recorded Received/);
 });
@@ -124,4 +124,27 @@ test("document generator and measured A4 export use the same renderer, including
   assert.match(page, /downloadBillingJpgV4\(result, billingPdfTitle\(result\)\)/);
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
   assert.match(pdf, /cloneWithEmpty\(source, contents!/);
+});
+
+test("engineering documents omit unit pricing while supervision retains rate and quantity", () => {
+  const { default: Document } = loadSource("components/project-billing-document-revamp.tsx", {
+    "@/components/developer-credit-link": { default: () => null },
+    "@/app/admin/finance/invoices/invoice.module.css": { default: {} },
+    "@/lib/billing-qr": {},
+    "./project-billing-document": { default: () => null, billingIssueDate: () => "2026-12-10", hasBillingData: () => true, hasInvoiceDiscount: () => true },
+  });
+  const category = { name: "Engineering", gross: 30000, discount: 1000, paid: 0, due: 29000, items: [{ service: "Architectural Design", price: 123.45, quantity: 6.78, amount: 30000, billDiscount: 1000, billNetAmount: 29000 }], payments: [] };
+  const result = { id: "LV-177", client: {}, totals: { due: 29000 }, invoices: [category] };
+  for (const document of [{ kind: "project" }, { kind: "single", category: "Engineering" }]) {
+    const html = renderToStaticMarkup(React.createElement(Document, { result: { ...result, document } }));
+    assert.match(html, /<td>Architectural Design<\/td>/);
+    assert.doesNotMatch(html, /123\.45|6\.78|RATE \(BDT\)|>QTY</);
+    assert.match(html, /DISCOUNT/);
+    assert.match(html, /29,000/);
+  }
+  const html = renderToStaticMarkup(React.createElement(Document, { result: { ...result, document: { kind: "project" }, invoices: [{ ...category, name: "Supervision" }] } }));
+  assert.match(html, /RATE \(BDT\)/);
+  assert.match(html, />QTY</);
+  assert.match(html, /<td>123\.45<\/td>/);
+  assert.match(html, /<td>6\.78<\/td>/);
 });
