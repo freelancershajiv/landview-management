@@ -1,6 +1,5 @@
 "use client";
 
-import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
 import { useMemo } from "react";
@@ -269,10 +268,9 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
         </tr></thead>
         <tbody>{items.map((item, index) => {
           const values = billLineAmounts(item);
-          const pricing = invoiceUnitPricing(item.price, item.quantity);
           return <tr key={`${item.service}-${index}`}>
             <td>{index + 1}</td>
-            <td>{standardServiceLabel(item.service) || item.service || "—"}{pricing && <small style={{ display: "block" }}>{result.document?.kind === "due" ? "Original " : ""}{pricing}</small>}</td>
+            <td>{standardServiceLabel(item.service) || item.service || "—"}</td>
             <td className={styles.moneyCell}>{amountText(values.amount)}</td>
             {showDiscount && <td className={styles.moneyCell}><span style={{ display:"block", margin:"-10px", padding:"10px", background:values.discount > 0.009 ? "#f3f8f1" : "transparent", color:values.discount > 0.009 ? "#206c08" : "inherit", fontWeight:values.discount > 0.009 ? 800 : 400 }}>{values.discount > 0.009 ? amountText(values.discount) : "—"}</span></td>}
             {showDiscount && <td className={styles.moneyCell}><strong>{amountText(values.net)}</strong></td>}
@@ -301,7 +299,7 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
   };
 
   const renderTable = (category: SheetInvoices["invoices"][number], type: "bill" | "deposit") => {
-    if (type === "bill") return isEngineeringBill(category) ? renderEngineeringBill(category) : renderStandardBill(category);
+    if (type === "bill") return (result.document?.kind === "single" ? result.document.category === "Engineering" : isEngineeringBill(category)) ? renderEngineeringBill(category) : renderStandardBill(category);
     if (!category.payments.length) return <p className={styles.empty}>No deposit records.</p>;
     return <div className={styles.tableWrap}><table className={styles.depositTable}>
       <thead><tr><th>SL.</th><th>Date</th><th>Details</th><th>Amount</th><th>Verification</th></tr></thead>
