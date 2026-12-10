@@ -444,7 +444,8 @@ export default function ProjectBillingPage() {
     const timer = window.setTimeout(() => {
       void printBillingPdf(dueDocument).then((printed) => { if (!printed) restore(); }, restore);
     }, 120);
-    return () => { window.clearTimeout(timer); window.removeEventListener("afterprint", restore); };
+    const fallbackTimer = window.setTimeout(restore, 120000);
+    return () => { window.clearTimeout(timer); window.clearTimeout(fallbackTimer); window.removeEventListener("afterprint", restore); };
   }, [dueDocument]);
 
   useEffect(() => {
@@ -478,7 +479,7 @@ export default function ProjectBillingPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: result.id, documentKind: kind }),
+        body: JSON.stringify({ fileId: result.id, documentKind: kind, expectedTotals: { net: Math.max(0, result.totals.gross - result.totals.discount), paid: result.totals.paid, due: result.totals.due } }),
       });
       const json = await response.json();
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not archive the statement."));
@@ -525,7 +526,7 @@ export default function ProjectBillingPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: single.id, billCode }),
+        body: JSON.stringify({ fileId: single.id, billCode, expectedTotals: { net: Math.max(0, single.totals.gross - single.totals.discount), paid: single.totals.paid, due: single.totals.due } }),
       });
       const json = await response.json();
       if (!response.ok || !json?.success || !json?.url || !json?.invoiceCode) {
