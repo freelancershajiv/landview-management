@@ -408,7 +408,8 @@ export default function ProjectBillingPage() {
       setError("");
     } catch (err) {
       if (version !== request.current) return;
-      if (!background) setError(err instanceof Error ? err.message : "Could not load project billing.");
+      setError(err instanceof Error ? err.message : "Could not load project billing.");
+      if (background) setResult(null); // Never issue from a cached snapshot after refresh failure.
     } finally {
       if (version === request.current) { setBusy(false); setRefreshing(false); }
     }
@@ -428,7 +429,6 @@ export default function ProjectBillingPage() {
     const snapshot = fixedProjectId ? null : readBillingSnapshot(id);
     if (snapshot) {
       setResult(snapshot); setBusy(false); setRefreshing(true);
-      void createVerification(snapshot, version);
       void refreshBilling(id, version, true);
       return;
     }
@@ -471,7 +471,8 @@ export default function ProjectBillingPage() {
   }, [singleBillPrint]);
 
   async function archiveStatement(kind: "project" | "due") {
-    if (!result || archivingStatement) return false;
+    if (!result || archivingStatement || refreshing || !verificationUrl) return false;
+    const version = request.current;
     setArchivingStatement(true);
     setError("");
     try {
@@ -483,6 +484,7 @@ export default function ProjectBillingPage() {
       });
       const json = await response.json();
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not archive the statement."));
+      if (version !== request.current) return false;
       void loadInvoiceHistory(result.id);
       return true;
     } catch (error) {
@@ -511,7 +513,7 @@ export default function ProjectBillingPage() {
   }
 
   async function generateSingleBill(selection = singleBillSelection, expectedInvoice = "") {
-    if (!result || !selection || generatingSingleBill) return;
+    if (!result || !selection || generatingSingleBill || refreshing || !verificationUrl) return;
     const version = request.current;
     const single = buildSingleBill(result, selection);
     const billCode = single?.document?.billCode;
@@ -598,19 +600,19 @@ export default function ProjectBillingPage() {
         </div>
         {result && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-            <button className={styles.printButton} type="button" onClick={openSingleBillGenerator} disabled={singleBillPrint !== null || refreshing || generatingSingleBill}>
+            <button className={styles.printButton} type="button" onClick={openSingleBillGenerator} disabled={singleBillPrint !== null || refreshing || generatingSingleBill || !verificationUrl || archivingStatement || dueOnly}>
               {refreshing ? "Refreshing Bills…" : singleBillPrint ? "Generating Single Bill…" : "Generate Single Bill"}
             </button>
             {Number(result.totals.due || 0) > 0.009 && (
-              <button className={styles.printButton} type="button" onClick={() => void generateDueBill()} disabled={dueOnly || singleBillPrint !== null || archivingStatement}>
+              <button className={styles.printButton} type="button" onClick={() => void generateDueBill()} disabled={dueOnly || singleBillPrint !== null || archivingStatement || refreshing || !verificationUrl || generatingSingleBill}>
                 {dueOnly ? "Generating Due Bill…" : "Generate Due Bill"}
               </button>
             )}
-            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await printBillingPdf(result); })()} disabled={singleBillPrint !== null || archivingStatement}>Print / Save PDF</button>
+            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await printBillingPdf(result); })()} disabled={singleBillPrint !== null || archivingStatement || refreshing || !verificationUrl || dueOnly || generatingSingleBill}>Print / Save PDF</button>
             <details className="lvb5-invoice-tools"><summary>More document options</summary><div style={{display:"flex",gap:8,flexWrap:"wrap",padding:"8px 0"}}>
-            <button className={styles.printButton} type="button" onClick={() => { try { openBillingPreviewV4(result, billingPdfTitle(result)); } catch (error) { setError(error instanceof Error ? error.message : "Could not open A4 preview."); } }} disabled={singleBillPrint !== null || archivingStatement}>A4 Preview</button>
-            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingPdfV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not download PDF."))} disabled={singleBillPrint !== null || archivingStatement}>Download PDF</button>
-            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingJpgV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not save JPG."))} disabled={singleBillPrint !== null || archivingStatement}>Save JPG</button>
+            <button className={styles.printButton} type="button" onClick={() => { try { openBillingPreviewV4(result, billingPdfTitle(result)); } catch (error) { setError(error instanceof Error ? error.message : "Could not open A4 preview."); } }} disabled={singleBillPrint !== null || archivingStatement || refreshing || !verificationUrl || dueOnly || generatingSingleBill}>A4 Preview</button>
+            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingPdfV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not download PDF."))} disabled={singleBillPrint !== null || archivingStatement || refreshing || !verificationUrl || dueOnly || generatingSingleBill}>Download PDF</button>
+            <button className={styles.printButton} type="button" onClick={() => void (async () => { if (await archiveStatement("project")) await downloadBillingJpgV4(result, billingPdfTitle(result)); })().catch((error) => setError(error instanceof Error ? error.message : "Could not save JPG."))} disabled={singleBillPrint !== null || archivingStatement || refreshing || !verificationUrl || dueOnly || generatingSingleBill}>Save JPG</button>
             <EmailInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
             <WhatsAppInvoiceButton result={result} verificationUrl={verificationUrl} className={styles.printButton} />
             </div></details>
