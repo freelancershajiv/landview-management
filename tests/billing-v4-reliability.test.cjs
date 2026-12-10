@@ -126,3 +126,15 @@ test("Phase 9 preview downloads its measured snapshot and cached refresh failure
   assert.doesNotMatch(page, /createVerification\(snapshot, version\)/);
   assert.match(page, /expectedTotals: \{ net:/);
 });
+
+test("engineering invoice rows show descriptions and amounts without rate or quantity subtext", () => {
+  const original = read("components/project-billing-document.tsx");
+  const revamp = read("components/project-billing-document-revamp.tsx");
+  for (const source of [original, revamp]) {
+    assert.doesNotMatch(source, /invoiceUnitPricing/);
+    assert.match(source, /item\.price/);
+    assert.match(source, /item\.quantity/);
+  }
+  assert.match(revamp, /<td>\{item\.service \|\| "—"\}<\/td>/);
+  assert.match(original, /<td>\{standardServiceLabel\(item\.service\) \|\| item\.service \|\| "—"\}<\/td>/);
+});
