@@ -91,6 +91,15 @@ function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+// Reuse only trusted issuer key resolvers; jwtVerify still validates every request.
+const oidcKeyResolvers = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+function oidcKeys(url: URL) {
+  const key = url.href;
+  let resolver = oidcKeyResolvers.get(key);
+  if (!resolver) { resolver = createRemoteJWKSet(url); oidcKeyResolvers.set(key, resolver); }
+  return resolver;
+}
+
 async function verifyVercelOidc(req: Request) {
   const raw = req.headers.get("authorization") || "";
   const token = raw.startsWith("Bearer ") ? raw.slice(7).trim() : "";
@@ -102,7 +111,7 @@ async function verifyVercelOidc(req: Request) {
   let lastError: unknown = null;
   for (const jwksUrl of [new URL("/.well-known/jwks", issuer), new URL(`${issuer.replace(/\/$/, "")}/.well-known/jwks`)]) {
     try {
-      const result = await jwtVerify(token, createRemoteJWKSet(jwksUrl), { issuer, audience: AUDIENCE });
+      const result = await jwtVerify(token, oidcKeys(jwksUrl), { issuer, audience: AUDIENCE });
       payload = result.payload as Record<string, unknown>;
       break;
     } catch (error) { lastError = error; }
@@ -293,7 +302,7 @@ async function handleAction(action: string, input: Record<string, unknown>) {
   if (action === "selectRows") return await selectRowsPaged(input);
   if (action === "countRows") {
     const table = tableName(input.table);
-    const result = await db(`${table}?${makeQuery({ ...input, table, select: "*", limit: 1, offset: 0 })}`, { method: "GET", headers: { Prefer: "count=exact" } }, true) as any;
+    const result = await db(`${table}?${makeQuery({ ...input, table, select: "*", limit: 1, offset: 0 })}`, { method: "HEAD", headers: { Prefer: "count=exact" } }, true) as any;
     const total = Number(String(result.contentRange || "").split("/")[1] || 0);
     return { count: Number.isFinite(total) ? total : 0 };
   }
@@ -336,7 +345,8 @@ Deno.serve(async (req: Request) => {
     return json({ success: true, data });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const authLike = /OIDC|issuer|token|LAND VIEW project|Vercel environment/i.test(message);
+    const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    const authLike = /OIDC|issuer|token|LAND VIEW project|Vercel environment/i.test(message) || ["ERR_JWT_EXPIRED", "ERR_JWT_CLAIM_VALIDATION_FAILED", "ERR_JWT_INVALID", "ERR_JWS_INVALID", "ERR_JWS_SIGNATURE_VERIFICATION_FAILED", "ERR_JOSE_ALG_NOT_ALLOWED", "ERR_JWKS_NO_MATCHING_KEY"].includes(code);
     return json({ success: false, error: message }, authLike ? 401 : 500);
   }
 });

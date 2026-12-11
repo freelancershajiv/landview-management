@@ -952,6 +952,6 @@ app.listen(PORT, '0.0.0.0', () => {
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
-  setInterval(() => scheduleFinanceDrain(0, true), 60000).unref()
-  setInterval(() => void drainEmployeeQueue(true), 60000).unref()
+  setInterval(() => scheduleFinanceDrain(0, true), 120_000).unref()
+  setInterval(() => void drainEmployeeQueue(true), 120_000).unref()
 })
