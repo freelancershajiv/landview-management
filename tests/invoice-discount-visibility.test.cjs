@@ -12,5 +12,5 @@ test("invoice views conditionally render discount rows and columns", () => {
   assert.match(printed, /const showDiscount = hasInvoiceDiscount\(category\)/);
   assert.match(printed, /\{showDiscount && <th>DISCOUNT<\/th>\}/);
   assert.match(printed, /\{showDiscount && <div><span>Discount \(BDT\)/);
-  assert.match(printed, /simpleEngineeringBill \? <><col \/><col \/><col \/><\/>/);
+  assert.match(printed, /simpleEngineeringBill \? \[8,72,20\]/);
 });

@@ -161,7 +161,7 @@ test("invoice payment tables show four columns and preserve the actual total wit
   for (const name of ["Engineering", "Design Books", "Supervision", "Others"]) {
     const result = { id: "LV-177", client: {}, totals: { due: 21000 }, invoices: [{ ...category, name }] };
     const html = renderToStaticMarkup(React.createElement(Document, { result }));
-    const table = html.match(/<table class="lvInvoiceTable lvDepositTable">([\s\S]*?)<\/table>/)[1];
+    const table = html.match(/<table class="lv-doc-table lv-a4-deposit">([\s\S]*?)<\/table>/)[1];
     assert.equal([...table.matchAll(/<th>/g)].length, 4);
     assert.doesNotMatch(table, /PAY-HIDDEN|VERIFICATION|Verified|Unverified/);
     assert.match(table, /Cash · Hand Cash/);
@@ -170,3 +170,30 @@ test("invoice payment tables show four columns and preserve the actual total wit
     assert.match(html, /Balance Due \(BDT\)<\/span><strong>21,000<\/strong>/);
   }
 });
+
+test("actual invoice renderer uses the approved shared A4 structure in every document kind",()=>{
+  const {default:Document}=loadSource("components/project-billing-document-revamp.tsx",{
+    "@/components/developer-credit-link":{default:()=>null},
+    "@/app/admin/finance/invoices/invoice.module.css":{default:{}},
+    "@/lib/billing-qr":{billingQrSvg:()=>'<svg xmlns="http://www.w3.org/2000/svg"/>'},
+    "./project-billing-document":{default:()=>null,billingIssueDate:()=>"2026-12-10",hasBillingData:()=>true,hasInvoiceDiscount:()=>false}
+  });
+  const result={id:"LV-177",client:{name:"<Client>",floor:"G+7 Story"},totals:{gross:30000,discount:0,paid:5000,due:25000},invoices:[{name:"Engineering",gross:30000,discount:0,paid:5000,due:25000,items:[{service:"Architectural Design",amount:30000,billDueAmount:25000}],payments:[{date:"2026-12-10",details:"Cash",amount:5000}]}]};
+  for(const kind of ["project","single","due"]){
+    const html=renderToStaticMarkup(React.createElement(Document,{result:{...result,document:{kind,category:"Engineering"}},dueOnly:kind==="due",verificationUrl:"https://example.test/verify"}));
+    assert.match(html,/data-document-template="a4-v10.3"/);
+    assert.match(html,/class="lvInvoicePage lv-doc"/);
+    assert.match(html,/class="lv-doc-header"/);
+    assert.match(html,/class="lv-doc-meta"/);
+    assert.match(html,/class="lv-doc-table lv-a4-bill/);
+    assert.match(html,/class="lvInvoiceFooter lv-doc-footer"/);
+    assert.match(html,/data-billing-qr="true"/);
+    assert.match(html,/&lt;Client&gt;/);
+    assert.doesNotMatch(html,/class="lvInvoiceHeader"/);
+    assert.match(html,/25,000/);
+  }
+  const proposal=renderToStaticMarkup(React.createElement(Document,{result:{...result,id:"PROP-DEMO",invoices:[{...result.invoices[0],paid:0,due:30000,payments:[]}]}}));
+  assert.match(proposal,/Service proposal \/ quotation/);assert.doesNotMatch(proposal,/class="lv-doc-qr"|class="lv-doc-table lv-a4-deposit"/);
+});
+
+test("approved reference invoice has three totals rows without a discount and due bill has collectible balance",()=>{const source=fs.readFileSync(path.join(__dirname,"..","components/project-billing-document-revamp.tsx"),"utf8");assert.match(source,/showDiscount && <div><span>Bill Subtotal/);assert.match(source,/Collectible balance \(BDT\)/);assert.match(source,/Historical paid services are excluded/);assert.match(source,/lv-doc-signatures/);});

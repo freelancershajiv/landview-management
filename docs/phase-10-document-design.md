@@ -22,3 +22,9 @@ Status: proposed shared primitives and nine synthetic document previews; **no cu
 
 ## Phase 10.2 migration preview
 The discovered live document renderers now consume shared palette tokens or page-local CSS variables. Receipts retain their measured export DOM; statements retain fixed pages; certificates retain original text, Bengali font, QR and signatures; proposals are explicitly labelled as proposals in print; estimates and ledgers preserve quantities and financial evidence. The approved invoice layout uses the same exact existing colors. The gallery remains synthetic and cannot issue documents. Print/PDF/JPG acceptance, long-page visual checks, and full repository inventory are outstanding until verified. Some legacy layouts retain existing renderer-specific margins and QR positions deliberately for compatibility. No data or permission changes.
+
+## Phase 10.3
+Actual invoice and proposal markup uses the approved A4 classes and shared stylesheet, with explicit measured-page hooks. Other document generators remain on their Phase 10.2 adapters and need separate migration. Production not authorized by this preview alone.
+
+## Uploaded design reference (13 December 2026)
+User supplied LAND_VIEW_Phase_10_Preview(1).html as the approved layout. The reference is the nine-page white A4 layout, 8 mm margins, 9.5 pt type, 19 pt green/navy wordmark, 14 pt title, pale metadata grid in owner/file/date/type/address/floor/area/status order, 11 pt left-aligned headings, navy table header, three-row 60%-width totals for undiscounted engineering bills, four-column payment table, and the exact footer order. Preserve actual QR and conditional mandatory financial evidence, use actual logo as noted in the reference, no preview watermark on issued documents. The reference fixture in the actual generator preview now uses 115,000 billed, 90,000 received, 25,000 due. Other document families remain unverified against this reference.

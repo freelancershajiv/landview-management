@@ -16,6 +16,7 @@ test("Phase 10 migration uses shared A4 palette for all discovered financial and
   assert.match(read("components/certificate-document.tsx"),/issued\.qrUrl/);
   assert.match(read("components/project-billing-document.tsx"),/Service Proposal \/ Quotation/);
   assert.match(read("components/project-billing-document-revamp.tsx"),/data-billing-qr/);
+  assert.match(read("components/project-billing-document-revamp.tsx"),/documentA4Css.split/);
   assert.match(read("components/detailed-estimate-workspace.tsx"),/Material Rate/);
   assert.match(read("components/summary-estimate-finance-workspace.tsx"),/data-estimate-qr/);
   assert.match(read("app/admin/finance/invoices/invoice.module.css"),/--lv-doc-navy/);

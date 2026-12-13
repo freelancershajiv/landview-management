@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import ProjectBillingDocument from "@/components/project-billing-document";
+import ProjectBillingDocument from "@/components/project-billing-document-revamp";
 import { type ProposalBundle, type ProposalItem } from "@/lib/proposal-api";
 import type { SheetInvoices } from "@/lib/sheet-invoices";
 import styles from "@/app/admin/finance/invoices/invoice.module.css";

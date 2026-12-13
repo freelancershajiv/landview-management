@@ -141,7 +141,7 @@ export function safePdfTitle(value: string) {
 // Match the JPG export's project/client convention, with a label per document.
 export function billingPdfTitle(result: SheetInvoices) {
   const kind = result.document?.kind;
-  const documentLabel = kind === "single"
+  const documentLabel = /^PROP-/i.test(result.id) ? "Proposal" : kind === "single"
     ? [result.document?.category || "Single", "Bill"].join("-")
     : kind === "due" ? "Due-Bill" : "Billing-Statement";
   return safePdfTitle([
