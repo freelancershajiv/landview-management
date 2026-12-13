@@ -195,3 +195,5 @@ test("actual invoice renderer uses the approved shared A4 structure in every doc
   const proposal=renderToStaticMarkup(React.createElement(Document,{result:{...result,id:"PROP-DEMO",invoices:[{...result.invoices[0],paid:0,due:30000,payments:[]}]}}));
   assert.match(proposal,/Service proposal \/ quotation/);assert.doesNotMatch(proposal,/class="lv-doc-qr"|class="lv-doc-table lv-a4-deposit"/);
 });
+
+test("approved reference invoice has three totals rows without a discount and due bill has collectible balance",()=>{const source=fs.readFileSync(path.join(__dirname,"..","components/project-billing-document-revamp.tsx"),"utf8");assert.match(source,/showDiscount && <div><span>Bill Subtotal/);assert.match(source,/Collectible balance \(BDT\)/);assert.match(source,/Historical paid services are excluded/);assert.match(source,/lv-doc-signatures/);});

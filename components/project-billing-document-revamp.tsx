@@ -191,10 +191,13 @@ export default function ProjectBillingDocumentRevamp({
   const activeCategories = displayBilling.invoices.filter(hasBillingData);
   const printCategories = activeCategories.length ? activeCategories : displayBilling.invoices.slice(0, 1);
   const totalPages = printCategories.length;
-  const fields: DocumentField[] = [[proposalDocument ? "Proposal Ref" : result.document?.kind === "single" ? "Invoice ID" : "Statement Ref", statementRef], ["Issue Date", String(issueDate || "—")], ["Owner Name", result.client.name || "—"], ["File ID", result.client.fileId || result.id || "—"], ["Contact No", result.client.phone || "—"], ["Project Type", result.client.type || "—"], ["Referred By", result.client.referredBy || "—"], ["Floor/Story", result.client.floor || "—"], ["Ref. Contact", result.client.refContact || "—"], ["Land Area", result.client.area || "—"], ["Address", result.client.address || "—"], ["Status", projectStatus]];
+  const fields: DocumentField[] = [["Owner", result.client.name || "—"], ["File ID", result.client.fileId || result.id || "—"], ["Issue date", String(issueDate || "—")], ["Project type", result.client.type || "—"], ["Address", result.client.address || "—"], ["Floor / Story", result.client.floor || "—"], ["Land area", result.client.area || "—"], ["Status", projectStatus]];
+  if (result.client.phone) fields.push(["Contact No",result.client.phone]);
+  if (result.client.referredBy) fields.push(["Referred By",result.client.referredBy]);
+  if (result.client.refContact) fields.push(["Ref. Contact",result.client.refContact]);
 
   return (
-    <div className="lvInvoiceRevampRoot" data-billing-id={result.id} data-document-kind={dueOnly ? "due" : result.document?.kind || "project"} data-document-template="a4-v10.3">
+    <div className={`lvInvoiceRevampRoot${designSample ? " lv-a4-sample-root" : ""}`} data-billing-id={result.id} data-document-kind={dueOnly ? "due" : result.document?.kind || "project"} data-document-template="a4-v10.3">
       <div className="lvInvoiceOriginal">
         <OriginalProjectBillingDocument
           result={displayBilling}
@@ -229,7 +232,7 @@ export default function ProjectBillingDocumentRevamp({
                 </div>
                 <div className="lv-doc-title">
                   <small data-a4-page-counter>Page {index + 1} of {totalPages}</small>
-                  <h1>{proposalDocument ? "Service proposal / quotation" : dueOnly ? "DUE BILL" : result.document?.kind === "single" ? "Invoice" : "Project billing statement"}</h1>
+                  <h1>{proposalDocument ? "Service proposal / quotation" : dueOnly ? "DUE BILL" : `${category.name === "Others" ? "Other services" : category.name} invoice`}</h1>
                   <b>{dueOnly ? "Outstanding Due" : `${category.name} ${proposalDocument ? "Proposal" : "Bill"}`}</b>
                   <span>{statementRef}</span>
                 </div>
@@ -242,7 +245,7 @@ export default function ProjectBillingDocumentRevamp({
               <div className="lv-a4-meta-wrap" dangerouslySetInnerHTML={{__html:documentMeta(fields)}} />
 
               <section className="lvInvoiceBody lv-a4-content">
-                <h2 className="lv-a4-heading" data-a4-heading><span>{dueOnly ? "OUTSTANDING" : category.name.toUpperCase()}</span> <b>{proposalDocument ? "PROPOSED SERVICES" : dueOnly ? "DUE BILL" : "BILL"}</b></h2>
+                <h2 className="lv-a4-heading" data-a4-heading>{proposalDocument ? "PROPOSED SERVICES" : dueOnly ? `OUTSTANDING ${category.name.toUpperCase()} BILL` : `${category.name.toUpperCase()} BILL`}</h2>
 
                 <div className="lv-a4-table-wrap" data-a4-table>
                   <table className={`lv-doc-table lv-a4-bill ${engineeringBill ? "lv-a4-engineering" : ""} ${simpleEngineeringBill ? "lv-a4-simple" : ""}`}>
@@ -295,7 +298,7 @@ export default function ProjectBillingDocumentRevamp({
                 </div>
 
                 {!dueOnly && <div className="lv-doc-totals">
-                  <div><span>Bill Subtotal (BDT)</span><strong>{amountText(gross)}</strong></div>
+                  {showDiscount && <div><span>Bill Subtotal (BDT)</span><strong>{amountText(gross)}</strong></div>}
                   {showDiscount && <div><span>Discount (BDT)</span><strong>{amountText(discount)}</strong></div>}
                   <div className="primary"><span>{proposalDocument ? "Net Proposal Amount (BDT)" : "Net Invoice Amount (BDT)"}</span><strong>{amountText(grandTotal)}</strong></div>
                   {!proposalDocument && <div><span>Total Recorded Received (BDT)</span><strong>{amountText(paid)}</strong></div>}
@@ -303,8 +306,9 @@ export default function ProjectBillingDocumentRevamp({
                   {!proposalDocument && <div className="balance"><span>Balance Due (BDT)</span><strong>{amountText(due)}</strong></div>}
                 </div>}
 
+                {dueOnly && <div className="lv-doc-totals"><div className="primary"><span>Collectible balance (BDT)</span><strong>{amountText(due)}</strong></div></div>}
                 {!dueOnly && !proposalDocument && <>
-                  <h2 className="lv-a4-heading lv-a4-deposit-title" data-a4-heading><span>{category.name.toUpperCase()}</span> <b>DEPOSIT / PAYMENTS</b></h2>
+                  <h2 className="lv-a4-heading lv-a4-deposit-title" data-a4-heading>{category.name.toUpperCase()} DEPOSIT / PAYMENTS</h2>
                   <div className="lv-a4-table-wrap" data-a4-table>
                     <table className="lv-doc-table lv-a4-deposit">
                       <colgroup>{[8,16,56,20].map((width,i)=><col key={i} style={{width:`${width}%`}} />)}</colgroup>
@@ -330,7 +334,7 @@ export default function ProjectBillingDocumentRevamp({
                     <p>Recorded received: BDT {amountText(paid)} · Linked payments: BDT {amountText(result.document?.allocatedAmount || 0)}. The historical settlement remains unchanged; this notice is not a new payment demand.</p>
                   </div>
                 )}
-                {proposalDocument ? <div className="lv-doc-note">Proposed scope and pricing are subject to acceptance. This is not an issued invoice or receipt.</div> : fullyPaid ? (
+                {proposalDocument ? <><div className="lv-doc-note">Proposed scope and pricing are subject to acceptance. This is not an issued invoice or receipt.</div><section className="lv-doc-signatures"><div>Prepared by</div><div>Authorized signatory</div></section></> : fullyPaid ? (
                   <div className="lv-doc-note lv-a4-status">
                     <div><strong>Payment Status</strong><span>Balance due: BDT 0</span></div>
                     <b>{settlementAdjustment > 0.009 ? "SETTLED" : "PAID IN FULL"}</b>
@@ -338,15 +342,15 @@ export default function ProjectBillingDocumentRevamp({
                 ) : reviewNeeded ? null : (
                   <div className="lv-doc-note lv-a4-status">
                     {!dueOnly && <div className="lv-a4-status-row"><strong>Payment Status</strong><b>{paid > 0.009 ? "PARTIALLY PAID" : "UNPAID"}</b></div>}
-                    {dueOnly && <div className="lv-a4-status-row"><strong>Outstanding balance (BDT)</strong><b>{amountText(due)}</b></div>}
-                    <div className="lv-a4-words"><strong>Balance in words</strong><span>{amountInWords(due)}</span></div>
+                    {dueOnly && <div>Only the outstanding collectible amount is shown. Historical paid services are excluded.</div>}
+                    {!dueOnly && <div className="lv-a4-words"><strong>Balance in words</strong><span>{amountInWords(due)}</span></div>}
                   </div>
                 )}
               </section>
 
               <footer className="lvInvoiceFooter lv-doc-footer">
-                <div><strong>LAND VIEW — Architects &amp; Engineers</strong><span>F. Rahman AC Market (2nd Floor), SSK Road, Feni Sadar, Feni</span><span>www.landview.com.bd</span></div>
-                <div><span>+88 0140 80 80 400 · +88 01902 500 400</span><span>landviewcivil@gmail.com</span><span><DeveloperCreditLink showPrintUrl /></span></div>
+                <div><strong>LAND VIEW — Architects &amp; Engineers</strong><span>Feni Sadar, Feni, Bangladesh</span><span>www.landview.com.bd</span></div>
+                <div><span>+88 01902 500 400</span><span>landviewcivil@gmail.com</span><span><DeveloperCreditLink showPrintUrl /></span></div>
               </footer>
             </article>
           );
@@ -355,6 +359,7 @@ export default function ProjectBillingDocumentRevamp({
 
       <style>{`
         .lvInvoiceOriginal .${styles.verificationRef}{display:none!important}
+        @media screen {.lv-a4-sample-root>.lvInvoiceOriginal{display:none!important}}
         @media print {
           .lvInvoiceOriginal .${styles.printSheets}{display:none!important}
           .lvInvoiceRevampPrint.${styles.printSheets}{display:block!important}
@@ -362,7 +367,7 @@ export default function ProjectBillingDocumentRevamp({
           .lvInvoiceRevampRoot .lvInvoicePage.lv-doc{position:relative!important;display:block!important;width:210mm!important;height:296mm!important;min-height:296mm!important;max-height:296mm!important;padding:8mm 8mm 6mm!important;background:#fff!important;color:#142032!important;font:9.5pt/1.35 Arial,Helvetica,sans-serif!important;overflow:hidden!important}
           .lvInvoicePage.lv-doc .lv-doc-header{margin-bottom:3mm}
           .lvInvoicePage.lv-doc .lv-doc-brand strong{color:var(--lv-navy)!important}
-          .lvInvoicePage.lv-doc .lv-doc-brand strong b{color:var(--lv-green-text)!important}
+          .lvInvoicePage.lv-doc .lv-doc-brand strong b{color:var(--lv-green)!important}
           .lvInvoicePage.lv-doc .lv-doc-meta span{background:#f3f5f7!important;color:#59636a!important}
           .lvInvoicePage.lv-doc .lv-doc-meta strong{background:#fff!important;color:var(--lv-ink)!important}
           .lvInvoicePage.lv-doc .lv-doc-title h1{color:var(--lv-navy)!important}
@@ -371,7 +376,7 @@ export default function ProjectBillingDocumentRevamp({
           .lvInvoicePage.lv-doc .lv-a4-meta-wrap{margin-bottom:3mm}
           .lvInvoicePage.lv-doc .lv-doc-meta strong{overflow-wrap:anywhere;white-space:normal}
           .lvInvoicePage.lv-doc .lv-a4-content{width:100%;display:flow-root}
-          .lvInvoicePage.lv-doc .lv-a4-heading{font-size:11pt;line-height:1.3;margin:1.8mm 0 1.4mm;color:var(--lv-navy)}
+          .lvInvoicePage.lv-doc .lv-a4-heading{font-size:11pt;line-height:1.3;margin:1.8mm 0 1.4mm;color:var(--lv-navy);letter-spacing:.2pt}
           .lvInvoicePage.lv-doc .lv-a4-heading b{color:var(--lv-green-text)}
           .lvInvoicePage.lv-doc .lv-a4-deposit-title{margin-top:3mm}
           .lvInvoicePage.lv-doc .lv-doc-table th{background:var(--lv-navy)!important;color:white!important}
@@ -383,7 +388,7 @@ export default function ProjectBillingDocumentRevamp({
           .lvInvoicePage.lv-doc .lv-doc-totals{width:60%!important;margin:2mm 0 0 auto!important}
           .lvInvoicePage.lv-doc .lv-doc-totals .primary,.lvInvoicePage.lv-doc .lv-doc-totals .primary *{background:var(--lv-navy)!important;color:#fff!important}
           .lvInvoicePage.lv-doc .lv-doc-totals .balance{background:var(--lv-soft)!important;color:var(--lv-navy)!important}
-          .lvInvoicePage.lv-doc .lv-a4-payment-total{display:grid;grid-template-columns:80% 20%;border:1px solid var(--lv-rule);border-top:0;background:var(--lv-soft);font-weight:700}
+          .lvInvoicePage.lv-doc .lv-a4-payment-total{display:grid;grid-template-columns:80% 20%;border:1px solid var(--lv-rule);border-top:0;background:var(--lv-soft);font-weight:700;margin-top:-1px}
           .lvInvoicePage.lv-doc .lv-a4-payment-total>*{padding:1.45mm 1.7mm}
           .lvInvoicePage.lv-doc .lv-a4-payment-total strong{text-align:right;border-left:1px solid var(--lv-rule)}
           .lvInvoicePage.lv-doc .lv-doc-note{margin-top:3mm}
