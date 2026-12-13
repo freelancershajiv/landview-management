@@ -1,0 +1,33 @@
+"use client";
+import { useState } from "react";
+import ProjectBillingDocument from "@/components/project-billing-document-revamp";
+import { printBillingPdf } from "@/components/project-billing-document";
+import { openBillingPreviewV4, downloadBillingPdfV4, downloadBillingJpgV4 } from "@/lib/billing-pdf-v4";
+import type { SheetInvoices } from "@/lib/sheet-invoices";
+type Mode = "project"|"single"|"due"|"proposal"|"long";
+function fixture(mode:Mode):SheetInvoices {
+ const long=mode==="long";
+ const lines=["Architectural Design","Structural Design","Electrical Design","Plumbing Design","Plan Approval Design","Estimate & Costing","Design Books"];
+ const names=long?Array.from({length:150},(_,i)=>"Sample engineering work "+(i+1)):mode==="single"?[lines[0]]:lines;
+ const items=names.map((service,index)=>({service,price:"10000",quantity:"1",amount:10000,billDiscount:index===0?1000:0,billNetAmount:index===0?9000:10000,billDueAmount:index===0?4000:10000}));
+ const gross=items.reduce((sum,item)=>sum+item.amount,0),discount=1000,paid=mode==="proposal"?0:5000,due=gross-discount-paid;
+ const engineering:SheetInvoices["invoices"][number]={name:"Engineering",items,payments:paid?[{date:"2026-12-10",details:"Cash",amount:paid,verification:"Verified",incomeId:"DEMO-PAYMENT"}]:[],gross,discount,paid,due};
+ const others:SheetInvoices["invoices"][number]={name:"Others",items:[{service:"Municipality File Pass",price:"25000",quantity:"1",amount:25000}],payments:[],gross:25000,discount:0,paid:0,due:25000};
+ const invoices=mode==="project"?[engineering,others]:[engineering];
+ return {id:mode==="proposal"?"PROP-DEMO":"DEMO-A4",client:{fileId:"DEMO-A4",name:"Sample Client — not a real customer",address:"Feni, Bangladesh",phone:"",floor:"G+7 Story",type:"Residential",area:"5 Decimal",referredBy:"",refContact:"",issueDate:"2026-12-10",status:"Sample only"},invoices,totals:{gross:invoices.reduce((s,c)=>s+c.gross,0),discount:invoices.reduce((s,c)=>s+c.discount,0),paid:invoices.reduce((s,c)=>s+c.paid,0),due:invoices.reduce((s,c)=>s+c.due,0)},document:{kind:mode==="due"?"due":mode==="single"?"single":"project",category:mode==="single"?"Engineering":undefined,invoiceCode:mode==="single"?"DEMO-INV-001":undefined,issueDate:"2026-12-10"}};
+}
+export default function InvoiceExportSample(){
+ const [mode,setMode]=useState<Mode>("project");
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const result=fixture(mode);
+ const filename="LAND-VIEW-SAMPLE-"+mode;
+ async function run(action:()=>Promise<unknown>){setBusy(true);setError("");try{await action()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
+ return <main style={{maxWidth:1000,margin:"24px auto",padding:16}}><h1>Phase 10.3 — Actual A4 generator</h1><p>Fictional sample data only. The same renderer and export engine used in the Invoice Center. No invoice is issued or saved.</p>
+ <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:16}}><select aria-label="Sample document" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as Mode)}><option value="project">Project billing statement</option><option value="single">Single engineering invoice</option><option value="due">Due bill</option><option value="proposal">Proposal</option><option value="long">150-row pagination test</option></select>
+ <button disabled={busy} onClick={()=>{try{openBillingPreviewV4(result,filename)}catch(e){setError(String(e))}}}>A4 Preview</button>
+ <button disabled={busy} onClick={()=>void run(()=>downloadBillingPdfV4(result,filename))}>Download PDF</button>
+ <button disabled={busy} onClick={()=>void run(()=>downloadBillingJpgV4(result,filename))}>Save JPG</button>
+ <button disabled={busy} onClick={()=>void run(()=>printBillingPdf(result))}>Print / Save PDF</button></div>
+ {error&&<p role="alert">{error}</p>}<ProjectBillingDocument result={result} dueOnly={mode==="due"} designSample/></main>;
+}

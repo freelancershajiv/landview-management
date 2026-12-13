@@ -22,3 +22,6 @@ Status: proposed shared primitives and nine synthetic document previews; **no cu
 
 ## Phase 10.2 migration preview
 The discovered live document renderers now consume shared palette tokens or page-local CSS variables. Receipts retain their measured export DOM; statements retain fixed pages; certificates retain original text, Bengali font, QR and signatures; proposals are explicitly labelled as proposals in print; estimates and ledgers preserve quantities and financial evidence. The approved invoice layout uses the same exact existing colors. The gallery remains synthetic and cannot issue documents. Print/PDF/JPG acceptance, long-page visual checks, and full repository inventory are outstanding until verified. Some legacy layouts retain existing renderer-specific margins and QR positions deliberately for compatibility. No data or permission changes.
+
+## Phase 10.3
+Actual invoice and proposal markup uses the approved A4 classes and shared stylesheet, with explicit measured-page hooks. Other document generators remain on their Phase 10.2 adapters and need separate migration. Production not authorized by this preview alone.

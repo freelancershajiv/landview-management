@@ -69,8 +69,8 @@ async function paginate(source: HTMLElement, target: HTMLElement, pages: HTMLEle
   }
 
   for (const section of Array.from(contents.children) as HTMLElement[]) {
-    if (section.classList.contains("lvSectionTitle")) { heading = section; continue; }
-    if (!section.classList.contains("lvTableWrap") || !section.querySelector("tbody")) {
+    if (section.hasAttribute("data-a4-heading") || section.classList.contains("lvSectionTitle")) { heading = section; continue; }
+    if ((!section.hasAttribute("data-a4-table") && !section.classList.contains("lvTableWrap")) || !section.querySelector("tbody")) {
       if (heading) { place(heading); heading = null; }
       place(section);
       continue;
@@ -132,7 +132,7 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
     preparing = false;
     throw new Error("Open the project billing statement before exporting.");
   }
-  if (/^LV-\d+$/.test(result.id) && !root.querySelector("img[data-billing-qr]")) {
+  if (/^LV-\d+$/.test(result.id) && !root.querySelector(".lvInvoiceRevampPrint img[data-billing-qr]")) {
     preparing = false;
     throw new Error("The invoice verification QR is not ready. Refresh billing and try again.");
   }
@@ -142,6 +142,7 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:210mm;background:#fff;pointer-events:none;z-index:-2147483640";
   const clone = root.cloneNode(false) as HTMLElement;
   const printable = root.querySelector<HTMLElement>(".lvInvoiceRevampPrint");
+  if (root.dataset.documentTemplate !== "a4-v10.3") { preparing = false; throw new Error("The approved A4 template is not ready. Refresh and retry."); }
   if (!printable) { preparing = false; throw new Error("The printable invoice could not be found."); }
   clone.append(printable.cloneNode(true));
   host.append(clone);
@@ -176,7 +177,7 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
     const pages: HTMLElement[] = [];
     for (const original of originals) { await paginate(original, sheet, pages); await nextPaint(); }
     pages.forEach((page, index) => {
-      const counter = page.querySelector<HTMLElement>(".lvTitleBlock small");
+      const counter = page.querySelector<HTMLElement>("[data-a4-page-counter], .lvTitleBlock small");
       if (counter) counter.textContent = "Page " + (index + 1) + " of " + pages.length;
     });
     await nextPaint();

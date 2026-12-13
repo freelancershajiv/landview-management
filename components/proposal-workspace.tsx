@@ -3,7 +3,7 @@
 import Link from "next/link";
 import ProposalFinanceBillingDocument, { toFinanceInvoice } from "@/components/proposal-finance-billing-document";
 import { printBillingPdf } from "@/components/project-billing-document";
-import { saveBillingJpg } from "@/lib/save-document-jpg";
+import { downloadBillingJpgV4 } from "@/lib/billing-pdf-v4";
 import { useEffect, useMemo, useState } from "react";
 import { getProposal, getProposalPermissions, saveProposal, updateProposalAction, type ProposalBundle, type ProposalItem, type ProposalRecord } from "@/lib/proposal-api";
 import { sortServicesByStandardOrder, standardServiceLabel } from "@/lib/service-order";
@@ -101,7 +101,7 @@ export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
     if(editing)return setError("Save your changes before exporting JPG.");
     if(!canPrint)return setError("Your account does not have proposal export permission.");
     setError("");setExportingJpg(true);
-    try{const pages=await saveBillingJpg(toFinanceInvoice(bundle,record.Proposal_ID),"Proposal");if(!pages)return;setStage(3);setMessage(`${record.Proposal_ID} saved as ${pages===1?"a JPG":"JPG pages"}.`)}
+    try{const pages=await downloadBillingJpgV4(toFinanceInvoice(bundle,record.Proposal_ID),record.Proposal_ID+"-Proposal");if(!pages)return;setStage(3);setMessage(`${record.Proposal_ID} saved as ${pages===1?"a JPG":"JPG pages"}.`)}
     catch(e){setError(e instanceof Error?e.message:"Could not save proposal JPG.")}finally{setExportingJpg(false)}
   }
 
