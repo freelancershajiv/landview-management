@@ -13,10 +13,10 @@ function respond(status,data,error){
  return new Response(JSON.stringify(status===200?{success:true,data}:{success:false,error}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
 }
 export async function verifyService(request,body,env,now=Math.floor(Date.now()/1000)){
- const key=env.AUTH_PREVIEW_SERVICE_KEY,stamp=request.headers.get("x-landview-auth-time")||"",signature=request.headers.get("x-landview-auth-signature")||"";
- if(typeof key!=="string"||!/^[a-f0-9]{64}$/.test(key)||!/^\d{10}$/.test(stamp)||!/^[a-f0-9]{64}$/.test(signature)||Math.abs(now-Number(stamp))>45)return false;
+ const key=env.AUTH_PREVIEW_SERVICE_KEY,stamp=request.headers.get("x-landview-auth-time")||"",signature=request.headers.get("x-landview-auth-signature")||"",nonce=request.headers.get("x-landview-auth-nonce")||"";
+ if(typeof key!=="string"||!/^[a-f0-9]{64}$/.test(key)||!/^\d{10}$/.test(stamp)||!/^[a-f0-9]{64}$/.test(signature)||!/^[a-f0-9]{32}$/.test(nonce)||Math.abs(now-Number(stamp))>45)return false;
  const k=await crypto.subtle.importKey("raw",unhex(key),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
- return crypto.subtle.verify("HMAC",k,unhex(signature),encoder.encode("landview-auth-preview:v1\n"+stamp+"\nPOST\n/auth\n"+await hash(body)));
+ return crypto.subtle.verify("HMAC",k,unhex(signature),encoder.encode("landview-auth-preview:v2\n"+stamp+"\n"+nonce+"\nPOST\n/auth\n"+await hash(body)));
 }
 function publicIdentity(row){
  return {userId:row.user_key,username:row.normalized_username,role:row.role,name:row.full_name,employeeId:row.employee_code||"",mustChangePassword:row.must_change_password===1};
@@ -102,12 +102,21 @@ export async function handleRequest(request,env){
  try{
   const length=request.headers.get("content-length");
   if(length&&Number(length)>8192)return respond(413,null,"Request too large.");
-  const body=await request.text();
-  if(encoder.encode(body).length>8192)return respond(413,null,"Request too large.");
+  const reader=request.body?.getReader();if(!reader)return respond(400,null,"Invalid request.");
+  const chunks=[];let bytes=0;
+  while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>8192){await reader.cancel();return respond(413,null,"Request too large.");}chunks.push(part.value);}
+  const raw=new Uint8Array(bytes);let offset=0;for(const part of chunks){raw.set(part,offset);offset+=part.byteLength;}const body=new TextDecoder("utf-8",{fatal:true}).decode(raw);
   if(!await verifyService(request,body,env))return respond(401,null,"Unauthorized.");
   let input;
   try{input=JSON.parse(body);}catch{return respond(400,null,"Invalid request.");}
-  return await authAction(input,env.AUTH_DB);
+  // Reject replayed service requests atomically, including concurrent duplicates.
+  const nonce=request.headers.get("x-landview-auth-nonce"),now=Math.floor(Date.now()/1000);
+  const used=await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces(nonce,expires_at) VALUES(?,?) ON CONFLICT(nonce) DO NOTHING RETURNING nonce").bind(nonce,now+100).first();
+  if(!used)return respond(401,null,"Unauthorized.");
+  await env.AUTH_DB.prepare("DELETE FROM auth_request_nonces WHERE nonce IN (SELECT nonce FROM auth_request_nonces WHERE expires_at<=? LIMIT 100)").bind(now).run();
+  if(env.ENABLE_AUTH_LOGIN!=="true"&&!["health","getUser"].includes(input?.action))return respond(503,null,"Login preview not enabled.");
+  if(input?.action==="changePassword"&&env.ENABLE_AUTH_PASSWORD_CHANGES!=="true")return respond(503,null,"Password changes disabled until cutover.");
+  return await authAction(input,env.AUTH_DB,now);
  }catch{return respond(503,null,"Authentication service temporarily unavailable.");}
 }
 export default {fetch:handleRequest};
