@@ -126,14 +126,11 @@ export function findBillingPrintRoot(result: SheetInvoices) {
 
 export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared> {
   if (preparing) throw new Error("Another document is being prepared.");
-  preparing = true;
   const root = findBillingPrintRoot(result);
   if (!root) {
-    preparing = false;
     throw new Error("Open the project billing statement before exporting.");
   }
   if (/^LV-\d+$/.test(result.id) && !root.querySelector(".lvInvoiceRevampPrint img[data-billing-qr]")) {
-    preparing = false;
     throw new Error("The invoice verification QR is not ready. Refresh billing and try again.");
   }
 
@@ -142,8 +139,8 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:210mm;background:#fff;pointer-events:none;z-index:-2147483640";
   const clone = root.cloneNode(false) as HTMLElement;
   const printable = root.querySelector<HTMLElement>(".lvInvoiceRevampPrint");
-  if (root.dataset.documentTemplate !== "a4-v10.3") { preparing = false; throw new Error("The approved A4 template is not ready. Refresh and retry."); }
-  if (!printable) { preparing = false; throw new Error("The printable invoice could not be found."); }
+  if (root.dataset.documentTemplate !== "a4-v10.3") { throw new Error("The approved A4 template is not ready. Refresh and retry."); }
+  if (!printable) { throw new Error("The printable invoice could not be found."); }
   clone.append(printable.cloneNode(true));
   host.append(clone);
   const css = getScopedPrintCss(HOST) + [
@@ -163,6 +160,7 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
     disposed = true; host.remove(); style.remove(); preparing = false;
   };
 
+  preparing = true;
   try {
     document.head.append(style);
     document.body.append(host);

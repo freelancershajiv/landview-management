@@ -75,6 +75,11 @@ test("Invoice Center generation uses the same A4 renderer as export and keeps pa
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
   assert.match(print, /billingPrintPending = true;[\s\S]*?await import\("@\/lib\/billing-pdf-v4"\)/);
   assert.match(print, /if \(!launched\)/);
+  // A competing title writer must never cause a self-sustaining observer loop.
+  const handler = print.slice(print.indexOf("export async function printBillingPdf"), print.indexOf("type Props", print.indexOf("export async function printBillingPdf")));
+  assert.doesNotMatch(handler, /new MutationObserver/);
+  assert.match(handler, /document.title = pdfTitle;\s*window.print\(\)/);
+  assert.match(handler, /addEventListener\("afterprint", restore, \{ once: true \}\)/);
   assert.match(read("tests/project-billing-route.test.cjs"), /"@\/lib\/invoice-project-details": loadTs\(/);
 });
 
