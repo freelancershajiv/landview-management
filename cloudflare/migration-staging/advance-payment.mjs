@@ -10,7 +10,7 @@ const METHODS=new Set(["Cash","Bank Transfer","Cheque","bKash","Nagad","Other"])
 const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const str=(v,max)=>{if(typeof v!=="string"||v.length>max)throw Error("Invalid text.");return v.trim();};
 const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"0")).join("");
-async function fingerprint(input){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(input))));}
+export async function paymentFingerprint(input){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(input))));}
 function insert(table,row){return {sql:"INSERT INTO "+table+" ("+Object.keys(row).join(",")+") VALUES ("+Object.keys(row).map(()=>"?").join(",")+")",params:Object.values(row)};}
 const assert=(condition,params=[])=>({sql:"INSERT INTO migration_rehearsal_guard(stage,ok) SELECT 'assert',CASE WHEN ("+condition+") THEN 1 ELSE 0 END",params});
 export async function prepareAdvancePayment(input,project,account,actor,now=new Date(),ids=()=>crypto.randomUUID()){
@@ -23,7 +23,7 @@ export async function prepareAdvancePayment(input,project,account,actor,now=new 
  const stamp=Date.parse(day+"T00:00:00Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==day||day>today)throw Error("Invalid payment date.");
  const notes=str(input.notes??"",500),reference=str(input.reference??"",120),money=decimal(amount),at=now.toISOString();
  const normalized={projectId:project.id,accountId:account.id,category:input.category,method:input.method,amount:money,paymentDate:day,notes,reference};
- const digest=await fingerprint(normalized),key="cf-advance:"+input.submissionKey,actorId=actor.userId;
+ const digest=await paymentFingerprint(normalized),key="cf-advance:"+input.submissionKey,actorId=actor.userId;
  const paymentId=ids(),receiptId=ids(),transactionId=ids(),eventId=ids();
  const code="PAY-"+paymentId.replace(/-/g,"").toUpperCase(),receiptCode="RCPT-"+code,txCode="TXN-PAY-"+code;
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),receiptPath="/verify/receipt/"+token;
