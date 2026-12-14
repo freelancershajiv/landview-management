@@ -103,7 +103,9 @@ test("Invoice snapshot is separately authenticated, read only, and rejects expir
   const queries=[];
   const fixture={DB:{prepare(sql){queries.push(sql);return sql;},async batch(q){return q.map(()=>({success:true,results:[]}));}}};
   const snapshot=await readInvoiceSnapshot(fixture);
-  assert.equal(Object.keys(snapshot).length,7);
+  assert.equal(Object.keys(snapshot).length,8);
+  assert.ok(queries.some(q=>q.includes('"payment_receipts"')));
+  assert.ok(queries.every(q=>!q.includes('"verification_token"')&&!q.includes('"receipt_path"')));
   assert.ok(queries.every(q=>q.startsWith("SELECT ")&&q.endsWith("LIMIT 5001")));
   await assert.rejects(readInvoiceSnapshot({DB:{prepare:sql=>sql,async batch(q){return q.map(()=>({success:true,results:Array(5001).fill({})}));}}}));
 });
