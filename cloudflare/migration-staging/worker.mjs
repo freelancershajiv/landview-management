@@ -649,7 +649,7 @@ function validateClaims(claims,env,now) {
   if(claims.iss!==teamIssuer&&claims.iss!=="https://oidc.vercel.com")throw new Error("Invalid issuer.");
   if(claims.aud!==env.OIDC_AUDIENCE&&!(Array.isArray(claims.aud)&&claims.aud.length===1&&claims.aud[0]===env.OIDC_AUDIENCE))throw new Error("Invalid audience.");
   if(claims.sub!=="owner:"+team+":project:"+project+":environment:preview"||claims.owner_id!==env.VERCEL_OWNER_ID||claims.project_id!==env.VERCEL_PROJECT_ID||claims.environment!=="preview")throw new Error("Invalid workload.");
-  if(![claims.iat,claims.nbf,claims.exp].every(Number.isSafeInteger)||claims.iat>now+5||claims.nbf>now+5||claims.exp<=now||claims.exp<=claims.iat||claims.exp-claims.iat>3700)throw new Error("Invalid token lifetime.");
+  if(![claims.iat,claims.nbf,claims.exp].every(Number.isSafeInteger)||claims.iat>now+5||claims.nbf>now+5||claims.exp<=now||claims.exp<=claims.iat||claims.exp-claims.iat>7260)throw new Error("Invalid token lifetime.");
   return claims.iss;
 }
 
