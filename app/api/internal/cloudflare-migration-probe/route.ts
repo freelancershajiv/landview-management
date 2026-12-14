@@ -36,6 +36,9 @@ export async function GET() {
     try{
       const auth=await cloudflareAuth("health");
       if(auth?.ready!==true)return result(false,"auth-health-failed");
+      const billing=await cloudflareAuth("billingStatus");
+      if(billing?.ready!==true||billing?.mode!=="rehearsal"||billing?.rehearsalEnabled!==true)return result(false,"billing-service-binding-failed");
+      try{await cloudflareAuth("billingOptions",{accessToken:"lvca_"+"0".repeat(64)});return result(false,"billing-unauthorized-accepted");}catch(e){if(Number((e as {status?:number}).status)!==401)return result(false,"billing-authorization-check-failed");}
       try{await cloudflareAuth("getUser",{accessToken:"lvca_"+"0".repeat(64)});return result(false,"auth-invalid-token-accepted");}catch(e){if(Number((e as {status?:number}).status)!==401)return result(false,"auth-invalid-token-check-failed");}
     }catch{return result(false,"auth-health-failed");}
   }
@@ -46,7 +49,7 @@ export async function GET() {
       const integration=await loadCloudflareBillingWorkspace();
       const invoice=integration.invoiceCenter.summary,report=integration.report.summary;
       if(invoice.invoiceCount!==snapshot.summary.invoiceCount||invoice.invoiceValue!==snapshot.summary.invoiceValue||invoice.collectibleDue!==snapshot.summary.collectibleDue||integration.receipts.length!==snapshot.receipts.length||report.collectibleDue!==invoice.collectibleDue)return result(false,"integration-reconciliation-failed");
-      return result(true,cloudflareAuthPreviewEnabled()?"auth-invoice-monthly-ledger-verified":"invoice-monthly-ledger-verified");
+      return result(true,cloudflareAuthPreviewEnabled()?"auth-invoice-monthly-ledger-payment-service-verified":"invoice-monthly-ledger-verified");
     }catch{return result(false,"invoice-snapshot-failed");}
   }
   return result(true,"verified");
