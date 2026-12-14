@@ -25,3 +25,6 @@ jobs:
 
       - run: node --check cloudflare/migration-staging/auth-worker.mjs
       - run: node --test tests/cloudflare-auth-staging.test.cjs
+
+      - run: node --check cloudflare/migration-staging/financial-planner.mjs
+      - run: node --test tests/cloudflare-financial-planner.test.cjs
