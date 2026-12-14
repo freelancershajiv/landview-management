@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { loadReceivableAuthority, receivablePaymentIsEffective } from "@/lib/billing-receivable-authority";
+import { loadReceivableAuthority, receivablePaymentIsEffective, type ReceivableAuthority } from "@/lib/billing-receivable-authority";
 import { invoiceCenterRow, invoiceCenterSummary } from "@/lib/invoice-center";
 import { invoiceReminderReviewProjects } from "@/lib/invoice-reminders";
 import type { selectRows } from "@/lib/supabase-data";
@@ -51,6 +51,12 @@ export function snapshotReader(data:Snapshot):typeof selectRows{
 export async function loadCloudflareInvoicePreview(){
   const data=await fetchCloudflareSnapshot(false);
   const authority=await loadReceivableAuthority({},snapshotReader(data));
+  const full=compileCloudflareInvoiceSnapshot(data,authority);
+  return {...full,rows:full.rows.map(row=>({
+    invoiceId:row.invoiceId,rate:row.rate,quantity:row.quantity,billed:row.billed,discount:row.discount,invoiceUnallocatedBalance:row.invoiceUnallocatedBalance,invoiceCode:row.invoiceCode,projectCode:row.projectCode,projectName:row.projectName,service:row.service,issueDate:row.issueDate,amount:row.amount,allocated:row.allocated,status:row.status
+  }))};
+}
+export function compileCloudflareInvoiceSnapshot(data:Snapshot,authority:ReceivableAuthority){
   const byId=new Map(data.projects.map(row=>[String(row.id),row]));
   const review=invoiceReminderReviewProjects(authority.bills);
   const rows=authority.invoices.map(invoice=>{
@@ -72,7 +78,5 @@ export async function loadCloudflareInvoicePreview(){
     if(!Number.isFinite(allocated)||allocated<0||allocated>amount+0.009||allocations.some(a=>a.project_id!==row.project_id))throw Error("Receipt allocation mismatch.");
     return {receiptId:row.id,receiptCode:String(row.receipt_code),paymentCode:String(row.payment_code),projectCode:String(project.project_code),projectName:String(project.project_name||""),paymentDate:String(row.payment_date||p.payment_date||""),paymentMethod:String(row.payment_method||p.payment_method||""),amount,allocated:Math.round(allocated*100)/100,advance:Math.round(Math.max(0,amount-allocated)*100)/100};
   });
-  return {backend:"cloudflare-d1",snapshotDate:"2026-12-14",readOnly:true,summary,receipts,rows:rows.map(row=>({
-    invoiceId:row.invoiceId,rate:row.rate,quantity:row.quantity,billed:row.billed,discount:row.discount,invoiceUnallocatedBalance:row.invoiceUnallocatedBalance,invoiceCode:row.invoiceCode,projectCode:row.projectCode,projectName:row.projectName,service:row.service,issueDate:row.issueDate,amount:row.amount,allocated:row.allocated,status:row.status
-  })),sourceCounts:expected};
+  return {backend:"cloudflare-d1",snapshotDate:"2026-12-14",readOnly:true,summary,receipts,rows,sourceCounts:expected};
 }
