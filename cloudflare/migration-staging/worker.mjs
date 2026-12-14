@@ -714,7 +714,8 @@ const INVOICE_SNAPSHOT_COLUMNS = {
   "payments": "id,project_id,payment_code,payment_date,amount,status,approval_status,transaction_type,affects_business_balance,payment_for,income_category,service_type,finance_scope,is_legacy_manual,receipt_url,payment_method,reference_no,created_at,billing_service_targeted",
   "payment_invoice_allocations": "id,payment_id,invoice_id,project_id,allocated_amount",
   "billing_adjustments": "id,project_id,bill_id,bill_code,adjustment_type,amount,status",
-  "billing_writeoff_log": "id,project_id,billing_category,event_type,amount,effective_date,created_at"
+  "billing_writeoff_log": "id,project_id,billing_category,event_type,amount,effective_date,created_at",
+  "payment_receipts": "id,receipt_code,payment_id,payment_code,project_id,amount,payment_date,payment_method,status,voided_at"
 };
 async function verifyInvoiceSnapshot(request,env,now=Math.floor(Date.now()/1000)){
   if(typeof env.MIGRATION_INVOICE_READ_KEY!=="string"||!/^[a-f0-9]{64}$/.test(env.MIGRATION_INVOICE_READ_KEY))return false;
