@@ -43,3 +43,8 @@ jobs:
       - run: node --check cloudflare/migration-staging/payment-engine.mjs
       - run: node --check cloudflare/migration-staging/billing-entrypoint.mjs
       - run: node --test tests/cloudflare-payment-engine.test.cjs
+
+      - run: node --check cloudflare/migration-staging/relief-engine.mjs
+      - run: node --check cloudflare/migration-staging/bill-editor.mjs
+      - run: node --check cloudflare/migration-staging/billing-documents.mjs
+      - run: node --test tests/cloudflare-relief-editor-cutover.test.cjs
