@@ -1,12 +1,12 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { loadReceivableAuthority } from "@/lib/billing-receivable-authority";
+import { loadReceivableAuthority, receivablePaymentIsEffective } from "@/lib/billing-receivable-authority";
 import { invoiceCenterRow, invoiceCenterSummary } from "@/lib/invoice-center";
 import { invoiceReminderReviewProjects } from "@/lib/invoice-reminders";
 import type { selectRows } from "@/lib/supabase-data";
 
 const endpoint="https://landview-data-migration-staging.landview-management.workers.dev/migration-invoice-snapshot";
-const expected={projects:154,bills:931,invoices:931,payments:432,payment_invoice_allocations:674,billing_adjustments:11,billing_writeoff_log:17};
+const expected={projects:154,bills:931,invoices:931,payments:432,payment_invoice_allocations:674,billing_adjustments:11,billing_writeoff_log:17,payment_receipts:316};
 type Snapshot=Record<keyof typeof expected,Record<string,any>[]>;
 
 export function cloudflareInvoicePreviewEnabled(){
@@ -51,7 +51,18 @@ export async function loadCloudflareInvoicePreview(){
   }).sort((a,b)=>b.issueDate.localeCompare(a.issueDate)||b.projectCode.localeCompare(a.projectCode,undefined,{numeric:true}));
   const summary=invoiceCenterSummary(rows,authority.totals);
   if(!authority.complete)throw new Error("Incomplete invoice snapshot.");
-  return {backend:"cloudflare-d1",snapshotDate:"2026-12-14",readOnly:true,summary,rows:rows.map(row=>({
-    invoiceCode:row.invoiceCode,projectCode:row.projectCode,projectName:row.projectName,service:row.service,issueDate:row.issueDate,amount:row.amount,allocated:row.allocated,status:row.status
+  const paymentById=new Map(data.payments.map(row=>[row.id,row]));
+  const receipts=data.payment_receipts.map(row=>{
+    const p=paymentById.get(row.payment_id),project=byId.get(row.project_id);
+    if(!p||!project||p.project_id!==row.project_id||p.payment_code!==row.payment_code||String(row.status).toLowerCase()!=="issued"||row.voided_at||!receivablePaymentIsEffective(p))throw Error("Receipt linkage or status mismatch.");
+    const amount=Number(row.amount);
+    if(!Number.isFinite(amount)||amount<=0||Math.abs(amount-Number(p.amount))>0.009)throw Error("Receipt amount mismatch.");
+    const allocations=data.payment_invoice_allocations.filter(a=>a.payment_id===row.payment_id);
+    const allocated=allocations.reduce((s,a)=>s+Number(a.allocated_amount),0);
+    if(!Number.isFinite(allocated)||allocated<0||allocated>amount+0.009||allocations.some(a=>a.project_id!==row.project_id))throw Error("Receipt allocation mismatch.");
+    return {receiptId:row.id,receiptCode:String(row.receipt_code),paymentCode:String(row.payment_code),projectCode:String(project.project_code),projectName:String(project.project_name||""),paymentDate:String(row.payment_date||p.payment_date||""),paymentMethod:String(row.payment_method||p.payment_method||""),amount,allocated:Math.round(allocated*100)/100,advance:Math.round(Math.max(0,amount-allocated)*100)/100};
+  });
+  return {backend:"cloudflare-d1",snapshotDate:"2026-12-14",readOnly:true,summary,receipts,rows:rows.map(row=>({
+    invoiceId:row.invoiceId,rate:row.rate,quantity:row.quantity,billed:row.billed,discount:row.discount,invoiceUnallocatedBalance:row.invoiceUnallocatedBalance,invoiceCode:row.invoiceCode,projectCode:row.projectCode,projectName:row.projectName,service:row.service,issueDate:row.issueDate,amount:row.amount,allocated:row.allocated,status:row.status
   })),sourceCounts:expected};
 }
