@@ -47,7 +47,7 @@ export async function POST(request:NextRequest){
   if(Buffer.byteLength(body)>8192)return error("Request too large.",413);
   const input=JSON.parse(body);
   if(!input||typeof input!=="object"||Array.isArray(input))return error("Invalid request.",400);
-  if(["billingOptions","billingQuote","billingSubmit"].includes(input.action)){
+  if(["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit"].includes(input.action)){
    const accessToken=request.cookies.get(CF_ACCESS_COOKIE)?.value;
    if(!accessToken)return error("Cloudflare session expired.",401);
    try{return reply({success:true,data:await cloudflareAuth(input.action,{accessToken,payment:input.payment})});}
