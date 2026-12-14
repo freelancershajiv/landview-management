@@ -1,3 +1,4 @@
+import { cloudflareInvoicePreviewEnabled, loadCloudflareInvoicePreview } from "@/lib/cloudflare-invoice-preview";
 import { NextResponse } from "next/server";
 import { createHmac } from "node:crypto";
 
@@ -28,5 +29,12 @@ export async function GET() {
   if(!response.ok)return result(false,"worker-http-"+response.status);
   const p=await response.json().catch(()=>null);
   const ok=p?.success===true&&p?.data?.backend==="cloudflare-d1"&&p?.data?.staging===true&&p?.data?.readOnly===true&&p?.data?.databaseConnected===true&&p?.data?.coreCountsMatch===true;
-  return result(ok,ok?"verified":"worker-response");
+  if(!ok)return result(false,"worker-response");
+  if(cloudflareInvoicePreviewEnabled()){
+    try{
+      const snapshot=await loadCloudflareInvoicePreview();
+      return result(snapshot.rows.length===snapshot.summary.invoiceCount,"invoice-snapshot-verified");
+    }catch{return result(false,"invoice-snapshot-failed");}
+  }
+  return result(true,"verified");
 }
