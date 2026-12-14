@@ -3,6 +3,9 @@ import {WorkerEntrypoint} from "cloudflare:workers";
 import gateway from "./worker.mjs";
 import {readPaymentContext,planPaymentAllocations,recordPayment} from "./payment-engine.mjs";
 import {decimal} from "./financial-planner.mjs";
+import {buildRelief,rehearseRelief} from "./relief-engine.mjs";
+import {rehearseBillEdit} from "./bill-editor.mjs";
+import {loadReceiptDocument,loadInvoiceDocument} from "./billing-documents.mjs";
 export default gateway;
 function adapter(db){
  return async request=>{
@@ -13,7 +16,7 @@ function adapter(db){
 }
 function requireAdmin(actor){if(actor?.role!=="admin"||typeof actor.userId!=="string"||!actor.userId.trim())throw Error("Administrator required.");}
 export class BillingService extends WorkerEntrypoint{
- async status(){const q=adapter(this.env.INTEGRATION_DB),r=await q({batch:[{sql:"SELECT revision FROM billing_data_revision WHERE id=1"},{sql:"SELECT COUNT(*) n FROM migration_rehearsal_guard"}]});return {ready:Number.isSafeInteger(r[0].results[0]?.revision)&&r[1].results[0]?.n===0,backend:"cloudflare-d1-integration",mode:this.env.ENABLE_BILLING_WRITES==="true"?"live":"rehearsal",rehearsalEnabled:this.env.ENABLE_PAYMENT_REHEARSAL==="true"};}
+ async status(){const q=adapter(this.env.INTEGRATION_DB),r=await q({batch:[{sql:"SELECT revision FROM billing_data_revision WHERE id=1"},{sql:"SELECT COUNT(*) n FROM migration_rehearsal_guard"}]});return {ready:Number.isSafeInteger(r[0].results[0]?.revision)&&r[1].results[0]?.n===0,backend:"cloudflare-d1-integration",mode:this.env.ENABLE_BILLING_WRITES==="true"?"live":"rehearsal",rehearsalEnabled:this.env.ENABLE_PAYMENT_REHEARSAL==="true",reliefRehearsal:true,billRehearsal:true,documentLookup:true};}
  async options(actor){
   requireAdmin(actor);
   if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true")throw Error("Payment interface disabled.");
@@ -35,6 +38,16 @@ export class BillingService extends WorkerEntrypoint{
   if(this.env.ENABLE_BILLING_WRITES==="true")throw Error("Rehearsal disabled during live writes.");
   return recordPayment(adapter(this.env.INTEGRATION_DB),input,actor,{rehearse:true});
  }
+ async reliefOptions(input,actor){
+  requireAdmin(actor);if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Relief rehearsal disabled.");
+  const ctx=await readPaymentContext(adapter(this.env.INTEGRATION_DB),input.projectId,input.accountId),state=ctx.authority.projects.get(ctx.project.id);
+  return {collectible:{engineering:state?.engineeringDue??0,supervision:state?.supervisionDue??0,other:state?.otherDue??0},writeoffs:state?.writeoffByCategory??{engineering:0,supervision:0,other:0},bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes}))};
+ }
+ async reliefQuote(input,actor){requireAdmin(actor);if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Relief rehearsal disabled.");const ctx=await readPaymentContext(adapter(this.env.INTEGRATION_DB),input.projectId,input.accountId);const p=await buildRelief(input,ctx,actor);return {kind:p.result.kind,amount:p.result.amount,dueBefore:p.result.dueBefore,dueAfter:p.result.dueAfter,allocations:p.result.allocations};}
+ async reliefSubmit(input,actor){requireAdmin(actor);if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Relief rehearsal disabled.");const p=await rehearseRelief(adapter(this.env.INTEGRATION_DB),input,actor);return {kind:p.kind,amount:p.amount,dueBefore:p.dueBefore,dueAfter:p.dueAfter,rehearsed:p.rehearsed,rolledBack:p.rolledBack};}
+ async billSubmit(input,actor){requireAdmin(actor);if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Bill rehearsal disabled.");const p=await rehearseBillEdit(adapter(this.env.INTEGRATION_DB),input,actor);return {kind:p.kind,status:p.status,net:p.net,rehearsed:p.rehearsed,rolledBack:p.rolledBack};}
+ async document(input,actor){requireAdmin(actor);if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true")throw Error("Document interface disabled.");return input.kind==="receipt"?loadReceiptDocument(adapter(this.env.INTEGRATION_DB),{id:input.id,actor}):input.kind==="invoice"?loadInvoiceDocument(adapter(this.env.INTEGRATION_DB),input.id,actor):null;}
+ async receiptVerification(input){if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true")throw Error("Document interface disabled.");return loadReceiptDocument(adapter(this.env.INTEGRATION_DB),{token:input.token});}
  async health(){
   if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Rehearsal health disabled.");
   const q=adapter(this.env.INTEGRATION_DB),t=["payments","payment_receipts","transactions","billing_events","payment_invoice_allocations","payment_service_allocations","invoices","migration_rehearsal_guard"];
