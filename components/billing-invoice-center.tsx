@@ -45,7 +45,7 @@ function csvExport(rows: InvoiceRow[]) {
   URL.revokeObjectURL(url);
 }
 
-type Preview = {report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
+type Preview = {live?:boolean;documents?:boolean;report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
 export default function InvoiceCenterPage({preview}:{preview?:Preview}={}) {
   return <Suspense fallback={<p role="status">Loading Invoice Center…</p>}><InvoiceCenter preview={preview}/></Suspense>;
 }
@@ -138,7 +138,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
     <style>{styles}</style>
     <header className="ic-head">
       <div><h1>Invoice Center</h1>
-        <p>{preview?"Cloudflare billing snapshot · read-only · 14 December 2026.":"Find an invoice by project, client, bill number or service."}</p></div>
+        <p>{preview&&!preview.live?"Cloudflare billing snapshot · read-only · 14 December 2026.":"Find an invoice by project, client, bill number or service."}</p></div>
       <div className="ic-head-actions">
         <details className="ic-tools">
           <summary>Billing tools</summary>
@@ -199,6 +199,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </button>
               <div className="ic-project-actions">
                 <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
+                {preview?.live&&preview.documents&&<><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
                 {!preview && project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
                 {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}
                 {!preview&&<details className="ic-tools"><summary aria-label={"More actions for " + code}>More</summary><div className="ic-tool-list">
@@ -218,7 +219,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
                   <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
                   <td data-mobile-label="Paid">{money(row.allocated)}</td>
                   <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
-                  <td data-mobile-label="Action">{preview?<a target="_blank" rel="noopener noreferrer" href={"/api/cloudflare-auth-preview/official-document?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>Document preview</a>:row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
+                  <td data-mobile-label="Action">{preview?(preview.live&&(!preview.documents||row.status==="review")?<span>{row.status==="review"?"Review required":"View only"}</span>:<a target="_blank" rel="noopener noreferrer" href={(preview.live?"/api/d1/document":"/api/cloudflare-auth-preview/official-document")+"?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>{preview.live?"Open invoice":"Document preview"}</a>):row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
                 </tr>)}</tbody>
               </table></div>
               <p className="ic-relief">Advances applied {money(project.advancesApplied)} · Write-offs {money(project.writeoffTotal)}</p>

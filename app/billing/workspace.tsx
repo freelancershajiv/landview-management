@@ -1,0 +1,98 @@
+"use client";
+import {useCallback,useState,useEffect} from "react";
+import InvoiceCenter from "@/components/billing-invoice-center";
+import Reports from "@/components/billing-financial-reports";
+import Payment from "@/components/d1-payment";
+import Edit from "@/components/d1-edit";
+import Directory from "@/components/d1-directory";
+import "./billing.css";
+
+const api="/api/d1";
+type Row=Record<string,any>;
+const money=(value:number)=>"৳"+Number(value).toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
+async function send(action:string,payload:Row={}){
+ const r=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},cache:"no-store",body:JSON.stringify({...payload,action})});
+ const j=await r.json().catch(()=>null);
+ if(!r.ok||!j?.success)throw Object.assign(Error(j?.error||"Service unavailable."),{status:r.status});
+ return j;
+}
+function Login({load,live}:{load:()=>Promise<void>,live:boolean}){
+ const [mode,setMode]=useState("staff"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ function switchTo(m:string){setMode(m);setError("");setNotice("");}
+ async function submit(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(busy)return;
+  const form=e.currentTarget,input=Object.fromEntries(new FormData(form));
+  setBusy(true);setError("");setNotice("");
+  try{
+   if(mode==="change"&&input.newPassword!==input.confirm)throw Error("Passwords do not match.");
+   const action=mode==="change"?"changePassword":mode==="client"?"clientLogin":"signIn";
+   await send(action,input);form.reset();
+   if(mode==="change"){switchTo("staff");setNotice("Password changed. Sign in with your new password.");}
+   else await load();
+  }catch(e){if((e as {status?:number}).status===409){setMode("change");setError("Please set a new password before signing in.");}else setError(e instanceof Error?e.message:"Sign-in failed.");}
+  finally{setBusy(false);}
+ }
+ return <main className="lvb lvb-entry"><section className="lvb-card">
+ <a className="lvb-brand" href="https://www.landview.com.bd"><img width="48" height="48" alt="" src="/land-view-logo.svg"/> LAND VIEW</a>
+ <h1>{mode==="change"?"Change password":"Billing sign-in"}</h1>
+ <nav>{["staff","client"].map(m=><button key={m} onClick={()=>switchTo(m)} aria-pressed={mode===m}>{m==="client"?"Client":"Staff"}</button>)}</nav>
+ {!live&&<p>Preview only. Use the live website to sign in.</p>}
+ {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ <form key={mode} onSubmit={submit}><fieldset disabled={!live||busy}>
+ {mode==="client"?<><label>File ID<input name="projectId" required placeholder="LV-000" autoComplete="username"/></label><label>Registered mobile number<input name="mobile" required type="tel" autoComplete="tel"/></label></>:<>
+ <label>User ID<input required autoComplete="username" name="userId"/></label>
+ <label>{mode==="change"?"Current password":"Password"}<input name="password" required type="password" autoComplete="current-password"/></label>
+ {mode==="change"&&<><label>New password (12 characters or more)<input name="newPassword" type="password" minLength={12} autoComplete="new-password" required/></label><label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" required/></label></>}</>}
+ <button className="lvb-main" type="submit">{busy?"Checking…":mode==="change"?"Update password":"Sign in"}</button>
+ </fieldset></form>
+ {mode!=="client"&&<button className="lvb-link" onClick={()=>switchTo(mode==="change"?"staff":"change")}>{mode==="change"?"Back to sign-in":"Change password"}</button>}
+ </section></main>;
+}
+function Receipts({rows}:{rows:Row[]}){
+ const [q,setQ]=useState(""),[page,setPage]=useState(0);
+ const match=rows.filter(r=>[r.projectCode,r.projectName,r.receiptCode,r.paymentCode,r.paymentDate].join(" ").toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.paymentDate.localeCompare(a.paymentDate));
+ const start=Math.min(page,Math.max(0,Math.ceil(match.length/25)-1))*25;
+ return <section className="lvb-card"><h2>Payment receipts · {match.length}</h2>
+ <label>Search receipts<input value={q} onChange={e=>{setPage(0);setQ(e.target.value);}} placeholder="File ID, receipt or payment"/></label>
+ <div className="lvb-table"><table><thead><tr>{["File","Project","Date","Payment","Received","Allocated","Advance","Receipt"].map(k=><th key={k}>{k}</th>)}</tr></thead>
+ <tbody>{match.slice(start,start+25).map(r=><tr key={r.receiptId}><td>{r.projectCode}</td><td>{r.projectName}</td><td>{r.paymentDate}</td><td>{r.paymentMethod}</td><td>{money(r.amount)}</td><td>{money(r.allocated)}</td><td>{money(r.advance)}</td><td><a href={"/api/d1/document?kind=receipt&id="+encodeURIComponent(r.receiptId)} target="_blank" rel="noopener noreferrer">{r.receiptCode}</a></td></tr>)}</tbody></table></div>
+ <nav><button disabled={!start} onClick={()=>setPage(start/25-1)}>Previous</button><span>{match.length?start+1:0}–{Math.min(match.length,start+25)} of {match.length}</span><button disabled={start+25>=match.length} onClick={()=>setPage(start/25+1)}>Next</button></nav></section>;
+}
+function Portal({data}:{data:Row}){
+ if(data.assigned)return <section className="lvb-card"><h2>Assigned projects</h2>{!data.assigned.length&&<p>No assigned projects.</p>}{data.assigned.map((p:Row)=><p key={p.project_code}>{p.project_code} · {p.project_name} · {p.lifecycle_phase}</p>)}</section>;
+ return <section className="lvb-card"><h2>{data.project} · {data.name}</h2><p>{data.stage}</p><h2>Amount due · {money(data.due)}</h2><h3>Invoices</h3>{data.invoices.map((i:Row)=><p key={i.code}>{i.date} · {i.code} · {money(i.amount)}</p>)}<h3>Receipts</h3>{data.receipts.map((r:Row)=><p key={r.receipt_code}>{r.payment_date} · {money(r.amount)} · {r.receipt_path?<a href={r.receipt_path} rel="noreferrer" target="_blank">{r.receipt_code}</a>:r.receipt_code}</p>)}</section>;
+}
+export default function Workspace({live}:{live:boolean}){
+ const [user,setUser]=useState<Row|null>(null),[data,setData]=useState<Row|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(""),[tab,setTab]=useState("invoices");
+ const load=useCallback(async()=>{
+  setError("");setBusy(true);
+  try{
+   const read=()=>fetch(api+"?view=workspace",{cache:"no-store"});
+   let r=await read();
+   if(r.status===401){
+    try{await send("refresh");r=await read();}catch{setData(null);setUser(null);return;}
+   }
+   const j=await r.json();
+   if(!r.ok||!j?.success||!j.data||!j.user)throw Error(j?.error||"Workspace unavailable.");
+   setUser(j.user);setData(j.data);
+  }catch(e){setError(e instanceof Error?e.message:"Workspace unavailable.");}finally{setBusy(false);}
+ },[]);
+ useEffect(()=>{setTab(new URLSearchParams(location.search).get("tab")||"invoices");if(live)void load();else setBusy(false);},[load,live]);
+ useEffect(()=>{
+  if(!user)return;
+  const timer=window.setInterval(async()=>{if(document.hidden)return;try{
+   const r=await fetch(api,{cache:"no-store"});if(r.status===401)await send("refresh");
+  }catch{setData(null);setUser(null);}},240000);
+  return ()=>window.clearInterval(timer);
+ },[user]);
+ async function logout(){setBusy(true);try{await send("logout");setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
+ if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
+ const docs=["admin","manager"].includes(user.role);
+ const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["directory","Projects & website"]]:[])];
+ const selected=tabs.some(([id])=>id===tab)?tab:"invoices";
+ return <main className="lvb lvb-work"><header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a><span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
+ {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>
+ {error&&<p role="alert">{error}</p>}
+ {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load}/>:<InvoiceCenter preview={{live:true,documents:docs,report:data.invoiceCenter,loading:busy,onRefresh:load}}/>}
+ </main>;
+}

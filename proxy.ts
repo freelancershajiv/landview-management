@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { managementCutoverRoute } from "@/lib/cloudflare-cutover-policy.mjs";
+import {liveRoute} from "@/lib/d1-routing.mjs";
 
-const COOKIE_NAME = "landview_session_v2";
-const PROTECTED = ["/admin", "/employee", "/client", "/account", "/projectmanagement"];
 const PUBLIC_PATHS = ["/services", "/projects", "/team", "/contact", "/accreditations", "/bn", "/feni", "/guides", "/case-studies"];
 
 const RATE_LIMITED_POSTS: Record<string, { limit: number; windowMs: number }> = {
-  "/api/login-fast": { limit: 12, windowMs: 5 * 60_000 },
+  "/api/d1": { limit: 120, windowMs: 5 * 60_000 },
   "/api/client-access": { limit: 30, windowMs: 5 * 60_000 },
   "/api/public/enquiry": { limit: 8, windowMs: 10 * 60_000 },
 };
@@ -40,12 +38,6 @@ function isAppHost(host: string) {
     host === "localhost" ||
     host === "127.0.0.1" ||
     trustedVercelHosts().has(host)
-  );
-}
-
-function isProtectedPath(path: string) {
-  return PROTECTED.some(
-    (prefix) => path === prefix || path.startsWith(prefix + "/")
   );
 }
 
@@ -91,48 +83,31 @@ function rateLimitResponse(request: NextRequest, path: string) {
   );
 }
 
-function billingCompatibilityRewrite(request: NextRequest) {
-  if (request.method !== "GET") return null;
-  const url = request.nextUrl.clone();
-
-  if (url.pathname !== "/api/landview") return null;
-  const action = url.searchParams.get("action");
-
-  if (action === "getBillingBook") {
-    url.pathname = "/api/billing/book-compatible";
-    url.searchParams.delete("action");
-    return NextResponse.rewrite(url);
-  }
-
-  if (action === "getProjectBilling") {
-    const projectId = url.searchParams.get("projectId") || url.searchParams.get("Project_ID") || "";
-    url.pathname = "/api/project-billing";
-    url.searchParams.delete("action");
-    url.searchParams.set("response", "summary");
-    if (projectId) url.searchParams.set("projectId", projectId);
-    return NextResponse.rewrite(url);
-  }
-
-  return null;
-}
-
 export function proxy(request: NextRequest) {
   const host = normalizeHost(request.headers.get("host"));
   const path = request.nextUrl.pathname;
 
-  // Rehearse the route isolation only on an explicitly configured preview.
-  // Production must not activate this until client/employee and public paths
-  // are migrated and the deployment gate has passed.
-  if(process.env.VERCEL_ENV==="preview"&&process.env.LANDVIEW_CLOUDFLARE_STRICT_REHEARSAL==="true"&&isAppHost(host)){
-    const decision=managementCutoverRoute(path,request.method);
-    if(decision.action==="redirect"&&decision.destination)return NextResponse.redirect(new URL(decision.destination,request.url));
-    if(decision.action==="block")return NextResponse.json({success:false,error:"Legacy route disabled in Cloudflare cutover rehearsal."},{status:503,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
+  const limited=rateLimitResponse(request,path);
+  if(limited)return limited;
+  const appHost=isAppHost(host)&&(host==="app.landview.com.bd"||process.env.VERCEL_ENV!=="production");
+  const route=liveRoute(path,request.method,appHost);
+  if(route==="ignore")return new NextResponse(null,{status:204,headers:{"Cache-Control":"no-store"}});
+  if(route==="block")return NextResponse.json({success:false,error:"This endpoint is retired. Reopen LAND VIEW to continue."},{status:410,headers:{"Cache-Control":"no-store"}});
+  if(route==="management")return NextResponse.redirect(new URL("/billing","https://app.landview.com.bd"));
+  if(route==="billing"){
+    const response=NextResponse.next();
+    response.headers.set("X-Robots-Tag","noindex, nofollow, noarchive");
+    response.headers.set("Cache-Control","private, no-store");
+    response.headers.set("X-Landview-Data","cloudflare-d1");
+    return response;
   }
-  const limited = rateLimitResponse(request, path);
-  if (limited) return limited;
-
-  const billingRewrite = billingCompatibilityRewrite(request);
-  if (billingRewrite) return billingRewrite;
+  if(route!=="pass"){
+    const target=new URL("/billing",request.url);
+    if(route!=="invoices")target.searchParams.set("tab",route);
+    const file=request.nextUrl.searchParams.get("fileId");
+    if(file&&/^LV-\d+$/i.test(file))target.searchParams.set("q",file);
+    return NextResponse.redirect(target);
+  }
 
   // Public content has one production URL; keep workspaces on the app host.
   if (host === "app.landview.com.bd" && PUBLIC_PATHS.some(prefix => path === prefix || path.startsWith(prefix + "/"))) {
@@ -152,28 +127,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(target, { request: { headers } });
   }
 
-  if (isProtectedPath(path)) {
-    // Protected workspaces should never render on the public website host.
-    // Redirect to the management app before doing any cookie checks.
-    if (!isAppHost(host)) {
-      return NextResponse.redirect(
-        new URL(path + request.nextUrl.search, "https://app.landview.com.bd")
-      );
-    }
-
-    // This is only an early UX gate. The server layouts and Supabase backend
-    // perform authoritative session + role validation.
-    if (!request.cookies.get(COOKIE_NAME)?.value) {
-      const login = new URL("/login", request.url);
-      login.searchParams.set("next", path);
-      const redirect = NextResponse.redirect(login);
-      redirect.headers.set("X-Robots-Tag", "noindex, nofollow");
-      return redirect;
-    }
-  }
-
   const response = NextResponse.next();
-  if (host === "app.landview.com.bd" || isProtectedPath(path) || path === "/login" || path.startsWith("/verify/") || path.startsWith("/certificate/verify/")) {
+  if (host === "app.landview.com.bd" || path === "/login" || path.startsWith("/verify/") || path.startsWith("/certificate/verify/")) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   return response;

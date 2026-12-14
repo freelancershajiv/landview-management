@@ -4,9 +4,9 @@ import "./landview-design-tokens.css";
 import "./theme-colors.css";
 import "./theme-controls.css";
 import type { Metadata } from "next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+
 import GlobalActionFeedback from "@/components/global-action-feedback";
-import SessionExpiryGuard from "@/components/session-expiry-guard";
+
 import MobileInteractionGuard from "@/components/mobile-interaction-guard";
 import RouteExperienceLoader from "@/components/route-experience-loader";
 import "./globals.css";
@@ -113,11 +113,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ThemeSwitch />
         {children}
         <DeveloperCreditFooter />
-        <SessionExpiryGuard />
+
         <MobileInteractionGuard />
         <RouteExperienceLoader />
 
-        <SpeedInsights />
+
         <GlobalActionFeedback />
         <script
           type="application/ld+json"

@@ -25,7 +25,7 @@ function monthStartOfLast12(isoDate:string) {
  const date=new Date(Date.UTC(y,m-11,1));
  return date.toISOString().slice(0,7);
 }
-type Preview={report:FinancialReportV44;loading:boolean;onRefresh:()=>void};
+type Preview={live?:boolean;report:FinancialReportV44;loading:boolean;onRefresh:()=>void};
 export default function BillingReports44({preview}:{preview?:Preview}={}) {
  const [liveReport,setReport]=useState<FinancialReportV44|null>(null);
  const report=preview?.report??liveReport;
@@ -91,7 +91,7 @@ export default function BillingReports44({preview}:{preview?:Preview}={}) {
    csvDownload("LAND-VIEW-Billing-4.4-"+exportKind+"-"+fileDate+".csv",rows);
    setNotice("CSV exported from the current read-only billing snapshot.");
  }
- const printUrl=preview?"/api/cloudflare-auth-preview/report-print":"/api/billing/reports-v44/print?autoprint=1";
+ const printUrl=preview?.live?"/api/d1/report":preview?"/api/cloudflare-auth-preview/report-print":"/api/billing/reports-v44/print?autoprint=1";
  return <main className="br44">
  <style>{`
  .br44{max-width:1520px;margin:0 auto;color:var(--lv-text-primary);display:grid;gap:14px}.br44 *{box-sizing:border-box}
@@ -141,7 +141,7 @@ export default function BillingReports44({preview}:{preview?:Preview}={}) {
  `}</style>
  <header className="br44-head">
  <div><h1>Financial Reports</h1>
- <p>{preview?"Cloudflare archive · Monthly billing collections · 14 December 2026.":"Current client billing KPIs, monthly collections and invoice-age indicators from the canonical finance ledger."}</p></div>
+ <p>{preview&&!preview.live?"Cloudflare archive · Monthly billing collections · 14 December 2026.":"Current client billing KPIs, monthly collections and invoice-age indicators from the canonical finance ledger."}</p></div>
  <div className="br44-actions">
  <button type="button" disabled={loading} onClick={()=>void load()}>{loading?"Refreshing…":"Refresh report"}</button>
  {report&&<a className="br44-button primary" href={printUrl} target="_blank" rel="noopener noreferrer">Print / Save PDF</a>}
@@ -217,7 +217,7 @@ export default function BillingReports44({preview}:{preview?:Preview}={}) {
     <td className="right">{money(p.openInvoicesBeforeOffsets)}</td>
     <td className="right">{money(p.aging["0_30"])}</td><td className="right">{money(p.aging["31_60"])}</td>
     <td className="right">{money(p.aging["61_90"])}</td><td className="right">{money(p.aging["91_plus"])}</td><td className="right">{money(p.aging.undated)}</td>
-    <td>{preview?<Link href={"/cloudflare-auth-preview/billing?q="+encodeURIComponent(p.projectCode)+"&tab=invoices"}>View archived invoices</Link>:<Link href={"/admin/billing/project?fileId="+encodeURIComponent(p.projectCode)}>Open billing</Link>}</td>
+    <td>{preview?<Link href={(preview.live?"/billing?q=":"/cloudflare-auth-preview/billing?q=")+encodeURIComponent(p.projectCode)+"&tab=invoices"}>{preview.live?"View invoices":"View archived invoices"}</Link>:<Link href={"/admin/billing/project?fileId="+encodeURIComponent(p.projectCode)}>Open billing</Link>}</td>
    </tr>)}</tbody></table></div>
   {!projects.length&&<p className="br44-empty">No projects match the filters.</p>}
  </section>
