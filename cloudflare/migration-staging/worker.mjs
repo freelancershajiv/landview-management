@@ -653,7 +653,7 @@ function validateClaims(claims,env,now) {
   return claims.iss;
 }
 
-async function verifyOidc(authorization,env,fetcher=fetch,now=Math.floor(Date.now()/1000)){
+async function verifyOidc(authorization,env,fetcher=(url,init)=>fetch(url,init),now=Math.floor(Date.now()/1000)){
   if(typeof authorization!=="string"||!authorization.startsWith("Bearer ")||authorization.length>16000)throw new Error("Missing token.");
   const parts=authorization.slice(7).split(".");
   if(parts.length!==3)throw new Error("Invalid token.");
@@ -661,13 +661,26 @@ async function verifyOidc(authorization,env,fetcher=fetch,now=Math.floor(Date.no
   const header=JSON.parse(decoder.decode(decodePart(parts[0]))),claims=JSON.parse(decoder.decode(decodePart(parts[1])));
   if(header.alg!=="RS256"||typeof header.kid!=="string"||header.kid.length>256||header.crit!==undefined||header.typ!==undefined&&String(header.typ).toLowerCase()!=="jwt")throw new Error("Invalid token header.");
   const issuer=validateClaims(claims,env,now);
-  const response=await fetcher(issuer+"/.well-known/jwks",{redirect:"error",signal:AbortSignal.timeout(5000)});
-  if(!response.ok)throw new Error("Key service unavailable.");
-  const jwks=await response.json();
-  const keys=Array.isArray(jwks.keys)?jwks.keys.filter(k=>k.kid===header.kid&&k.kty==="RSA"&&(!k.alg||k.alg==="RS256")&&(!k.use||k.use==="sig")&&(!k.key_ops||k.key_ops.includes("verify"))):[];
-  if(keys.length!==1)throw new Error("Unknown signing key.");
-  const key=await crypto.subtle.importKey("jwk",keys[0],{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
-  if(!await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,decodePart(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1])))throw new Error("Invalid signature.");
+  // Both issuer modes are hosted by Vercel. Keep the exact issuer, audience,
+  // project and environment checks above and verify the signature against an
+  // actual trusted Vercel key. Never use a key URL from the incoming token.
+  const endpoints=[...new Set([issuer+"/.well-known/jwks","https://oidc.vercel.com/.well-known/jwks"])];
+  let reachable=false;
+  for(const url of endpoints){
+    try{
+      const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(5000)});
+      if(!response.ok)continue;
+      const jwks=await response.json();
+      if(!Array.isArray(jwks.keys))continue;
+      reachable=true;
+      const keys=jwks.keys.filter(k=>k.kid===header.kid&&k.kty==="RSA"&&(!k.alg||k.alg==="RS256")&&(!k.use||k.use==="sig")&&(!k.key_ops||k.key_ops.includes("verify")));
+      if(keys.length!==1)continue;
+      const key=await crypto.subtle.importKey("jwk",keys[0],{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+      if(await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,decodePart(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1])))return;
+    }catch{ /* A second trusted key endpoint may be available. */ }
+  }
+  if(!reachable)throw new Error("Key service unavailable.");
+  throw new Error("Invalid signature or unknown signing key.");
 }
 
 function reply(data,status=200) {
@@ -676,7 +689,7 @@ function reply(data,status=200) {
 
 async function handleRequest(request,env){
   if(request.method!=="POST")return reply({success:false,error:"Method not allowed."},405);
-  try{await verifyOidc(request.headers.get("authorization"),env);}catch{return reply({success:false,error:"Unauthorized."},401);}
+  try{await verifyOidc(request.headers.get("authorization"),env);}catch(error){if(error instanceof Error&&error.message==="Key service unavailable.")return reply({success:false,error:"Identity key service unavailable."},502);return reply({success:false,error:"Unauthorized."},401);}
   let input;
   try{const body=await request.text();if(body.length>1048576)throw new Error("Request too large.");input=JSON.parse(body);if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Invalid body.");}catch{return reply({success:false,error:"Invalid request."},400);}
   if(input.action==="health"){
