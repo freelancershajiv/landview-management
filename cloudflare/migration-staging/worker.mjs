@@ -693,7 +693,7 @@ async function handleRequest(request,env){
     const message=error instanceof Error?error.message:"";
     if(message==="Key service unavailable.")return reply({success:false,error:"Identity key service unavailable."},502);
     if(message==="Invalid signature or unknown signing key.")return reply({success:false,error:"Signature verification failed."},403);
-    if(["Invalid token header.","Invalid token.","Missing token."].includes(message)||error instanceof SyntaxError)return reply({success:false,error:"Malformed authentication."},400);
+    if(["Invalid token header.","Invalid token."].includes(message)||error instanceof SyntaxError)return reply({success:false,error:"Malformed authentication."},400);
     return reply({success:false,error:"Unauthorized."},401);
   }
   let input;
