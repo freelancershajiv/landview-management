@@ -7,29 +7,35 @@ import type { selectRows } from "@/lib/supabase-data";
 
 const endpoint="https://landview-data-migration-staging.landview-management.workers.dev/migration-invoice-snapshot";
 const expected={projects:154,bills:931,invoices:931,payments:432,payment_invoice_allocations:674,billing_adjustments:11,billing_writeoff_log:17,payment_receipts:316};
-type Snapshot=Record<keyof typeof expected,Record<string,any>[]>;
+export type Snapshot=Record<keyof typeof expected,Record<string,any>[]>;
+export type IntegrationSnapshot=Snapshot & {invoice_items:Record<string,any>[]};
 
 export function cloudflareInvoicePreviewEnabled(){
   return process.env.VERCEL_ENV==="preview"&&process.env.LANDVIEW_CLOUDFLARE_INVOICE_PREVIEW==="true";
 }
-async function fetchSnapshot():Promise<Snapshot>{
+export async function fetchCloudflareSnapshot(integration:false):Promise<Snapshot>;
+export async function fetchCloudflareSnapshot(integration:true):Promise<IntegrationSnapshot>;
+export async function fetchCloudflareSnapshot(integration:boolean):Promise<Snapshot|IntegrationSnapshot>{
   if(!cloudflareInvoicePreviewEnabled())throw new Error("Preview disabled.");
   const key=process.env.LANDVIEW_CLOUDFLARE_INVOICE_READ_KEY;
   if(!key||!/^[a-f0-9]{64}$/.test(key))throw new Error("Snapshot key unavailable.");
   const timestamp=String(Math.floor(Date.now()/1000));
-  const signature=createHmac("sha256",Buffer.from(key,"hex")).update("landview-invoice-snapshot:v1\n"+timestamp+"\nPOST\n/migration-invoice-snapshot").digest("hex");
-  const r=await fetch(endpoint,{method:"POST",headers:{"x-landview-read-time":timestamp,"x-landview-read-signature":signature},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(20000)});
+  const path=integration?"/migration-billing-integration":"/migration-invoice-snapshot";
+  const purpose=integration?"landview-billing-integration:v1":"landview-invoice-snapshot:v1";
+  const signature=createHmac("sha256",Buffer.from(key,"hex")).update(purpose+"\n"+timestamp+"\nPOST\n"+path).digest("hex");
+  const r=await fetch(new URL(path,endpoint),{method:"POST",headers:{"x-landview-read-time":timestamp,"x-landview-read-signature":signature},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(20000)});
   const j=await r.json().catch(()=>null);
   if(!r.ok||j?.success!==true||!j?.data)throw new Error("Cloudflare snapshot request failed.");
-  const data=j.data as Snapshot;
-  for(const [table,count] of Object.entries(expected)){
-    const rows=data[table as keyof Snapshot];
+  if(integration&&j.backend!=="cloudflare-d1-integration")throw new Error("Wrong integration database.");
+  const data=j.data as IntegrationSnapshot;
+  const counts=integration?{...expected,invoice_items:931}:expected;
+  for(const [table,count] of Object.entries(counts)){
+    const rows=data[table as keyof IntegrationSnapshot];
     if(!Array.isArray(rows)||rows.length!==count||new Set(rows.map(row=>row.id)).size!==count||rows.some(row=>typeof row.id!=="string"||!row.id))throw new Error("Snapshot count or identity mismatch.");
   }
   return data;
 }
-export async function loadCloudflareInvoicePreview(){
-  const data=await fetchSnapshot();
+export function snapshotReader(data:Snapshot):typeof selectRows{
   // This loader is deliberately not a general data gateway. It can only return
   // the fixed tables already authenticated and retrieved in the same D1 batch.
   const readRows:typeof selectRows=async(table,options={})=>{
@@ -40,7 +46,11 @@ export async function loadCloudflareInvoicePreview(){
     for(const col of cols)if(col!=="*"&&rows.some(row=>!Object.hasOwn(row,col)))throw new Error("Snapshot column missing.");
     return rows;
   };
-  const authority=await loadReceivableAuthority({},readRows);
+  return readRows;
+}
+export async function loadCloudflareInvoicePreview(){
+  const data=await fetchCloudflareSnapshot(false);
+  const authority=await loadReceivableAuthority({},snapshotReader(data));
   const byId=new Map(data.projects.map(row=>[String(row.id),row]));
   const review=invoiceReminderReviewProjects(authority.bills);
   const rows=authority.invoices.map(invoice=>{
