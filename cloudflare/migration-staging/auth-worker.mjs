@@ -40,6 +40,13 @@ async function createSession(db,row,now){
 }
 export async function authAction(input,db,now=Math.floor(Date.now()/1000)){
  if(!input||typeof input!=="object"||Array.isArray(input))return respond(400,null,"Invalid request.");
+ if(input.action==="health"){
+  const row=await db.prepare("SELECT COUNT(*) n,SUM(CASE WHEN active=1 AND confirmed=1 THEN 1 ELSE 0 END) active FROM auth_credentials").bind().first();
+  // Exercise the deployed bcrypt implementation without touching any account.
+  const bcryptRejects=!(await compare("landview-health-invalid-fixture",DUMMY_HASH));
+  const ready=row?.n===7&&row?.active===7&&bcryptRejects;
+  return ready?respond(200,{ready:true,backend:"cloudflare-auth-staging"}):respond(503,null,"Authentication datastore check failed.");
+ }
  if(input.action==="signIn"){
   const username=normalize(input.userId),password=input.password;
   if(!username||username.length>128||typeof password!=="string"||!password||encoder.encode(password).length>72)return respond(400,null,"Invalid credentials.");
