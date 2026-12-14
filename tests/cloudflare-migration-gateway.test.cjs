@@ -109,3 +109,24 @@ test("Invoice snapshot is separately authenticated, read only, and rejects expir
   assert.ok(queries.every(q=>q.startsWith("SELECT ")&&q.endsWith("LIMIT 5001")));
   await assert.rejects(readInvoiceSnapshot({DB:{prepare:sql=>sql,async batch(q){return q.map(()=>({success:true,results:Array(5001).fill({})}));}}}));
 });
+
+test("Integration snapshot uses separate database, path signature, and read-only projection",async()=>{
+ const {handleRequest,verifyInvoiceSnapshot,readInvoiceSnapshot}=await worker;
+ const {createHmac}=require("node:crypto");
+ const key="c3".repeat(32),now=Math.floor(Date.now()/1000),path="/migration-billing-integration";
+ const signature=purpose=>createHmac("sha256",Buffer.from(key,"hex")).update(purpose+"\n"+now+"\nPOST\n"+path).digest("hex");
+ const req=(sig,query="")=>new Request("https://fixture.invalid"+path+query,{method:"POST",headers:{"x-landview-read-time":String(now),"x-landview-read-signature":sig}});
+ const sig=signature("landview-billing-integration:v1");
+ const statements=[];let archiveReads=0;
+ const env={MIGRATION_INVOICE_READ_KEY:key,ENABLE_INTEGRATION_SNAPSHOT:"true",DB:{prepare(){archiveReads++;throw Error("Wrong DB");}},INTEGRATION_DB:{prepare(sql){statements.push(sql);return sql;},async batch(q){return q.map(()=>({success:true,results:[]}));}}};
+ assert.equal(await verifyInvoiceSnapshot(req(sig),env,now,true),true);
+ assert.equal(await verifyInvoiceSnapshot(req(sig),env,now,false),false);
+ assert.equal((await handleRequest(req(signature("landview-invoice-snapshot:v1")),env)).status,401);
+ assert.equal((await handleRequest(req(sig),{...env,ENABLE_INTEGRATION_SNAPSHOT:"false"})).status,403);
+ const response=await handleRequest(req(sig),env);assert.equal(response.status,200);
+ const payload=await response.json();assert.equal(payload.backend,"cloudflare-d1-integration");
+ assert.equal(Object.keys(payload.data).length,9);assert.ok(Array.isArray(payload.data.invoice_items));
+ assert.equal(archiveReads,0);assert.equal(statements.length,9);
+ assert.ok(statements.every(s=>s.startsWith("SELECT ")&&s.endsWith("LIMIT 5001")&&!s.includes("verification_token")));
+ await assert.rejects(readInvoiceSnapshot({DB:env.DB},true));
+});
