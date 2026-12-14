@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import ProjectBillingDocument from "@/components/project-billing-document-revamp";
+import ProposalA4Document from "@/components/proposal-a4-document";
 import { printBillingPdf } from "@/components/project-billing-document";
 import { openBillingPreviewV4, downloadBillingPdfV4, downloadBillingJpgV4 } from "@/lib/billing-pdf-v4";
 import type { SheetInvoices } from "@/lib/sheet-invoices";
@@ -24,11 +25,11 @@ export default function InvoiceExportSample(){
  const result=fixture(mode);
  const filename="LAND-VIEW-SAMPLE-"+mode;
  async function run(action:()=>Promise<unknown>){setBusy(true);setError("");try{await action()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
- return <main style={{maxWidth:1000,margin:"24px auto",padding:16}}><h1>Phase 10.3 — Actual A4 generator</h1><p>Fictional sample data only. The default sample matches the uploaded approved reference amounts. Choose A4 Preview to see the actual measured document; the legacy workspace summary is intentionally hidden. No invoice is issued or saved.</p>
- <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:16}}><select aria-label="Sample document" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as Mode)}><option value="reference">Approved engineering invoice (115,000 / 90,000 / 25,000)</option><option value="project">Project billing statement</option><option value="single">Single engineering invoice</option><option value="due">Due bill</option><option value="proposal">Proposal</option><option value="long">150-row pagination test</option></select>
+ return <main style={{maxWidth:1000,margin:"24px auto",padding:16}}><h1>Invoice restoration — actual generator preview</h1><p>Fictional sample data only. The default sample uses the restored pre-10.3 invoice layout; proposal uses the new A4 layout. Choose A4 Preview to see the actual measured document; the legacy workspace summary is intentionally hidden. No invoice is issued or saved.</p>
+ <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:16}}><select aria-label="Sample document" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as Mode)}><option value="reference">Restored engineering invoice (115,000 / 90,000 / 25,000)</option><option value="project">Project billing statement</option><option value="single">Single engineering invoice</option><option value="due">Due bill</option><option value="proposal">Proposal</option><option value="long">150-row pagination test</option></select>
  <button disabled={busy} onClick={()=>{try{openBillingPreviewV4(result,filename)}catch(e){setError(String(e))}}}>A4 Preview</button>
  <button disabled={busy} onClick={()=>void run(()=>downloadBillingPdfV4(result,filename))}>Download PDF</button>
  <button disabled={busy} onClick={()=>void run(()=>downloadBillingJpgV4(result,filename))}>Save JPG</button>
  <button disabled={busy} onClick={()=>void run(()=>printBillingPdf(result))}>Print / Save PDF</button></div>
- {error&&<p role="alert">{error}</p>}<ProjectBillingDocument result={result} dueOnly={mode==="due"} designSample/></main>;
+ {error&&<p role="alert">{error}</p>}{mode==="proposal"?<ProposalA4Document result={result} designSample/>:<ProjectBillingDocument result={result} dueOnly={mode==="due"} designSample/>}</main>;
 }

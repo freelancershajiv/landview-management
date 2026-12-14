@@ -142,8 +142,9 @@ export async function prepareBillingV4(result: SheetInvoices): Promise<Prepared>
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:210mm;background:#fff;pointer-events:none;z-index:-2147483640";
   const clone = root.cloneNode(false) as HTMLElement;
   const printable = root.querySelector<HTMLElement>(".lvInvoiceRevampPrint");
-  if (root.dataset.documentTemplate !== "a4-v10.3") { preparing = false; throw new Error("The approved A4 template is not ready. Refresh and retry."); }
-  if (!printable) { preparing = false; throw new Error("The printable invoice could not be found."); }
+  const expectedTemplate = /^PROP-/i.test(result.id) ? "a4-v10.3" : "invoice-pre-10.3";
+  if (root.dataset.documentTemplate !== expectedTemplate) { preparing = false; throw new Error("The selected document template is not ready. Refresh and retry."); }
+  if (!printable || !printable.querySelector("article") || Array.from(printable.querySelectorAll(":scope > article")).some(page => page.getAttribute("data-document-template") !== expectedTemplate)) { preparing = false; throw new Error("The printable document template could not be verified."); }
   clone.append(printable.cloneNode(true));
   host.append(clone);
   const css = getScopedPrintCss(HOST) + [
