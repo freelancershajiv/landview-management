@@ -717,21 +717,26 @@ const INVOICE_SNAPSHOT_COLUMNS = {
   "billing_writeoff_log": "id,project_id,billing_category,event_type,amount,effective_date,created_at",
   "payment_receipts": "id,receipt_code,payment_id,payment_code,project_id,amount,payment_date,payment_method,status,voided_at"
 };
-async function verifyInvoiceSnapshot(request,env,now=Math.floor(Date.now()/1000)){
+async function verifyInvoiceSnapshot(request,env,now=Math.floor(Date.now()/1000),integration=false){
   if(typeof env.MIGRATION_INVOICE_READ_KEY!=="string"||!/^[a-f0-9]{64}$/.test(env.MIGRATION_INVOICE_READ_KEY))return false;
   const stamp=request.headers.get("x-landview-read-time")||"";
   const signature=request.headers.get("x-landview-read-signature")||"";
   if(!/^\d{10}$/.test(stamp)||!/^[a-f0-9]{64}$/.test(signature)||Math.abs(now-Number(stamp))>45)return false;
   const bytes=hex=>Uint8Array.from(hex.match(/../g),s=>parseInt(s,16));
   const key=await crypto.subtle.importKey("raw",bytes(env.MIGRATION_INVOICE_READ_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
-  return crypto.subtle.verify("HMAC",key,bytes(signature),new TextEncoder().encode("landview-invoice-snapshot:v1\n"+stamp+"\nPOST\n/migration-invoice-snapshot"));
+  return crypto.subtle.verify("HMAC",key,bytes(signature),new TextEncoder().encode((integration?"landview-billing-integration:v1":"landview-invoice-snapshot:v1")+"\n"+stamp+"\nPOST\n"+(integration?"/migration-billing-integration":"/migration-invoice-snapshot")));
 }
-async function readInvoiceSnapshot(env){
-  const entries=Object.entries(INVOICE_SNAPSHOT_COLUMNS);
-  const queries=entries.map(([table,columns])=>env.DB.prepare(
+async function readInvoiceSnapshot(env,integration=false){
+  const entries=Object.entries(integration?{
+    ...INVOICE_SNAPSHOT_COLUMNS,
+    invoice_items:"id,invoice_id,bill_id,bill_code,service_name,service_key,billing_category"
+  }:INVOICE_SNAPSHOT_COLUMNS);
+  const db=integration?env.INTEGRATION_DB:env.DB;
+  if(!db)throw Error("Database binding unavailable.");
+  const queries=entries.map(([table,columns])=>db.prepare(
     "SELECT "+columns.split(",").map(identifier).join(",")+" FROM "+identifier(table)+" ORDER BY "+identifier("id")+" ASC LIMIT 5001"
   ));
-  const result=await env.DB.batch(queries);
+  const result=await db.batch(queries);
   if(result.length!==entries.length||result.some(r=>!r.success||!Array.isArray(r.results)||r.results.length>5000))throw new Error("Snapshot unavailable or exceeds safe bound.");
   return Object.fromEntries(entries.map(([table],i)=>[table,convertRows(table,result[i].results)]));
 }
@@ -739,6 +744,13 @@ async function readInvoiceSnapshot(env){
 async function handleRequest(request,env){
   if(request.method!=="POST")return reply({success:false,error:"Method not allowed."},405);
   const url=new URL(request.url);
+  if(url.pathname==="/migration-billing-integration"&&!url.search){
+    try{if(!await verifyInvoiceSnapshot(request,env,Math.floor(Date.now()/1000),true))return reply({success:false,error:"Unauthorized."},401);}
+    catch{return reply({success:false,error:"Unauthorized."},401);}
+    if(env.ENABLE_INTEGRATION_SNAPSHOT!=="true")return reply({success:false,error:"Integration snapshot disabled."},403);
+    try{return reply({success:true,backend:"cloudflare-d1-integration",data:await readInvoiceSnapshot(env,true)});}
+    catch{return reply({success:false,error:"Integration snapshot unavailable."},503);}
+  }
   if(url.pathname==="/migration-invoice-snapshot"&&!url.search){
     try{
       if(!await verifyInvoiceSnapshot(request,env))return reply({success:false,error:"Unauthorized."},401);
