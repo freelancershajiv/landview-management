@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { managementCutoverRoute } from "@/lib/cloudflare-cutover-policy.mjs";
 
 const COOKIE_NAME = "landview_session_v2";
 const PROTECTED = ["/admin", "/employee", "/client", "/account", "/projectmanagement"];
@@ -119,6 +120,14 @@ export function proxy(request: NextRequest) {
   const host = normalizeHost(request.headers.get("host"));
   const path = request.nextUrl.pathname;
 
+  // Rehearse the route isolation only on an explicitly configured preview.
+  // Production must not activate this until client/employee and public paths
+  // are migrated and the deployment gate has passed.
+  if(process.env.VERCEL_ENV==="preview"&&process.env.LANDVIEW_CLOUDFLARE_STRICT_REHEARSAL==="true"&&isAppHost(host)){
+    const decision=managementCutoverRoute(path,request.method);
+    if(decision.action==="redirect"&&decision.destination)return NextResponse.redirect(new URL(decision.destination,request.url));
+    if(decision.action==="block")return NextResponse.json({success:false,error:"Legacy route disabled in Cloudflare cutover rehearsal."},{status:503,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
+  }
   const limited = rateLimitResponse(request, path);
   if (limited) return limited;
 
