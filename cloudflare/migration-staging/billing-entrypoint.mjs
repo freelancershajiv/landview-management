@@ -13,6 +13,7 @@ function adapter(db){
 }
 function requireAdmin(actor){if(actor?.role!=="admin"||typeof actor.userId!=="string"||!actor.userId.trim())throw Error("Administrator required.");}
 export class BillingService extends WorkerEntrypoint{
+ async status(){const q=adapter(this.env.INTEGRATION_DB),r=await q({batch:[{sql:"SELECT revision FROM billing_data_revision WHERE id=1"},{sql:"SELECT COUNT(*) n FROM migration_rehearsal_guard"}]});return {ready:Number.isSafeInteger(r[0].results[0]?.revision)&&r[1].results[0]?.n===0,backend:"cloudflare-d1-integration",mode:this.env.ENABLE_BILLING_WRITES==="true"?"live":"rehearsal",rehearsalEnabled:this.env.ENABLE_PAYMENT_REHEARSAL==="true"};}
  async options(actor){
   requireAdmin(actor);
   if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true")throw Error("Payment interface disabled.");
