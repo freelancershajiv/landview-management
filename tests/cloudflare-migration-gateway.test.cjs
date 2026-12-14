@@ -1,0 +1,63 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { webcrypto } = require("node:crypto");
+globalThis.crypto ??= webcrypto;
+const worker = import("../cloudflare/migration-staging/worker.mjs");
+const env = {
+  VERCEL_TEAM_SLUG: "test-team",
+  VERCEL_PROJECT_NAME: "test-project",
+  VERCEL_OWNER_ID: "team_test",
+  VERCEL_PROJECT_ID: "prj_test",
+  OIDC_AUDIENCE: "test-audience",
+};
+const claims = {
+  iss: "https://oidc.vercel.com/test-team", aud: env.OIDC_AUDIENCE,
+  sub: "owner:test-team:project:test-project:environment:preview",
+  owner_id: env.VERCEL_OWNER_ID, project_id: env.VERCEL_PROJECT_ID,
+  environment: "preview", iat: 1000, nbf: 1000, exp: 2000,
+};
+test("D1 read queries bind values and reject injected identifiers", async () => {
+  const {compileRead} = await worker;
+  const malicious = "x' OR 1=1 --";
+  const query = compileRead({action:"selectRows",table:"projects",filters:{project_code:malicious}});
+  assert.equal(query.params[0], malicious);
+  assert.ok(!query.sql.includes(malicious));
+  assert.throws(() => compileRead({action:"selectRows",table:"projects",select:"id; DROP TABLE projects"}));
+  assert.throws(() => compileRead({action:"selectRows",table:"app_sessions"}));
+  assert.throws(() => compileRead({action:"recordBillingPayment",table:"payments"}));
+});
+test("List filters fail closed and financial decimals remain exact text", async () => {
+  const {compileRead,convertRows} = await worker;
+  assert.match(compileRead({action:"selectRows",table:"projects",inFilters:{id:[]}}).sql,/0=1/);
+  assert.equal(compileRead({action:"selectRows",table:"invoices",inFilters:{id:["x","y"]}}).params[0],'["x","y"]');
+  assert.throws(() => compileRead({action:"selectRows",table:"projects",limit:5001}));
+  assert.equal(convertRows("payments",[{amount:"12345678901234.123456"}])[0].amount,"12345678901234.123456");
+});
+test("Claims enforce the exact preview project, audience and lifetime", async () => {
+  const {validateClaims} = await worker;
+  assert.equal(validateClaims(claims,env,1200),claims.iss);
+  for (const change of [{aud:"other"},{project_id:"other"},{owner_id:"other"},{environment:"production"},{iss:"https://evil.invalid"},{exp:1100}]) {
+    assert.throws(() => validateClaims({...claims,...change},env,1200));
+  }
+});
+test("OIDC verifies a real RSA signature and rejects a forged one", async () => {
+  const {verifyOidc} = await worker;
+  const pair = await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
+  const jwk = {...await crypto.subtle.exportKey("jwk",pair.publicKey),kid:"fixture-key",alg:"RS256",use:"sig"};
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const body = encode({alg:"RS256",kid:"fixture-key",typ:"JWT"})+"."+encode(claims);
+  const sig = Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(body))).toString("base64url");
+  const fetcher = async (url) => {
+    assert.equal(url, claims.iss+"/.well-known/jwks");
+    return new Response(JSON.stringify({keys:[jwk]}),{headers:{"content-type":"application/json"}});
+  };
+  await verifyOidc("Bearer "+body+"."+sig,env,fetcher,1200);
+  await assert.rejects(verifyOidc("Bearer "+body+"."+Buffer.alloc(256).toString("base64url"),env,fetcher,1200));
+});
+test("Anonymous requests never reach the database", async () => {
+  const {handleRequest} = await worker;
+  let queried=false;
+  const response=await handleRequest(new Request("https://fixture.invalid",{method:"POST",body:JSON.stringify({action:"selectRows",table:"projects"})}),{...env,DB:{prepare(){queried=true;throw Error("Unexpected query");}}});
+  assert.equal(response.status,401);
+  assert.equal(queried,false);
+});
