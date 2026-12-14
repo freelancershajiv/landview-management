@@ -1,5 +1,9 @@
 // Server-side transaction builder. No public endpoint, no automatic production writes.
 // D1 batch commits atomically. Rehearsal appends an intentional rollback.
+// First supported case: projects without bills or invoices. The old engine
+// auto-allocates untargeted payments when collectible bills exist; do not
+// misclassify them as entirely unallocated. Broader eligibility is gated
+// until the category-cap and allocation engine has been ported.
 import {paisa,decimal} from "./financial-planner.mjs";
 const CATEGORIES=new Set(["Engineering Bill","Supervision Bill","Other Services Bill"]);
 const METHODS=new Set(["Cash","Bank Transfer","Cheque","bKash","Nagad","Other"]);
@@ -25,7 +29,7 @@ export async function prepareAdvancePayment(input,project,account,actor,now=new 
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),receiptPath="/verify/receipt/"+token;
  const common={project_id:project.id,payment_code:code,amount:money,payment_date:day,payment_method:input.method,deposit_account:account.account_name,reference_no:reference||null,notes:notes||null};
  const statements=[
-  assert("EXISTS(SELECT 1 FROM projects WHERE id=? AND project_code=? AND client_name_snapshot IS ?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND account_code=? AND account_name=? AND status='Active' AND currency='BDT') AND NOT EXISTS(SELECT 1 FROM payments WHERE idempotency_key=?)",[project.id,project.project_code,project.client_name_snapshot??null,account.id,account.account_code,account.account_name,key]),
+  assert("EXISTS(SELECT 1 FROM projects WHERE id=? AND project_code=? AND client_name_snapshot IS ?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND account_code=? AND account_name=? AND status='Active' AND currency='BDT') AND NOT EXISTS(SELECT 1 FROM bills WHERE project_id=?) AND NOT EXISTS(SELECT 1 FROM invoices WHERE project_id=?) AND NOT EXISTS(SELECT 1 FROM payments WHERE idempotency_key=?)",[project.id,project.project_code,project.client_name_snapshot??null,account.id,account.account_code,account.account_name,project.id,project.id,key]),
   insert("payments",{id:paymentId,...common,invoice_id:null,created_by:actorId,created_at:at,updated_at:at,payment_for:input.category,income_category:input.category,transaction_type:"Business Income",affects_business_balance:1,approval_status:"Approved",approved_by:actorId,approved_at:at,idempotency_key:key,status:"POSTED",source_created_by:actorId,source_created_at:at,finance_scope:"main",ledger_transaction_id:transactionId,ledger_transaction_code:txCode,ledger_verification_status:"verified",is_legacy_manual:0,invoice_allocated_amount:"0.00",invoice_unallocated_amount:money,invoice_allocation_status:"Unallocated",billing_request_fingerprint:digest,billing_service_targeted:0,billing_bill_targets:"[]",receipt_url:receiptPath}),
   insert("payment_receipts",{id:receiptId,receipt_code:receiptCode,payment_id:paymentId,...common,project_code:project.project_code,client_name_snapshot:project.client_name_snapshot??null,allocated_amount:"0.00",unallocated_amount:money,status:"Issued",verification_token:token,receipt_path:receiptPath,issued_by:actorId,issued_at:at,created_at:at,updated_at:at}),
   {sql:"INSERT INTO transactions(id,transaction_code,transaction_date,transaction_type,source_type,source_id,project_id,account_id,account_snapshot,category,description,debit,credit,reference_no,status,direction,amount,payment_method,source_created_by,source_created_at,created_at,project_code_snapshot,account_code_snapshot,finance_scope,ledger_order) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(MAX(ledger_order),0)+1 FROM transactions",params:[transactionId,txCode,day,"Business Income","PAYMENT",code,project.id,account.id,account.account_name,input.category,notes||"Client advance payment","0.00",money,reference||null,"POSTED","CREDIT",money,input.method,actorId,at,at,project.project_code,account.account_code,"main"]},
@@ -43,7 +47,8 @@ export async function recordAdvancePayment(query,input,project,account,actor,{al
  const existing=async()=>{const r=await query({sql:"SELECT id,payment_code,amount,billing_request_fingerprint FROM payments WHERE idempotency_key=?",params:[plan.key]});const row=r[0]?.results?.[0];if(!row)return null;if(row.billing_request_fingerprint!==plan.fingerprint)throw Error("Submission key belongs to a different payment.");return {paymentId:row.id,paymentCode:row.payment_code,amount:row.amount,replayed:true};};
  if(!rehearse){const row=await existing();if(row)return row;}
  try{
-  await query({batch:rehearse?[...plan.statements,{sql:"INSERT INTO migration_rehearsal_guard(stage,ok) VALUES('rollback',1)"}]:plan.statements});
+  const result=await query({batch:rehearse?[...plan.statements,{sql:"INSERT INTO migration_rehearsal_guard(stage,ok) VALUES('rollback',1)"}]:plan.statements});
+  if(!Array.isArray(result)||result.length!==plan.statements.length||result.some(r=>r.success!==true))throw Error("D1 transaction did not report successful completion.");
  }catch(e){
   if(rehearse){if(!String(e).includes("LANDVIEW_REHEARSAL_INTENTIONAL_ROLLBACK"))throw e;return {rehearsed:true,rolledBack:true};}
   const row=await existing();if(row)return row;throw e;
