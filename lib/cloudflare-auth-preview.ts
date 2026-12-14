@@ -20,3 +20,17 @@ export async function cloudflareAuth(action:string,input:Record<string,unknown>=
  if(!response.ok||j?.success!==true)throw Object.assign(new Error(String(j?.error||"Cloudflare authentication failed.")),{status:response.status});
  return j.data;
 }
+
+export async function readCloudflarePreviewUser(request:import("next/server").NextRequest){
+ if(!cloudflareAuthPreviewEnabled())throw Object.assign(Error("Not found."),{status:404});
+ const accessToken=request.cookies.get(CF_ACCESS_COOKIE)?.value;
+ if(!accessToken)return null;
+ try{const data=await cloudflareAuth("getUser",{accessToken});return data?.authenticated===true?data.user:null;}
+ catch(e){if(Number((e as {status?:number}).status)===401)return null;throw e;}
+}
+export async function requireCloudflarePreviewAdmin(request:import("next/server").NextRequest){
+ const user=await readCloudflarePreviewUser(request);
+ if(!user)throw Object.assign(Error("Cloudflare session expired."),{status:401});
+ if(user.role!=="admin")throw Object.assign(Error("Administrator access required."),{status:403});
+ return user;
+}
