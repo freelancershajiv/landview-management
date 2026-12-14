@@ -689,7 +689,13 @@ function reply(data,status=200) {
 
 async function handleRequest(request,env){
   if(request.method!=="POST")return reply({success:false,error:"Method not allowed."},405);
-  try{await verifyOidc(request.headers.get("authorization"),env);}catch(error){if(error instanceof Error&&error.message==="Key service unavailable.")return reply({success:false,error:"Identity key service unavailable."},502);return reply({success:false,error:"Unauthorized."},401);}
+  try{await verifyOidc(request.headers.get("authorization"),env);}catch(error){
+    const message=error instanceof Error?error.message:"";
+    if(message==="Key service unavailable.")return reply({success:false,error:"Identity key service unavailable."},502);
+    if(message==="Invalid signature or unknown signing key.")return reply({success:false,error:"Signature verification failed."},403);
+    if(["Invalid token header.","Invalid token.","Missing token."].includes(message)||error instanceof SyntaxError)return reply({success:false,error:"Malformed authentication."},400);
+    return reply({success:false,error:"Unauthorized."},401);
+  }
   let input;
   try{const body=await request.text();if(body.length>1048576)throw new Error("Request too large.");input=JSON.parse(body);if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Invalid body.");}catch{return reply({success:false,error:"Invalid request."},400);}
   if(input.action==="health"){
