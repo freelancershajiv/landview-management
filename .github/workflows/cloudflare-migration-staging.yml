@@ -28,3 +28,6 @@ jobs:
 
       - run: node --check cloudflare/migration-staging/financial-planner.mjs
       - run: node --test tests/cloudflare-financial-planner.test.cjs
+
+      - run: node --check cloudflare/migration-staging/payment-fixture.mjs
+      - run: node --test tests/cloudflare-payment-fixture.test.cjs
