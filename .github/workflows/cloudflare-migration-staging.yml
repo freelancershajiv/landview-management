@@ -38,3 +38,8 @@ jobs:
 
       - run: node --check cloudflare/migration-staging/advance-payment.mjs
       - run: node --test tests/cloudflare-advance-payment.test.cjs
+
+      - run: node --check cloudflare/migration-staging/receivable-authority.mjs
+      - run: node --check cloudflare/migration-staging/payment-engine.mjs
+      - run: node --check cloudflare/migration-staging/billing-entrypoint.mjs
+      - run: node --test tests/cloudflare-payment-engine.test.cjs
