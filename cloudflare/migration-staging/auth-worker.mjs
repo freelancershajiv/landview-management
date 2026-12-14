@@ -120,14 +120,15 @@ export async function handleRequest(request,env){
    if(!env.BILLING)return respond(503,null,"Billing service unavailable.");
    return respond(200,await env.BILLING.status());
   }
-  if(["billingOptions","billingQuote","billingSubmit"].includes(input?.action)){
+  if(input?.action==="receiptVerification"){if(!env.BILLING)return respond(503,null,"Billing service unavailable.");try{return respond(200,await env.BILLING.receiptVerification({token:input.token}));}catch{return respond(503,null,"Receipt unavailable.");}}
+  if(["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","billingDocument"].includes(input?.action)){
    if(!env.BILLING)return respond(503,null,"Billing service unavailable.");
    const auth=await authAction({action:"getUser",accessToken:input.accessToken},env.AUTH_DB,now);
    if(auth.status!==200)return respond(401,null,"Invalid session.");
    const verified=await auth.json(),actor=verified.data?.user;
    if(actor?.role!=="admin")return respond(403,null,"Administrator required.");
    try{
-    const data=input.action==="billingOptions"?await env.BILLING.options(actor):input.action==="billingQuote"?await env.BILLING.quote(input.payment,actor):await env.BILLING.submit(input.payment,actor);
+    const data=input.action==="billingOptions"?await env.BILLING.options(actor):input.action==="billingQuote"?await env.BILLING.quote(input.payment,actor):input.action==="billingSubmit"?await env.BILLING.submit(input.payment,actor):input.action==="reliefOptions"?await env.BILLING.reliefOptions(input.payment,actor):input.action==="reliefQuote"?await env.BILLING.reliefQuote(input.payment,actor):input.action==="reliefSubmit"?await env.BILLING.reliefSubmit(input.payment,actor):input.action==="billSubmit"?await env.BILLING.billSubmit(input.payment,actor):await env.BILLING.document(input.payment,actor);
     return respond(200,data);
    }catch{return respond(409,null,"Billing transaction could not be verified. Refresh balances and check payment details.");}
   }
