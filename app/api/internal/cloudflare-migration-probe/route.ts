@@ -1,3 +1,4 @@
+import {loadCloudflareBillingWorkspace} from "@/lib/cloudflare-billing-workspace";
 import {cloudflareAuth,cloudflareAuthPreviewEnabled} from "@/lib/cloudflare-auth-preview";
 import { cloudflareInvoicePreviewEnabled, loadCloudflareInvoicePreview } from "@/lib/cloudflare-invoice-preview";
 import { NextResponse } from "next/server";
@@ -41,7 +42,11 @@ export async function GET() {
   if(cloudflareInvoicePreviewEnabled()){
     try{
       const snapshot=await loadCloudflareInvoicePreview();
-      return result(snapshot.rows.length===snapshot.summary.invoiceCount,cloudflareAuthPreviewEnabled()?"auth-and-invoice-verified":"invoice-snapshot-verified");
+      if(snapshot.rows.length!==snapshot.summary.invoiceCount)return result(false,"invoice-count-mismatch");
+      const integration=await loadCloudflareBillingWorkspace();
+      const invoice=integration.invoiceCenter.summary,report=integration.report.summary;
+      if(invoice.invoiceCount!==snapshot.summary.invoiceCount||invoice.invoiceValue!==snapshot.summary.invoiceValue||invoice.collectibleDue!==snapshot.summary.collectibleDue||integration.receipts.length!==snapshot.receipts.length||report.collectibleDue!==invoice.collectibleDue)return result(false,"integration-reconciliation-failed");
+      return result(true,cloudflareAuthPreviewEnabled()?"auth-invoice-monthly-ledger-verified":"invoice-monthly-ledger-verified");
     }catch{return result(false,"invoice-snapshot-failed");}
   }
   return result(true,"verified");
