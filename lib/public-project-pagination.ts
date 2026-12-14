@@ -1,5 +1,5 @@
-import { getPublicProjectDatabasePage } from "@/lib/public-project-database";
-import { getPublicProjectsForSeo, mapPublicProjectRow, type PublicProjectSeo } from "@/lib/public-projects-server";
+
+import { getPublicProjectsForSeo, type PublicProjectSeo } from "@/lib/public-projects-server";
 
 export type PublicProjectCategoryCount = {
   name: string;
@@ -81,23 +81,5 @@ export async function getPublicProjectPage(input: {
   const query = String(input.query || "").trim().toLowerCase();
   const category = String(input.category || "").trim();
 
-  try {
-    const page = await getPublicProjectDatabasePage({ offset, limit, query, category });
-    const data = await Promise.all(page.data.map(mapPublicProjectRow));
-    return {
-      data,
-      offset: page.offset,
-      limit: page.limit,
-      total: page.total,
-      publishedTotal: page.publishedTotal,
-      hasMore: page.hasMore,
-      categories: page.categories,
-      hasMappedProjects: page.hasMappedProjects,
-    };
-  } catch (error) {
-    console.warn("LAND VIEW database-backed project pagination failed; using compatibility fallback", {
-      message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
-    });
-    return await fallbackPublicProjectPage({ offset, limit, query, category });
-  }
+  return fallbackPublicProjectPage({offset,limit,query,category});
 }

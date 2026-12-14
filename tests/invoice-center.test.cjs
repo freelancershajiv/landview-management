@@ -10,7 +10,7 @@ const helper = read("lib/invoice-reminders.ts");
 const api = read("app/api/billing/invoice-center/route.ts");
 const manual = read("app/api/billing/reminders/route.ts");
 const cron = read("app/api/cron/invoice-reminders/route.ts");
-const page = read("app/admin/finance/invoice-center/page.tsx");
+const page = read("components/billing-invoice-center.tsx");
 
 function compileFunction(source, functionName, nextFunctionName, deps = {}) {
   const start = source.indexOf("export function " + functionName + "(");

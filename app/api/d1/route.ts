@@ -1,0 +1,54 @@
+import {NextRequest,NextResponse} from "next/server";
+import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
+import {liveWorkspace} from "@/lib/d1-workspace";
+export const dynamic="force-dynamic";
+export const runtime="nodejs";
+const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow","X-Landview-Data":"cloudflare-d1"};
+const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers});
+const fail=(error:string,status:number)=>reply({success:false,error},status);
+const cookie=(maxAge:number)=>({httpOnly:true,secure:true,sameSite:"strict" as const,path:"/",maxAge});
+function clear(r:NextResponse){r.cookies.set(access,"",cookie(0));r.cookies.set(refresh,"",cookie(0));return r;}
+function session(r:{user:unknown;accessToken:string;refreshToken?:string;expiresIn:number}){
+ if(!r.user||!/^lvc[ac]_[a-f0-9]{64}$/.test(r.accessToken)||!Number.isFinite(r.expiresIn))throw Error("Session unavailable.");
+ const res=reply({success:true,user:r.user});
+ res.cookies.set(access,r.accessToken,cookie(Math.min(1800,r.expiresIn)));
+ if(r.refreshToken&&/^lvcr_[a-f0-9]{64}$/.test(r.refreshToken))res.cookies.set(refresh,r.refreshToken,cookie(604800));else res.cookies.set(refresh,"",cookie(0));
+ return res;
+}
+function handle(e:unknown){
+ const s=Number((e as {status?:number})?.status);
+ if(s===401)return fail("Check your sign-in details or sign in again.",401);
+ if(s===403)return fail("This account does not have access.",403);
+ if([400,409,429].includes(s))return fail(e instanceof Error?e.message:"Please check your input.",s);
+ return fail("The billing service is unavailable. Refresh before retrying.",503);
+}
+export async function GET(r:NextRequest){
+ const accessToken=sessionToken(r);
+ if(!accessToken)return fail("Sign in to continue.",401);
+ try{
+  const {user}=await d1("getUser",{accessToken});
+  if(r.nextUrl.searchParams.get("view")==="workspace"){
+   const data=user.finance?await liveWorkspace(accessToken):await d1("portal",{accessToken});
+   return reply({success:true,user,data});
+  }
+  return reply({success:true,user});
+ }catch(e){return handle(e);}
+}
+export async function POST(r:NextRequest){
+ const host=r.headers.get("host"),origin=r.headers.get("origin");
+ if(!host||origin!=="https://"+host||host!=="app.landview.com.bd"||!r.headers.get("content-type")?.startsWith("application/json"))return fail("Invalid request origin.",403);
+ if(process.env.VERCEL_ENV!=="production")return fail("Sign-in is available on the live website.",403);
+ const accessToken=sessionToken(r),refreshToken=r.cookies.get(refresh)?.value;
+ try{
+  const body=await r.text(); if(Buffer.byteLength(body)>50000)return fail("Request too large.",413);
+  const input=JSON.parse(body),action=input?.action;
+  if(action==="signIn")return session(await d1(action,{userId:input.userId,password:input.password}));
+  if(action==="clientLogin")return session(await d1(action,{projectId:input.projectId,mobile:input.mobile}));
+  if(action==="refresh")return refreshToken?session(await d1(action,{refreshToken})):fail("Sign in again.",401);
+  if(action==="logout"){await d1(action,{refreshToken,accessToken});return clear(reply({success:true}));}
+  if(action==="changePassword"){await d1(action,{userId:input.userId,password:input.password,newPassword:input.newPassword});return clear(reply({success:true}));}
+  if(!accessToken)return fail("Sign in again.",401);
+  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory"].includes(action))return fail("Unknown action.",400);
+  return reply({success:true,data:await d1(action,{accessToken,payment:input.payment})});
+ }catch(e){return e instanceof SyntaxError?fail("Invalid request.",400):handle(e);}
+}

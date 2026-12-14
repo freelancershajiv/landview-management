@@ -244,13 +244,13 @@ const loadPublicList = unstable_cache(async (): Promise<PublicProjectSeo[]> => {
     });
 
     return await Promise.all(rows.map(mapPublicProjectRow));
-}, ["landview-public-project-list-v1"], { revalidate: 60 });
+}, ["landview-public-project-list-d1-v1"], { revalidate: 60 });
 
 export const getPublicProjectsForSeo = cache(async function getPublicProjectsForSeo(): Promise<PublicProjectSeo[]> {
   try {
     return await loadPublicList();
   } catch (error) {
-    console.warn("LAND VIEW public projects Supabase read failed", {
+    console.warn("LAND VIEW public projects Cloudflare read failed", {
       message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
     });
     return [];

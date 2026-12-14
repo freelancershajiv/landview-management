@@ -1,10 +1,7 @@
-import { cloudflareStagingGateway, cloudflareStagingSelected } from "@/lib/cloudflare-staging-data";
-import { getVercelOidcToken } from "@vercel/oidc";
+import {d1Read} from "@/lib/d1-server";
+
 import { projectBillIncomeCategory } from "@/lib/billing-payment-policy";
 import { mergeRolePermissions } from "@/lib/role-permissions";
-
-const DATA_URL = "https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-data";
-const AUDIENCE = "https://supabase.landview.internal";
 
 type Row = Record<string, any>;
 export type WorkspaceUser = Record<string, unknown> | null | undefined;
@@ -42,19 +39,8 @@ function currentProjectStage(row: Row) {
 }
 
 export async function supabaseGateway(action: string, input: Row = {}, timeoutMs = 15000) {
-  if (cloudflareStagingSelected()) return cloudflareStagingGateway(action, input, timeoutMs);
-  const oidc = await getVercelOidcToken({ audience: AUDIENCE });
-  if (!oidc) throw new Error("Vercel OIDC token is unavailable.");
-  const response = await fetch(DATA_URL, {
-    method: "POST",
-    headers: { authorization: `Bearer ${oidc}`, "content-type": "application/json" },
-    body: JSON.stringify({ action, ...input }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const json = await response.json().catch(() => null);
-  if (!response.ok || !json?.success) throw new Error(String(json?.error || `Supabase data service returned HTTP ${response.status}.`));
-  return json.data;
+  void timeoutMs;
+  return d1Read(action,input);
 }
 
 export async function selectRows(table: string, options: Row = {}) {

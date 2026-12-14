@@ -17,7 +17,7 @@ export async function GET(request:NextRequest){
   try{
     if(!hostAllowed(request))return NextResponse.json({success:false,error:"Not found."},{status:404});
     const data=await getPublicTeamForSeo();
-    return NextResponse.json({success:true,data},{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"supabase"}});
+    return NextResponse.json({success:true,data},{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"cloudflare-d1"}});
   }catch{
     return NextResponse.json({success:false,error:"Unable to load team."},{status:502});
   }

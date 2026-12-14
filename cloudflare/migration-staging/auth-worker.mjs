@@ -136,3 +136,5 @@ export async function handleRequest(request,env){
  }catch{return respond(503,null,"Authentication service temporarily unavailable.");}
 }
 export default {fetch:handleRequest};
+
+export { throttle, hash as tokenHash, token as newToken };
