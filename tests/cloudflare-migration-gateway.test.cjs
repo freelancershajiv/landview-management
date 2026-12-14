@@ -61,3 +61,11 @@ test("Anonymous requests never reach the database", async () => {
   assert.equal(response.status,401);
   assert.equal(queried,false);
 });
+
+test("Documented two-hour preview token lifetime is accepted; longer and expired tokens fail", async () => {
+  const {validateClaims} = await worker;
+  assert.equal(validateClaims({...claims,exp:8200},env,1200),claims.iss);
+  assert.throws(()=>validateClaims({...claims,exp:9000},env,1200));
+  assert.throws(()=>validateClaims({...claims,exp:8200},env,8201));
+  assert.throws(()=>validateClaims({...claims,exp:8200,environment:"production"},env,1200));
+});
