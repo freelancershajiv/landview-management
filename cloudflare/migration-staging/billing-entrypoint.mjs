@@ -32,8 +32,8 @@ export class BillingService extends WorkerEntrypoint{
  async submit(input,actor){
   requireAdmin(actor);
   if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true")throw Error("Payment interface disabled.");
-  const rehearse=this.env.ENABLE_BILLING_WRITES!=="true";
-  return recordPayment(adapter(this.env.INTEGRATION_DB),input,actor,{rehearse,allowWrites:!rehearse});
+  if(this.env.ENABLE_BILLING_WRITES==="true")throw Error("Rehearsal disabled during live writes.");
+  return recordPayment(adapter(this.env.INTEGRATION_DB),input,actor,{rehearse:true});
  }
  async health(){
   if(this.env.ENABLE_PAYMENT_REHEARSAL!=="true"||this.env.ENABLE_BILLING_WRITES==="true")throw Error("Rehearsal health disabled.");
