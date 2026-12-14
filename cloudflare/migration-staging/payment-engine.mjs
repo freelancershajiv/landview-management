@@ -66,20 +66,24 @@ export function planPaymentAllocations(input,context){
  const allocated=chosen.reduce((s,l)=>s+l.take,0n);
  return {chosen,allocated,unallocated:total-allocated,targeted,cap,total};
 }
+async function paymentIdentity(input,base){
+ if(!Array.isArray(input.targets)||input.targets.length>30)throw Error("Invalid bill targets.");
+ const targetKey=input.targets.map(t=>({billId:t.billId,amount:decimal(paisa(t.amount))})).sort((a,b)=>a.billId.localeCompare(b.billId));
+ return {targetKey,key:"cf-payment:"+input.submissionKey,digest:await paymentFingerprint({base:base.fingerprint,targets:targetKey})};
+}
 export async function buildPaymentTransaction(input,context,actor,now=new Date()){
  const base=await prepareAdvancePayment(input,context.project,context.account,actor,now);
  const p=rowFromInsert(base.statements[1],"payments"),r=rowFromInsert(base.statements[2],"payment_receipts"),e=rowFromInsert(base.statements[4],"billing_events");
  const plan=planPaymentAllocations(input,context),{chosen,allocated,unallocated,targeted}=plan;
  const {project,account,revision}=context;
  if(!Number.isSafeInteger(revision)||revision<0)throw Error("Missing billing revision.");
- const targetKey=(targeted?input.targets:[]).map(t=>({billId:t.billId,amount:decimal(paisa(t.amount))})).sort((a,b)=>a.billId.localeCompare(b.billId));
- const key="cf-payment:"+input.submissionKey,digest=await paymentFingerprint({base:base.fingerprint,targets:targetKey});
+ const {targetKey,key,digest}=await paymentIdentity(input,base);
  Object.assign(p,{idempotency_key:key,billing_request_fingerprint:digest,billing_bill_targets:JSON.stringify(targetKey.map(t=>({bill_id:t.billId,amount:t.amount}))),billing_service_targeted:targeted?1:0,invoice_id:chosen.length===1?chosen[0].invoice.id:null,invoice_allocated_amount:decimal(allocated),invoice_unallocated_amount:decimal(unallocated),invoice_allocation_status:allocated===0n?"Unallocated":unallocated===0n?"Allocated":"Partially Allocated"});
  Object.assign(r,{allocated_amount:p.invoice_allocated_amount,unallocated_amount:p.invoice_unallocated_amount});
  e.details=JSON.stringify({paymentId:p.id,receiptId:r.id,transactionId:p.ledger_transaction_id,allocated:p.invoice_allocated_amount,unallocated:p.invoice_unallocated_amount,targets:targetKey});
  const statements=[
   assert("EXISTS(SELECT 1 FROM billing_data_revision WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM projects WHERE id=? AND project_code=? AND client_name_snapshot IS ?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND account_code=? AND account_name=? AND status='Active' AND currency='BDT') AND NOT EXISTS(SELECT 1 FROM payments WHERE idempotency_key=?)",[revision,project.id,project.project_code,project.client_name_snapshot??null,account.id,account.account_code,account.account_name,key]),
-  insert("payments",p),insert("payment_receipts",r),base.statements[3],insert("billing_events",e)
+  insert("payments",p),insert("payment_receipts",r),{...base.statements[3],params:base.statements[3].params.map((v,i)=>i===10?(p.notes||(allocated>0n?"Client billing payment":"Client advance payment")):v)},insert("billing_events",e)
  ];
  const serviceGroups=new Map();
  for(const l of chosen){
@@ -99,9 +103,11 @@ export async function recordPayment(query,input,actor,{rehearse=false,allowWrite
  if(!rehearse&&!allowWrites)throw Error("Billing writes disabled.");
  if(forceStaleRevision&&!rehearse)throw Error("Invalid rehearsal flag.");
  const context=await readPaymentContext(query,input.projectId,input.accountId);
- const plan=await buildPaymentTransaction(input,forceStaleRevision?{...context,revision:context.revision+1}:context,actor,now);
- const existing=async()=>{const result=await query({sql:"SELECT id,payment_code,amount,invoice_allocated_amount,invoice_unallocated_amount,billing_request_fingerprint FROM payments WHERE idempotency_key=?",params:[plan.key]});const r=result[0]?.results?.[0];if(!r)return null;if(r.billing_request_fingerprint!==plan.fingerprint)throw Error("Submission key belongs to another payment.");return {paymentId:r.id,paymentCode:r.payment_code,amount:r.amount,allocated:r.invoice_allocated_amount,unallocated:r.invoice_unallocated_amount,replayed:true};};
+ const base=await prepareAdvancePayment(input,context.project,context.account,actor,now);
+ const identity=await paymentIdentity(input,base);
+ const existing=async()=>{const result=await query({sql:"SELECT id,payment_code,amount,invoice_allocated_amount,invoice_unallocated_amount,billing_request_fingerprint FROM payments WHERE idempotency_key=?",params:[identity.key]});const r=result[0]?.results?.[0];if(!r)return null;if(r.billing_request_fingerprint!==identity.digest)throw Error("Submission key belongs to another payment.");return {paymentId:r.id,paymentCode:r.payment_code,amount:r.amount,allocated:r.invoice_allocated_amount,unallocated:r.invoice_unallocated_amount,replayed:true};};
  if(!rehearse){const row=await existing();if(row)return row;}
+ const plan=await buildPaymentTransaction(input,forceStaleRevision?{...context,revision:context.revision+1}:context,actor,now);
  try{
   const result=await query({batch:rehearse?[...plan.statements,{sql:"INSERT INTO migration_rehearsal_guard(stage,ok) VALUES('rollback',1)"}]:plan.statements});
   if(rehearse)throw Error("CRITICAL: rehearsal did not roll back.");
