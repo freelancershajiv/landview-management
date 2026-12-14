@@ -4,7 +4,6 @@ import "./landview-design-tokens.css";
 import "./theme-colors.css";
 import "./theme-controls.css";
 import type { Metadata } from "next";
-import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import GlobalActionFeedback from "@/components/global-action-feedback";
 import SessionExpiryGuard from "@/components/session-expiry-guard";
@@ -117,7 +116,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SessionExpiryGuard />
         <MobileInteractionGuard />
         <RouteExperienceLoader />
-        <Analytics />
+
         <SpeedInsights />
         <GlobalActionFeedback />
         <script
