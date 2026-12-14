@@ -706,9 +706,46 @@ async function verifyMigrationProbe(request,env,now=Math.floor(Date.now()/1000))
   return crypto.subtle.verify("HMAC",key,bytes(signature),new TextEncoder().encode("landview-migration-probe:v1\n"+stamp+"\nPOST\n/migration-probe"));
 }
 
+
+const INVOICE_SNAPSHOT_COLUMNS = {
+  "projects": "id,project_code,project_name,client_name_snapshot,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone",
+  "bills": "id,project_id,bill_code,billing_category,category,description,unit_price,quantity,amount,discount,net_amount,status,created_via,bill_date,created_at",
+  "invoices": "id,project_id,invoice_code,invoice_no,bill_code,category,amount,status,issue_date,due_date,created_at",
+  "payments": "id,project_id,payment_code,payment_date,amount,status,approval_status,transaction_type,affects_business_balance,payment_for,income_category,service_type,finance_scope,is_legacy_manual,receipt_url,payment_method,reference_no,created_at,billing_service_targeted",
+  "payment_invoice_allocations": "id,payment_id,invoice_id,project_id,allocated_amount",
+  "billing_adjustments": "id,project_id,bill_id,bill_code,adjustment_type,amount,status",
+  "billing_writeoff_log": "id,project_id,billing_category,event_type,amount,effective_date,created_at"
+};
+async function verifyInvoiceSnapshot(request,env,now=Math.floor(Date.now()/1000)){
+  if(typeof env.MIGRATION_INVOICE_READ_KEY!=="string"||!/^[a-f0-9]{64}$/.test(env.MIGRATION_INVOICE_READ_KEY))return false;
+  const stamp=request.headers.get("x-landview-read-time")||"";
+  const signature=request.headers.get("x-landview-read-signature")||"";
+  if(!/^\d{10}$/.test(stamp)||!/^[a-f0-9]{64}$/.test(signature)||Math.abs(now-Number(stamp))>45)return false;
+  const bytes=hex=>Uint8Array.from(hex.match(/../g),s=>parseInt(s,16));
+  const key=await crypto.subtle.importKey("raw",bytes(env.MIGRATION_INVOICE_READ_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  return crypto.subtle.verify("HMAC",key,bytes(signature),new TextEncoder().encode("landview-invoice-snapshot:v1\n"+stamp+"\nPOST\n/migration-invoice-snapshot"));
+}
+async function readInvoiceSnapshot(env){
+  const entries=Object.entries(INVOICE_SNAPSHOT_COLUMNS);
+  const queries=entries.map(([table,columns])=>env.DB.prepare(
+    "SELECT "+columns.split(",").map(identifier).join(",")+" FROM "+identifier(table)+" ORDER BY "+identifier("id")+" ASC LIMIT 5001"
+  ));
+  const result=await env.DB.batch(queries);
+  if(result.length!==entries.length||result.some(r=>!r.success||!Array.isArray(r.results)||r.results.length>5000))throw new Error("Snapshot unavailable or exceeds safe bound.");
+  return Object.fromEntries(entries.map(([table],i)=>[table,convertRows(table,result[i].results)]));
+}
+
 async function handleRequest(request,env){
   if(request.method!=="POST")return reply({success:false,error:"Method not allowed."},405);
   const url=new URL(request.url);
+  if(url.pathname==="/migration-invoice-snapshot"&&!url.search){
+    try{
+      if(!await verifyInvoiceSnapshot(request,env))return reply({success:false,error:"Unauthorized."},401);
+    }catch{return reply({success:false,error:"Unauthorized."},401);}
+    if(env.ENABLE_INVOICE_SNAPSHOT!=="true")return reply({success:false,error:"Snapshot disabled."},403);
+    try{return reply({success:true,data:await readInvoiceSnapshot(env)});}
+    catch{return reply({success:false,error:"Staging invoice snapshot unavailable."},503);}
+  }
   if(url.pathname==="/migration-probe"&&!url.search){
     try{
       if(!await verifyMigrationProbe(request,env))return reply({success:false,error:"Unauthorized."},401);
@@ -738,5 +775,5 @@ async function handleRequest(request,env){
     return reply({success:true,data});
   }catch{return reply({success:false,error:"Staging database query failed."},500);}
 }
-export { compileRead, convertRows, validateClaims, verifyOidc, verifyMigrationProbe, handleRequest };
+export { compileRead, convertRows, validateClaims, verifyOidc, verifyMigrationProbe, verifyInvoiceSnapshot, readInvoiceSnapshot, handleRequest };
 export default { fetch: handleRequest };
