@@ -78,3 +78,24 @@ test("Service request signature covers exact body, timestamp and endpoint",async
  assert.equal((await handleRequest(req(now,sign(now,body)),{ENABLE_AUTH_PREVIEW:"false"})).status,503);
  assert.equal((await handleRequest(new Request("https://fixture.invalid/auth",{method:"POST",body}),{ENABLE_AUTH_PREVIEW:"true",AUTH_PREVIEW_SERVICE_KEY:key})).status,401);
 });
+
+test("Mandatory password change requires correct old password and permits new login",async()=>{
+ const {act,sql,password}=await fixture();
+ const newPassword="New-fixture-password-2026!";
+ assert.equal((await act({action:"changePassword",userId:"employee",password:"wrong",newPassword})).status,401);
+ assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword:"short"})).status,400);
+ assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword})).status,200);
+ assert.equal((await act({action:"signIn",userId:"employee",password})).status,401);
+ assert.equal((await act({action:"signIn",userId:"employee",password:newPassword})).status,200);
+ assert.equal(sql.prepare("SELECT must_change_password FROM auth_credentials WHERE user_key='fixture-change'").get().must_change_password,0);
+ sql.close();
+});
+test("Password change invalidates all earlier sessions",async()=>{
+ const {act,sql,password}=await fixture();
+ const session=(await act({action:"signIn",userId:"admin",password})).body.data;
+ const changed=await act({action:"changePassword",userId:"admin",password,newPassword:"Different-long-fixture-password"});
+ assert.equal(changed.status,200);
+ assert.equal((await act({action:"getUser",accessToken:session.accessToken})).status,401);
+ assert.equal((await act({action:"refresh",refreshToken:session.refreshToken})).status,401);
+ sql.close();
+});
