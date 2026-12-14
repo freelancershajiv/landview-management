@@ -19,6 +19,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: node --check cloudflare/migration-staging/worker.mjs
       - run: node --test tests/cloudflare-migration-gateway.test.cjs
+
+      - run: node --check cloudflare/migration-staging/auth-worker.mjs
+      - run: node --test tests/cloudflare-auth-staging.test.cjs
