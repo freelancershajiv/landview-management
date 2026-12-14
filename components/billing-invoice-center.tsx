@@ -218,7 +218,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
                   <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
                   <td data-mobile-label="Paid">{money(row.allocated)}</td>
                   <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
-                  <td data-mobile-label="Action">{preview?<a target="_blank" rel="noopener noreferrer" href={"/api/cloudflare-auth-preview/document?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>Archive copy</a>:row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
+                  <td data-mobile-label="Action">{preview?<a target="_blank" rel="noopener noreferrer" href={"/api/cloudflare-auth-preview/official-document?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>Document preview</a>:row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
                 </tr>)}</tbody>
               </table></div>
               <p className="ic-relief">Advances applied {money(project.advancesApplied)} · Write-offs {money(project.writeoffTotal)}</p>
