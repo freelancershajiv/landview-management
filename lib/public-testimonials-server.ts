@@ -1,7 +1,6 @@
 import { cache } from "react";
 
-const TESTIMONIALS_URL = "https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-testimonials";
-
+import {selectRows} from "@/lib/supabase-data";
 export type PublicTestimonial = {
   id: string;
   clientName: string;
@@ -21,15 +20,8 @@ function text(value: unknown) {
 
 export const getPublicTestimonials = cache(async function getPublicTestimonials(): Promise<PublicTestimonial[]> {
   try {
-    const response = await fetch(TESTIMONIALS_URL, {
-      method: "GET",
-      headers: { accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8_000),
-    });
-    const json = await response.json().catch(() => null);
-    if (!response.ok || !json?.success || !Array.isArray(json.data)) return [];
-    return json.data.map((row: Record<string, unknown>) => ({
+    const rows=await selectRows("website_testimonials");
+    return rows.map((row: Record<string, unknown>) => ({
       id: text(row.id),
       clientName: text(row.client_name),
       clientRole: text(row.client_role) || undefined,

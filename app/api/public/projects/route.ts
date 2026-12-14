@@ -28,7 +28,7 @@ export async function GET(request:NextRequest){
 
     if (!paginated) {
       const data=await getPublicProjectsForSeo();
-      return NextResponse.json({success:true,data},{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"supabase"}});
+      return NextResponse.json({success:true,data},{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"cloudflare-d1"}});
     }
 
     const page = await getPublicProjectPage({
@@ -52,7 +52,7 @@ export async function GET(request:NextRequest){
         categories:page.categories,
         hasMappedProjects:page.hasMappedProjects,
       },
-    },{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"supabase"}});
+    },{headers:{"Cache-Control":"public, s-maxage=60, stale-while-revalidate=300","X-Landview-Data":"cloudflare-d1"}});
   }catch{
     return NextResponse.json({success:false,error:"Unable to load public projects."},{status:502});
   }

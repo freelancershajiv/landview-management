@@ -23,6 +23,7 @@ export default async function DashboardPage() {
       <LVButtonLink href="/admin/action-center" variant="soft" className="lv-ui-shortcut">Action Center</LVButtonLink>
       <LVButtonLink href="/admin/management-analytics" variant="soft" className="lv-ui-shortcut">Operations Scorecard</LVButtonLink>
       <LVButtonLink href="/admin/website" variant="soft" className="lv-ui-shortcut"><span aria-hidden="true">⌁</span>Website Content</LVButtonLink>
+      {admin && process.env.VERCEL_ENV === "preview" && process.env.LANDVIEW_CLOUDFLARE_INVOICE_PREVIEW === "true" && <LVButtonLink href="/admin/cloudflare-invoice-preview" variant="soft" className="lv-ui-shortcut">Cloudflare Billing Archive</LVButtonLink>}
       {admin && <LVButtonLink href="/admin/system-control" variant="soft" className="lv-ui-shortcut"><span aria-hidden="true">⚙</span>System Control</LVButtonLink>}
     </div>}
     <AdminCommandCenter />

@@ -4,10 +4,12 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const ts=require('typescript');
 const {NextRequest}=require('next/server');
+const routing={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/d1-routing.mjs','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module:routing,exports:routing.exports});
 const moduleProxy={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require,URL,process:{env:{}}});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require:name=>name==="@/lib/d1-routing.mjs"?routing.exports:require(name),URL,process:{env:{}}});
 function route(path,host='www.landview.com.bd',token=''){
- return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`landview_session_v2=${token}`}:{})}}));
+ return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`__Host-landview_access=${token}`}:{})}}));
 }
 test('app public service URLs redirect to canonical website while sessions stay on app',()=>{
  const publicPage=route('/services/structural-design?from=app','app.landview.com.bd');

@@ -1,0 +1,56 @@
+name: Cloudflare migration staging checks
+on:
+  pull_request:
+    paths:
+      - 'cloudflare/migration-staging/**'
+      - 'cloudflare/production/**'
+      - 'tests/cloudflare-live.test.cjs'
+      - 'app/api/d1/**'
+      - 'lib/d1-*.ts'
+      - 'lib/cloudflare-staging-data.ts'
+      - 'lib/supabase-data.ts'
+      - 'tests/cloudflare-migration-gateway.test.cjs'
+      - '.github/workflows/cloudflare-migration-staging.yml'
+  push:
+    branches: [cloudflare-migration-staging]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check cloudflare/migration-staging/worker.mjs
+      - run: node --test tests/cloudflare-migration-gateway.test.cjs
+
+      - run: node --check cloudflare/migration-staging/auth-worker.mjs
+      - run: node --test tests/cloudflare-auth-staging.test.cjs
+
+      - run: node --check cloudflare/migration-staging/financial-planner.mjs
+      - run: node --test tests/cloudflare-financial-planner.test.cjs
+
+      - run: node --check cloudflare/migration-staging/payment-fixture.mjs
+      - run: node --test tests/cloudflare-payment-fixture.test.cjs
+
+      - run: node --test tests/cloudflare-relief-fixture.test.cjs
+
+      - run: node --check cloudflare/migration-staging/actual-schema-rehearsal.mjs
+
+      - run: node --check cloudflare/migration-staging/advance-payment.mjs
+      - run: node --test tests/cloudflare-advance-payment.test.cjs
+
+      - run: node --check cloudflare/migration-staging/receivable-authority.mjs
+      - run: node --check cloudflare/migration-staging/payment-engine.mjs
+      - run: node --check cloudflare/migration-staging/billing-entrypoint.mjs
+      - run: node --test tests/cloudflare-payment-engine.test.cjs
+
+      - run: node --check cloudflare/migration-staging/relief-engine.mjs
+      - run: node --check cloudflare/migration-staging/bill-editor.mjs
+      - run: node --check cloudflare/migration-staging/billing-documents.mjs
+      - run: node --test tests/cloudflare-relief-editor-cutover.test.cjs
+
+      - run: node --test tests/cloudflare-live.test.cjs

@@ -68,7 +68,7 @@ function billingCategory(row: Row): PublicBillingCategoryName {
 }
 
 function activeBill(row: Row) {
-  return !["void", "voided", "cancelled", "canceled", "rejected"].includes(text(row.Status).toLowerCase());
+  return !["draft", "void", "voided", "cancelled", "canceled", "rejected"].includes(text(row.Status).toLowerCase());
 }
 
 function activePayment(row: Row) {
@@ -95,6 +95,11 @@ export async function loadPublicBillingVerification(rawFileId: string): Promise<
   const bills = (Array.isArray(billing?.bills) ? billing.bills : []).filter(activeBill) as Row[];
   const payments = (Array.isArray(billing?.payments) ? billing.payments : []).filter(activePayment) as Row[];
 
+  const [identity]=await selectRows("projects",{select:"id",filters:{project_code:fileId},limit:1});
+  if(!identity?.id)throw Error("Project unavailable.");
+  const canonical=await loadReceivableAuthority({projectId:identity.id});
+  if(!canonical.complete)throw Error("Project records incomplete.");
+  const balances=canonical.projects.get(identity.id);
   const categoryNames: PublicBillingCategoryName[] = ["Engineering Bill", "Supervision Bill", "Other Services Bill"];
   const categories = categoryNames.map((name): PublicBillingCategory => {
     const categoryBills = bills.filter((row) => billingCategory(row) === name);
@@ -108,7 +113,7 @@ export async function loadPublicBillingVerification(rawFileId: string): Promise<
       gross,
       discount,
       paid,
-      due: Math.max(0, gross - discount - paid),
+      due: balances?.[name==="Engineering Bill"?"engineeringDue":name==="Supervision Bill"?"supervisionDue":"otherDue"]??0,
       items: categoryBills.map((row) => ({
         billId: text(row.Bill_ID),
         date: text(row.Bill_Date),

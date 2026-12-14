@@ -21,7 +21,7 @@ function date(value: unknown) {
 
 export default async function VerifyReceiptPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const clean = decodeURIComponent(token || "").replace(/[^A-Za-z0-9]/g, "");
+  const clean = /^(?:[a-zA-Z0-9]{32}|[a-f0-9]{64})$/.test(token||"") ? token : "";
   const receiptPath = clean ? `/verify/receipt/${clean}` : "";
   const payments = receiptPath ? await selectRows("payments", { filters: { receipt_url: receiptPath }, limit: 1 }).catch(() => []) : [];
   const payment = payments[0] as Row | undefined;
@@ -32,7 +32,8 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   }).catch(() => []) : [];
   const storedReceipt = storedReceipts[0] as Row | undefined;
   const paymentStatus = text(payment?.approval_status || payment?.status).toLowerCase();
-  const validReceipt = storedReceipt
+  const validReceipt = payment && storedReceipt
+    && storedReceipt.verification_token===clean && payment.project_id===storedReceipt.project_id && payment.payment_code===storedReceipt.payment_code && Math.abs(num(payment.amount)-num(storedReceipt.amount))<0.009
     && text(storedReceipt.receipt_path) === receiptPath
     && text(storedReceipt.status).toLowerCase() === "issued"
     && !storedReceipt.voided_at

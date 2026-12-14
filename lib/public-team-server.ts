@@ -95,13 +95,13 @@ const loadPublicList = unstable_cache(async (): Promise<PublicTeamMember[]> => {
       Number(a.displayOrder ?? 9999) - Number(b.displayOrder ?? 9999) ||
       cleanPublicTeamText(a.name).localeCompare(cleanPublicTeamText(b.name))
     );
-}, ["landview-public-team-list-v1"], { revalidate: 60 });
+}, ["landview-public-team-list-d1-v1"], { revalidate: 60 });
 
 export const getPublicTeamForSeo = cache(async function getPublicTeamForSeo(): Promise<PublicTeamMember[]> {
   try {
     return await loadPublicList();
   } catch (error) {
-    console.warn("LAND VIEW public team Supabase read failed", {
+    console.warn("LAND VIEW public team Cloudflare read failed", {
       message: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
     });
     return [];
