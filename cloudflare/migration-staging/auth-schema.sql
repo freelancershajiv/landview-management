@@ -38,3 +38,6 @@ CREATE TABLE IF NOT EXISTS auth_login_throttle (
 -- Before connecting an auth worker, implement and test bcrypt verification,
 -- rate limiting, atomic rotating refresh tokens, session revocation, role
 -- and project authorization, password changes/recovery, and legacy login parity.
+
+CREATE TABLE auth_request_nonces (nonce TEXT PRIMARY KEY NOT NULL CHECK(length(nonce)=32), expires_at INTEGER NOT NULL);
+CREATE INDEX auth_request_nonces_expiry ON auth_request_nonces(expires_at);
