@@ -69,9 +69,9 @@ test("Credential changes invalidate old sessions",async()=>{
 });
 test("Service request signature covers exact body, timestamp and endpoint",async()=>{
  const {verifyService,handleRequest}=await worker;
- const key="a1".repeat(32),body=JSON.stringify({action:"getUser",accessToken:"fixture"});
- const sign=(t,b)=>createHmac("sha256",Buffer.from(key,"hex")).update("landview-auth-preview:v1\n"+t+"\nPOST\n/auth\n"+createHash("sha256").update(b).digest("hex")).digest("hex");
- const req=(t,s,b=body)=>new Request("https://fixture.invalid/auth",{method:"POST",headers:{"x-landview-auth-time":String(t),"x-landview-auth-signature":s},body:b});
+ const key="a1".repeat(32),nonce="ab".repeat(16),body=JSON.stringify({action:"getUser",accessToken:"fixture"});
+ const sign=(t,b)=>createHmac("sha256",Buffer.from(key,"hex")).update("landview-auth-preview:v2\n"+t+"\n"+nonce+"\nPOST\n/auth\n"+createHash("sha256").update(b).digest("hex")).digest("hex");
+ const req=(t,s,b=body)=>new Request("https://fixture.invalid/auth",{method:"POST",headers:{"x-landview-auth-time":String(t),"x-landview-auth-nonce":nonce,"x-landview-auth-signature":s},body:b});
  assert.equal(await verifyService(req(now,sign(now,body)),body,{AUTH_PREVIEW_SERVICE_KEY:key},now),true);
  assert.equal(await verifyService(req(now,sign(now,body)),body+" ",{AUTH_PREVIEW_SERVICE_KEY:key},now),false);
  assert.equal(await verifyService(req(now-46,sign(now-46,body)),body,{AUTH_PREVIEW_SERVICE_KEY:key},now),false);
@@ -99,3 +99,5 @@ test("Password change invalidates all earlier sessions",async()=>{
  assert.equal((await act({action:"refresh",refreshToken:session.refreshToken})).status,401);
  sql.close();
 });
+
+test("Signed request replay is denied and connection-only mode rejects login",async()=>{const {db,sql}=await fixture(),{handleRequest}=await worker;const key="b1".repeat(32),stamp=String(Math.floor(Date.now()/1000));const make=(nonce,input)=>{const body=JSON.stringify(input);const sig=createHmac("sha256",Buffer.from(key,"hex")).update("landview-auth-preview:v2\n"+stamp+"\n"+nonce+"\nPOST\n/auth\n"+createHash("sha256").update(body).digest("hex")).digest("hex");return new Request("https://fixture.invalid/auth",{method:"POST",headers:{"x-landview-auth-time":stamp,"x-landview-auth-nonce":nonce,"x-landview-auth-signature":sig},body});};const env={ENABLE_AUTH_PREVIEW:"true",AUTH_PREVIEW_SERVICE_KEY:key,AUTH_DB:db};const n="cd".repeat(16);const input={action:"logout"};assert.equal((await handleRequest(make(n,input),env)).status,503);assert.equal((await handleRequest(make(n,input),env)).status,401);assert.equal((await handleRequest(make("ef".repeat(16),input),{...env,ENABLE_AUTH_LOGIN:"true"})).status,200);assert.equal(sql.prepare("SELECT COUNT(*) n FROM auth_request_nonces").get().n,2);sql.close();});
