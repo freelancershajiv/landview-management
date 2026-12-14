@@ -33,3 +33,5 @@ jobs:
       - run: node --test tests/cloudflare-payment-fixture.test.cjs
 
       - run: node --test tests/cloudflare-relief-fixture.test.cjs
+
+      - run: node --check cloudflare/migration-staging/actual-schema-rehearsal.mjs
