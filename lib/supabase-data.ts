@@ -1,3 +1,4 @@
+import { cloudflareStagingGateway, cloudflareStagingSelected } from "@/lib/cloudflare-staging-data";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { projectBillIncomeCategory } from "@/lib/billing-payment-policy";
 import { mergeRolePermissions } from "@/lib/role-permissions";
@@ -41,6 +42,7 @@ function currentProjectStage(row: Row) {
 }
 
 export async function supabaseGateway(action: string, input: Row = {}, timeoutMs = 15000) {
+  if (cloudflareStagingSelected()) return cloudflareStagingGateway(action, input, timeoutMs);
   const oidc = await getVercelOidcToken({ audience: AUDIENCE });
   if (!oidc) throw new Error("Vercel OIDC token is unavailable.");
   const response = await fetch(DATA_URL, {
