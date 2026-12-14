@@ -50,7 +50,7 @@ test("invoice and receipt tools stay in the selected project",()=>{
 });
 test("dues and reports use one canonical workspace entry and overview loads on demand",()=>{
   const due=read(root+"due-bills/page.tsx");
-  const reports=read(root+"reports/page.tsx");
+  const reports=read("components/billing-financial-reports.tsx");
   const home=read("components/billing-project-jump.tsx");
   assert.match(due,/\/api\/billing\/due-bills/);
   assert.match(due,/\/admin\/billing\/project\?fileId=/);

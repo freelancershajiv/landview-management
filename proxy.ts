@@ -93,7 +93,13 @@ export function proxy(request: NextRequest) {
   const route=liveRoute(path,request.method,appHost);
   if(route==="ignore")return new NextResponse(null,{status:204,headers:{"Cache-Control":"no-store"}});
   if(route==="block")return NextResponse.json({success:false,error:"This endpoint is retired. Reopen LAND VIEW to continue."},{status:410,headers:{"Cache-Control":"no-store"}});
-  if(route==="management")return NextResponse.redirect(new URL("/billing","https://app.landview.com.bd"));
+  if(route==="management")return NextResponse.redirect(new URL(path+request.nextUrl.search,"https://app.landview.com.bd"));
+  function privateRedirect(target:URL){
+    const response=NextResponse.redirect(target);
+    response.headers.set("X-Robots-Tag","noindex, nofollow");
+    response.headers.set("Cache-Control","private, no-store");
+    return response;
+  }
   if(route==="billing"){
     const response=NextResponse.next();
     response.headers.set("X-Robots-Tag","noindex, nofollow, noarchive");
@@ -102,11 +108,17 @@ export function proxy(request: NextRequest) {
     return response;
   }
   if(route!=="pass"){
+    if(/^\/(admin|client|employee|account|projectmanagement)(?:\/|$)/.test(path)&&!request.cookies.get("__Host-landview_access")?.value&&!request.cookies.get("__Host-landview_refresh")?.value){
+      const login=new URL("/login",request.url);
+      login.searchParams.set("next",path);
+      return privateRedirect(login);
+    }
     const target=new URL("/billing",request.url);
+    if(path.startsWith("/client")||request.nextUrl.searchParams.get("next")?.startsWith("/client"))target.searchParams.set("portal","client");
     if(route!=="invoices")target.searchParams.set("tab",route);
     const file=request.nextUrl.searchParams.get("fileId");
     if(file&&/^LV-\d+$/i.test(file))target.searchParams.set("q",file);
-    return NextResponse.redirect(target);
+    return privateRedirect(target);
   }
 
   // Public content has one production URL; keep workspaces on the app host.

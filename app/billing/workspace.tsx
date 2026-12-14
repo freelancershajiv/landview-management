@@ -17,7 +17,7 @@ async function send(action:string,payload:Row={}){
  return j;
 }
 function Login({load,live}:{load:()=>Promise<void>,live:boolean}){
- const [mode,setMode]=useState("staff"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [mode,setMode]=useState(()=>typeof window!=="undefined"&&new URLSearchParams(location.search).get("portal")==="client"?"client":"staff"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  function switchTo(m:string){setMode(m);setError("");setNotice("");}
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return;

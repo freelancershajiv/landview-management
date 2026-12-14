@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'cloudflare/migration-staging/**'
+      - 'cloudflare/production/**'
+      - 'tests/cloudflare-live.test.cjs'
+      - 'app/api/d1/**'
+      - 'lib/d1-*.ts'
       - 'lib/cloudflare-staging-data.ts'
       - 'lib/supabase-data.ts'
       - 'tests/cloudflare-migration-gateway.test.cjs'
@@ -48,3 +52,5 @@ jobs:
       - run: node --check cloudflare/migration-staging/bill-editor.mjs
       - run: node --check cloudflare/migration-staging/billing-documents.mjs
       - run: node --test tests/cloudflare-relief-editor-cutover.test.cjs
+
+      - run: node --test tests/cloudflare-live.test.cjs

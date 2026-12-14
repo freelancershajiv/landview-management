@@ -32,7 +32,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   }).catch(() => []) : [];
   const storedReceipt = storedReceipts[0] as Row | undefined;
   const paymentStatus = text(payment?.approval_status || payment?.status).toLowerCase();
-  const validReceipt = storedReceipt
+  const validReceipt = payment && storedReceipt
     && storedReceipt.verification_token===clean && payment.project_id===storedReceipt.project_id && payment.payment_code===storedReceipt.payment_code && Math.abs(num(payment.amount)-num(storedReceipt.amount))<0.009
     && text(storedReceipt.receipt_path) === receiptPath
     && text(storedReceipt.status).toLowerCase() === "issued"
