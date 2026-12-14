@@ -85,3 +85,25 @@ test("Signed health probe validates MAC and rejects stale or forged requests", a
   assert.equal(response.status,401);
   assert.equal(accessed,false);
 });
+
+test("Invoice snapshot is separately authenticated, read only, and rejects expired or forged signatures", async () => {
+  const {verifyInvoiceSnapshot,handleRequest,readInvoiceSnapshot}=await worker;
+  const {createHmac}=require("node:crypto");
+  const key="b2".repeat(32),now=1800000000;
+  const sign=t=>createHmac("sha256",Buffer.from(key,"hex")).update("landview-invoice-snapshot:v1\n"+t+"\nPOST\n/migration-invoice-snapshot").digest("hex");
+  const request=(t,s)=>new Request("https://fixture.invalid/migration-invoice-snapshot",{method:"POST",headers:{"x-landview-read-time":String(t),"x-landview-read-signature":s}});
+  assert.equal(await verifyInvoiceSnapshot(request(now,sign(now)),{MIGRATION_INVOICE_READ_KEY:key},now),true);
+  assert.equal(await verifyInvoiceSnapshot(request(now,"00".repeat(32)),{MIGRATION_INVOICE_READ_KEY:key},now),false);
+  assert.equal(await verifyInvoiceSnapshot(request(now-46,sign(now-46)),{MIGRATION_INVOICE_READ_KEY:key},now),false);
+  assert.equal(await verifyInvoiceSnapshot(request(now,sign(now)),{MIGRATION_PROBE_KEY:key},now),false);
+  let accessed=false;
+  const denied=await handleRequest(new Request("https://fixture.invalid/migration-invoice-snapshot",{method:"POST"}),{MIGRATION_INVOICE_READ_KEY:key,ENABLE_INVOICE_SNAPSHOT:"true",DB:{batch(){accessed=true;}}});
+  assert.equal(denied.status,401);
+  assert.equal(accessed,false);
+  const queries=[];
+  const fixture={DB:{prepare(sql){queries.push(sql);return sql;},async batch(q){return q.map(()=>({success:true,results:[]}));}}};
+  const snapshot=await readInvoiceSnapshot(fixture);
+  assert.equal(Object.keys(snapshot).length,7);
+  assert.ok(queries.every(q=>q.startsWith("SELECT ")&&q.endsWith("LIMIT 5001")));
+  await assert.rejects(readInvoiceSnapshot({DB:{prepare:sql=>sql,async batch(q){return q.map(()=>({success:true,results:Array(5001).fill({})}));}}}));
+});
