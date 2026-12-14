@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {cloudflareAuth,cloudflareAuthPreviewEnabled,CF_ACCESS_COOKIE,CF_REFRESH_COOKIE} from "@/lib/cloudflare-auth-preview";
 import {loadCloudflareInvoicePreview} from "@/lib/cloudflare-invoice-preview";
+import {loadCloudflareBillingWorkspace} from "@/lib/cloudflare-billing-workspace";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow","X-Landview-Auth":"cloudflare-staging"};
@@ -33,6 +34,10 @@ export async function GET(request:NextRequest){
  try{
   const user=await identity(request);
   if(!user)return error("Cloudflare session expired.",401);
+  if(request.nextUrl.searchParams.get("view")==="workspace"){
+   if(user.role!=="admin")return error("Administrator access required.",403);
+   return reply({success:true,data:await loadCloudflareBillingWorkspace()});
+  }
   if(request.nextUrl.searchParams.get("view")==="invoices"){
    if(user.role!=="admin")return error("Administrator access required.",403);
    return reply({success:true,data:await loadCloudflareInvoicePreview()});
