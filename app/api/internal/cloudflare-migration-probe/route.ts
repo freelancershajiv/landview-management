@@ -1,3 +1,4 @@
+import {cloudflareAuth,cloudflareAuthPreviewEnabled} from "@/lib/cloudflare-auth-preview";
 import { cloudflareInvoicePreviewEnabled, loadCloudflareInvoicePreview } from "@/lib/cloudflare-invoice-preview";
 import { NextResponse } from "next/server";
 import { createHmac } from "node:crypto";
@@ -30,10 +31,17 @@ export async function GET() {
   const p=await response.json().catch(()=>null);
   const ok=p?.success===true&&p?.data?.backend==="cloudflare-d1"&&p?.data?.staging===true&&p?.data?.readOnly===true&&p?.data?.databaseConnected===true&&p?.data?.coreCountsMatch===true;
   if(!ok)return result(false,"worker-response");
+  if(cloudflareAuthPreviewEnabled()){
+    try{
+      const auth=await cloudflareAuth("health");
+      if(auth?.ready!==true)return result(false,"auth-health-failed");
+      try{await cloudflareAuth("getUser",{accessToken:"lvca_"+"0".repeat(64)});return result(false,"auth-invalid-token-accepted");}catch(e){if(Number((e as {status?:number}).status)!==401)return result(false,"auth-invalid-token-check-failed");}
+    }catch{return result(false,"auth-health-failed");}
+  }
   if(cloudflareInvoicePreviewEnabled()){
     try{
       const snapshot=await loadCloudflareInvoicePreview();
-      return result(snapshot.rows.length===snapshot.summary.invoiceCount,"invoice-snapshot-verified");
+      return result(snapshot.rows.length===snapshot.summary.invoiceCount,cloudflareAuthPreviewEnabled()?"auth-and-invoice-verified":"invoice-snapshot-verified");
     }catch{return result(false,"invoice-snapshot-failed");}
   }
   return result(true,"verified");
