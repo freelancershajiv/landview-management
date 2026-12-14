@@ -69,3 +69,19 @@ test("Documented two-hour preview token lifetime is accepted; longer and expired
   assert.throws(()=>validateClaims({...claims,exp:8200},env,8201));
   assert.throws(()=>validateClaims({...claims,exp:8200,environment:"production"},env,1200));
 });
+
+test("Signed health probe validates MAC and rejects stale or forged requests", async () => {
+  const {verifyMigrationProbe,handleRequest} = await worker;
+  const {createHmac} = require("node:crypto");
+  const key="a1".repeat(32), now=1800000000;
+  const sign=t=>createHmac("sha256",Buffer.from(key,"hex")).update("landview-migration-probe:v1\n"+t+"\nPOST\n/migration-probe").digest("hex");
+  const request=(stamp,signature)=>new Request("https://fixture.invalid/migration-probe",{method:"POST",headers:{"x-landview-probe-time":String(stamp),"x-landview-probe-signature":signature}});
+  assert.equal(await verifyMigrationProbe(request(now,sign(now)),{MIGRATION_PROBE_KEY:key},now),true);
+  assert.equal(await verifyMigrationProbe(request(now,"00".repeat(32)),{MIGRATION_PROBE_KEY:key},now),false);
+  assert.equal(await verifyMigrationProbe(request(now-46,sign(now-46)),{MIGRATION_PROBE_KEY:key},now),false);
+  assert.equal(await verifyMigrationProbe(request(now,sign(now)),{},now),false);
+  let accessed=false;
+  const response=await handleRequest(new Request("https://fixture.invalid/migration-probe",{method:"POST"}),{MIGRATION_PROBE_KEY:key,DB:{batch(){accessed=true;}}});
+  assert.equal(response.status,401);
+  assert.equal(accessed,false);
+});
