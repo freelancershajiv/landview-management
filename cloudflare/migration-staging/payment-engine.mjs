@@ -15,7 +15,7 @@ export async function readPaymentContext(query,projectId,accountId){
  const tables=["bills","invoices","payments","payment_invoice_allocations","billing_adjustments","billing_writeoff_log"];
  const response=await query({batch:[
   {sql:"SELECT revision FROM billing_data_revision WHERE id=1"},
-  {sql:"SELECT id,project_code,client_name_snapshot FROM projects WHERE id=?",params:[projectId]},
+  {sql:"SELECT id,project_code,project_name,client_name_snapshot FROM projects WHERE id=?",params:[projectId]},
   {sql:"SELECT id,account_code,account_name,status,currency FROM accounts WHERE id=?",params:[accountId]},
   ...tables.map(t=>read(t,projectId)),
   {sql:"SELECT ii.* FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id WHERE i.project_id=? ORDER BY ii.id LIMIT 5001",params:[projectId]}
