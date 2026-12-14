@@ -1,0 +1,24 @@
+name: Cloudflare migration staging checks
+on:
+  pull_request:
+    paths:
+      - 'cloudflare/migration-staging/**'
+      - 'lib/cloudflare-staging-data.ts'
+      - 'lib/supabase-data.ts'
+      - 'tests/cloudflare-migration-gateway.test.cjs'
+      - '.github/workflows/cloudflare-migration-staging.yml'
+  push:
+    branches: [cloudflare-migration-staging]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check cloudflare/migration-staging/worker.mjs
+      - run: node --test tests/cloudflare-migration-gateway.test.cjs
