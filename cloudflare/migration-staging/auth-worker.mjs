@@ -116,6 +116,21 @@ export async function handleRequest(request,env){
   await env.AUTH_DB.prepare("DELETE FROM auth_request_nonces WHERE nonce IN (SELECT nonce FROM auth_request_nonces WHERE expires_at<=? LIMIT 100)").bind(now).run();
   if(env.ENABLE_AUTH_LOGIN!=="true"&&!["health","getUser"].includes(input?.action))return respond(503,null,"Login preview not enabled.");
   if(input?.action==="changePassword"&&env.ENABLE_AUTH_PASSWORD_CHANGES!=="true")return respond(503,null,"Password changes disabled until cutover.");
+  if(input?.action==="billingStatus"){
+   if(!env.BILLING)return respond(503,null,"Billing service unavailable.");
+   return respond(200,await env.BILLING.status());
+  }
+  if(["billingOptions","billingQuote","billingSubmit"].includes(input?.action)){
+   if(!env.BILLING)return respond(503,null,"Billing service unavailable.");
+   const auth=await authAction({action:"getUser",accessToken:input.accessToken},env.AUTH_DB,now);
+   if(auth.status!==200)return respond(401,null,"Invalid session.");
+   const verified=await auth.json(),actor=verified.data?.user;
+   if(actor?.role!=="admin")return respond(403,null,"Administrator required.");
+   try{
+    const data=input.action==="billingOptions"?await env.BILLING.options(actor):input.action==="billingQuote"?await env.BILLING.quote(input.payment,actor):await env.BILLING.submit(input.payment,actor);
+    return respond(200,data);
+   }catch{return respond(409,null,"Billing transaction could not be verified. Refresh balances and check payment details.");}
+  }
   return await authAction(input,env.AUTH_DB,now);
  }catch{return respond(503,null,"Authentication service temporarily unavailable.");}
 }
