@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
-import {cloudflareAuth,cloudflareAuthPreviewEnabled,CF_ACCESS_COOKIE,CF_REFRESH_COOKIE} from "@/lib/cloudflare-auth-preview";
+import {cloudflareAuth,cloudflareAuthPreviewEnabled,CF_ACCESS_COOKIE,CF_REFRESH_COOKIE,readCloudflarePreviewUser} from "@/lib/cloudflare-auth-preview";
 import {loadCloudflareInvoicePreview} from "@/lib/cloudflare-invoice-preview";
 import {loadCloudflareBillingWorkspace} from "@/lib/cloudflare-billing-workspace";
 export const runtime="nodejs";
@@ -23,16 +23,10 @@ function sameOrigin(request:NextRequest){
  if(!host||!origin)return false;
  return origin==="https://"+host && request.nextUrl.hostname===host;
 }
-async function identity(request:NextRequest){
- const accessToken=request.cookies.get(CF_ACCESS_COOKIE)?.value;
- if(!accessToken)return null;
- try{const data=await cloudflareAuth("getUser",{accessToken});return data?.authenticated===true?data.user:null;}
- catch(e){if(Number((e as {status?:number}).status)===401)return null;throw e;}
-}
 export async function GET(request:NextRequest){
  if(!cloudflareAuthPreviewEnabled())return error("Not found.",404);
  try{
-  const user=await identity(request);
+  const user=await readCloudflarePreviewUser(request);
   if(!user)return error("Cloudflare session expired.",401);
   if(request.nextUrl.searchParams.get("view")==="workspace"){
    if(user.role!=="admin")return error("Administrator access required.",403);
