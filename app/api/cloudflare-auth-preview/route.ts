@@ -47,6 +47,12 @@ export async function POST(request:NextRequest){
   if(Buffer.byteLength(body)>8192)return error("Request too large.",413);
   const input=JSON.parse(body);
   if(!input||typeof input!=="object"||Array.isArray(input))return error("Invalid request.",400);
+  if(["billingOptions","billingQuote","billingSubmit"].includes(input.action)){
+   const accessToken=request.cookies.get(CF_ACCESS_COOKIE)?.value;
+   if(!accessToken)return error("Cloudflare session expired.",401);
+   try{return reply({success:true,data:await cloudflareAuth(input.action,{accessToken,payment:input.payment})});}
+   catch(e){const status=Number((e as {status?:number}).status);return error(status===401?"Cloudflare session expired.":status===403?"Administrator access required.":status===409?"Payment could not be verified. Refresh the project and check your input.":"Billing service unavailable.",[401,403,409].includes(status)?status:503);}
+  }
   if(input.action==="signIn")return session(await cloudflareAuth("signIn",{userId:input.userId,password:input.password}));
   if(input.action==="changePassword"){
    await cloudflareAuth("changePassword",{userId:input.userId,password:input.password,newPassword:input.newPassword});
