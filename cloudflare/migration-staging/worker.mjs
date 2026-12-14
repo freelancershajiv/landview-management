@@ -679,7 +679,18 @@ async function handleRequest(request,env){
   try{await verifyOidc(request.headers.get("authorization"),env);}catch{return reply({success:false,error:"Unauthorized."},401);}
   let input;
   try{const body=await request.text();if(body.length>1048576)throw new Error("Request too large.");input=JSON.parse(body);if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Invalid body.");}catch{return reply({success:false,error:"Invalid request."},400);}
-  if(input.action==="health")return reply({success:true,data:{backend:"cloudflare-d1",staging:true,readOnly:true,productionReady:false}});
+  if(input.action==="health"){
+    try {
+      const tables=["projects","bills","invoices","payments","invoice_items","payment_invoice_allocations"];
+      const expected=[154,931,931,432,931,674];
+      const checks=await env.DB.batch(tables.map(t=>env.DB.prepare("SELECT COUNT(*) AS n FROM "+identifier(t))));
+      const matched=checks.every((r,i)=>r.success&&r.results[0]?.n===expected[i]);
+      return reply({success:matched,data:{backend:"cloudflare-d1",staging:true,readOnly:true,productionReady:false,databaseConnected:true,coreCountsMatch:matched}},matched?200:503);
+    } catch {return reply({success:false,error:"Staging database validation failed."},503);}
+  }
+  // Until end-user authentication and authorization are proven, expose only the
+  // fixed aggregate health probe. No caller can access business records.
+  if(env.ENABLE_STAGING_DATA_READS!=="true")return reply({success:false,error:"Data reads disabled during connectivity validation."},403);
   if(!["selectRows","countRows"].includes(input.action))return reply({success:false,error:"Write operations and RPCs are disabled in migration staging."},501);
   let query;
   try{query=compileRead(input);}catch(error){return reply({success:false,error:error.message},400);}
