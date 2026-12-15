@@ -99,6 +99,7 @@ async function messaging(){
  const s=await setup(),db=s.env.DB;
  db.db.exec("CREATE TABLE employees(employee_code TEXT,status TEXT,phone_number TEXT); INSERT INTO employees VALUES('EMP-0002','Active','01711111111'),('EMP-0004','Active','01744444444');");
  db.db.exec(readFileSync("cloudflare/production/whatsapp.sql","utf8"));
+ db.db.exec(readFileSync("cloudflare/production/whatsapp-erp.sql","utf8"));
  db.db.exec("UPDATE projects SET whatsapp_updates_enabled=1,whatsapp_checked_phone='+8801700000000',whatsapp_number_status='active',whatsapp_number_checked_at='2026-01-01T00:00:00Z'; UPDATE wa_controls SET enabled=1;");
  const {bot,submit,recover,due}=await import("../cloudflare/production/notify.mjs");
  const {cycle}=await import("../whatsapp-service/d1-delivery.mjs");
@@ -415,4 +416,26 @@ test("Phase 4 website lead conversion is atomic and idempotent",async()=>{
  assert.equal(db.db.prepare("SELECT source_lead_id FROM proposals").get().source_lead_id,id);
  assert.equal((await tx.saveProposalTransaction(db,command,actor)).proposalId,saved.proposalId);
  assert.equal(db.db.prepare("SELECT count(*) n FROM proposals").get().n,1);
+});
+
+test("ERP reports use real outbox state and exact submitted text; never requeue sent or uncertain messages",async()=>{
+ const {s,db,run,log,history,post}=await messaging();
+ const {submit}=await import("../cloudflare/production/notify.mjs");
+ const admin=(action,fields={})=>submit(db,{action,actor:"test-admin",...fields});
+ const b=bill(s);await post("billSubmit",b);
+ const row=history()[0];
+ const overview=await admin("erpOverview");assert.equal(overview.counts.find(x=>x.kind==="invoice"&&x.status==="pending").n,1);
+ assert.equal((await admin("erpList",{q:"LV-900"})).items[0].id,row.id);
+ await run();assert.equal(history()[0].status,"sent");
+ const detail=await admin("erpDetail",{id:row.id});assert.equal(detail.body,log[0][1].text);assert.equal(detail.exact,true);
+ assert.ok((await admin("erpRetry",{id:row.id,confirmed:true})).error);
+ for(const action of ["erpPause","erpRetry","erpGroupToggle","erpAccount"]){assert.ok((await admin(action,{enabled:false,confirmed:true,id:row.id})).error);}
+ assert.equal((await admin("erpOverview")).controls.enabled,1);
+ assert.equal((await admin("erpAudit")).items.length,0);
+ assert.equal(history()[0].status,"sent");assert.equal(log.length,1);
+ assert.ok((await submit(db,{action:"erpOverview"})).error);
+});
+
+test("WhatsApp ERP reads cannot start or retry a pending delivery",async()=>{
+ const {s,db,log,history,post}=await messaging();const {submit}=await import("../cloudflare/production/notify.mjs");await post("billSubmit",bill(s));const row=history()[0];const before=JSON.stringify(history());for(const action of ["erpOverview","erpList","erpGroups","erpAudit","erpDetail"])assert.ok(!(await submit(db,{action,actor:"fixture",id:row.id})).error);assert.equal(JSON.stringify(history()),before);assert.equal(log.length,0);assert.ok((await submit(db,{action:"erpRetry",actor:"fixture",id:row.id,confirmed:true})).error);assert.equal(JSON.stringify(history()),before);
 });
