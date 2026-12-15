@@ -63,6 +63,7 @@ test("old bookmarks go directly to Projects and preserve only valid IDs as desti
 
 test("no standalone Workflow route, board, employee tab, dashboard card or active shortcut", () => {
   const surfaces = [
+    "app/login/page.tsx", "app/client/page.tsx", "app/admin/finance/invoices/page.tsx",
     "components/management-shell-v5.tsx", "components/admin-dashboard-clean.tsx",
     "components/project-management-redesign.tsx", "components/linked-work-action.tsx",
     "components/proposal-status-controls.tsx", "components/employee-portal-shell.tsx",
@@ -71,7 +72,7 @@ test("no standalone Workflow route, board, employee tab, dashboard card or activ
     "app/admin/finance/workspace/page.tsx", "app/admin/finance/service-payments/receive-payment.tsx",
   ];
   for (const file of surfaces) {
-    assert.doesNotMatch(read(file), /\/admin\/(?:workflow|project-operations)|\/employee#workflow|\?tab=workflow|\/api\/(?:service-workflow|workflow|employee-workspace)|"Workflow"|>Project Workflow</,file);
+    assert.doesNotMatch(read(file), /\/admin\/(?:workflow|project-operations)|\/employee#workflow|\?tab=workflow|\/api\/(?:service-workflow|workflow|employee-workspace)|"Workflow"|>Project Workflow<|>Workflow\b|No workflow services|Project workflow"/,file);
   }
   for (const path of ["app/admin/projects/[projectId]/layout.tsx", "app/admin/proposals/[proposalId]/page.tsx", "app/admin/projects/[projectId]/lifecycle/page.tsx"]) {
     assert.doesNotMatch(read(path),/LinkedWorkPanel|ProjectTaskCenter|ProjectLifecycleAutoAdvance/);
