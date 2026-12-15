@@ -31,9 +31,10 @@ test("closed navigation is hidden and mobile quick actions are usable", () => {
 test("dashboard quick actions lead to existing private routes", () => {
   const block = dashboard.match(/<nav className="lv-clean-mobile-quick"[\s\S]*?<\/nav>/);
   assert.ok(block, "mobile quick navigation should exist");
-  for (const href of ["/admin/projects/new", "/admin/finance/workspace", "/admin/site-visits", "/admin/todo"]) {
+  for (const href of ["/admin/projects/new", "/admin/finance/workspace", "/admin/site-visits", "/admin/billing/invoice-center"]) {
     assert.ok(block[0].includes('href="' + href + '"'), "missing route " + href);
   }
+  assert.doesNotMatch(block[0], /\/admin\/todo/);
   assert.match(dashboard, /\.lv-clean-mobile-quick\{display:none\}/);
 });
 
