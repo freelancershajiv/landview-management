@@ -19,7 +19,12 @@ test("incomplete ledger and inconsistent receipt fail closed",()=>{
  assert.match(read("lib/project-statement-v43.ts"),/money\(receipt\.amount\)-money\(payment\.amount\)/);
 });
 test("project dashboard opens selected billing and overview uses compact response",()=>{
- assert.match(read("app/admin/projects/[projectId]/page.tsx"),/\/admin\/billing\/project\?fileId=\$\{encodeURIComponent\(projectId\)\}/);
+ const project=read("app/admin/projects/[projectId]/page.tsx");
+ assert.match(project,/const id=p\.project_code/);
+ assert.match(project,/href=\{billingPath\(id\)\}/);
+ assert.match(project,/href=\{billingPath\(id,"invoice-center"\)\}/);
+ const helper=read("app/admin/projects/register-ui.tsx");
+ assert.match(helper,/billingPath=\(id:string,path="project"\)=>"\/admin\/billing\/"\+path\+"\?fileId="\+encodeURIComponent\(id\)/);
  assert.match(read("components/billing-project-jump.tsx"),/reports-v44\?view=summary/);
  assert.match(read("app/api/billing/reports-v44/route.ts"),/get\("view"\) === "summary"/);
 });
