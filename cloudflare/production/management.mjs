@@ -91,7 +91,13 @@ export function compile(q,role){
   const templateUpdate=table==="certificate_templates"&&action==="updateRows"&&
     typeof q.filters?.template_key==="string"&&!!q.filters.template_key&&
     Object.keys(q.changes||{}).every(k=>["label","subject","default_position","statement","active","updated_at","updated_by"].includes(k));
-  requireValid(appendAudit||certificateUpdate||certificateInsert||templateUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
+  const websiteContentUpdate=table==="website_content_settings"&&action==="updateRows"&&role==="admin"&&
+    q.filters?.id==="default"&&Object.keys(q.filters).length===1&&Object.keys(q.inFilters||{}).length===0&&
+    q.changes?.content!==null&&typeof q.changes?.content==="object"&&!Array.isArray(q.changes.content)&&
+    Object.keys(q.changes.content).length>0&&JSON.stringify(q.changes.content).length<=100000&&
+    typeof q.changes?.updated_by==="string"&&q.changes.updated_by.length>0&&q.changes.updated_by.length<=300&&
+    Object.keys(q.changes).every(k=>["content","updated_by"].includes(k));
+  requireValid(appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
     requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
     if(action==="deleteRows"){

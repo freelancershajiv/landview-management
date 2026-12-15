@@ -92,6 +92,11 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+      - name: Cloudflare management routing and permissions regression gate
+        run: node --test tests/cloudflare-management.test.cjs
+
+      - name: ERP event-driven release policy tests
+        run: node --test .github/scripts/erp-phase-release.test.mjs .github/scripts/erp-production-smoke.test.mjs
 
       - name: WhatsApp service syntax
         run: node --check whatsapp-service/server.mjs
