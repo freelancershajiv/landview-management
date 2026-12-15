@@ -205,3 +205,59 @@ export async function convertProposal(db,input,actor){
  await db.batch(batch);
  return {projectId:code,proposalId:p.proposal_code,lifecyclePhase:g.phase,billingLines:plan.lines.length,createdBillingLines:plan.lines.length,billedNet:Number(plan.net),designDeliverables:drawingCount,approvalRequirements:approvalCount,workflowTasks:taskCount,responsibilityTasks:taskCount,supervisionRequired:g.supervision.length>0};
 }
+
+const statuses=new Set(["Draft","Prepared","Sent","Negotiating","Accepted","Rejected","Expired"]);
+function proposalInput(input,p,actor,code,prospectCode,at){
+ const r=input.record;if(!r||typeof r!=="object"||!Array.isArray(input.items)||input.items.length<1||input.items.length>40)fail("Enter 1–40 proposal services.");
+ const name=clean(r.Client_Name,300);if(!name)fail("Client name required.");
+ const rows=[],seen=new Set();
+ for(const [i,item] of input.items.entries()){
+  const service=clean(item.Service,250),category=categories.get(String(item.Category??"").trim().toLowerCase());if(!service||!category||/^3d\b/i.test(service))fail("Invalid or disabled proposal service.");
+  const rate=money(item.Rate??0),qty=money(item.Quantity??1),gross=(rate*qty+50n)/100n,discount=money(item.Discount??0);
+  if(qty<=0n||gross>100000000000n||discount>gross)fail("Invalid proposal rate, quantity or discount.");
+  const itemCode=clean(item.Item_ID,200)||"PI-"+uuid();if(seen.has(itemCode))fail("Duplicate service ID.");seen.add(itemCode);
+  rows.push({item_code:itemCode,proposal_code:code,service,description:nullable(item.Description,2000),quantity:decimal(qty),unit:clean(item.Unit,80)||"Job",rate:decimal(rate),amount:decimal(gross),sort_order:i+1,status:"Active",notes:nullable(item.Notes,2000),category:category==="Engineering Bill"?"Engineering":category==="Supervision Bill"?"Supervision":"Others",taxable:0,created_by:actor.userId,created_at:at,updated_at:at,discount:decimal(discount),net_amount:decimal(gross-discount)});
+ }
+ const gross=rows.reduce((s,r)=>s+paisa(r.amount),0n),explicit=rows.reduce((s,r)=>s+paisa(r.discount),0n),discount=money(r.Discount??0);
+ if(discount<explicit||discount>gross||r.Gross_Amount!==undefined&&money(r.Gross_Amount)!==gross||r.Net_Amount!==undefined&&money(r.Net_Amount)!==gross-discount)fail("Proposal totals do not reconcile.");
+ const validity=Number(r.Validity_Days??30);if(!Number.isInteger(validity)||validity<1||validity>3650)fail("Invalid proposal validity.");
+ const status=p?.status||"Draft";
+ if(!["Draft","Prepared","Sent","Negotiating","Rejected","Expired"].includes(status))fail("Accepted or converted proposals are locked.");
+ const proposal={proposal_code:code,prospect_code:prospectCode,client_name:name,phone:nullable(r.Phone,80),email:nullable(r.Email,300),address:nullable(r.Address,2000),project_title:nullable(r.Project_Title,300),project_location:nullable(r.Project_Location,2000),project_type:nullable(r.Project_Type,200),plot_area:nullable(r.Plot_Area,200),floors:nullable(r.Floors,200),gross_amount:decimal(gross),discount:decimal(discount),net_amount:decimal(gross-discount),validity_days:validity,valid_until:nullable(r.Valid_Until,50),status,assigned_to:nullable(r.Assigned_To,200),notes:nullable(r.Notes,4000),referred_by:nullable(r.Referred_By,300),ref_contact:nullable(r.Ref_Contact,200),updated_at:at};
+ return {proposal,rows};
+}
+export async function saveProposalTransaction(db,input,actor){
+ const r=input?.record,codeInput=clean(r?.Proposal_ID,200);let p=null,items=[];
+ if(codeInput){({p,items}=await load(db,codeInput));if(p.updated_at!==r.Updated_At||p.converted_project_code)fail("Proposal changed or converted. Refresh before editing.");}
+ await allowed(db,actor,p?"proposals.edit":"proposals.create",p);
+ const at=stamp(p?.updated_at),code=p?.proposal_code||await nextCode(db,"proposals","proposal_code","PROP-"+new Date(at).getUTCFullYear()+"-",4),prospectCode=p?.prospect_code||await nextCode(db,"prospective_clients","prospect_code","PC-",4);
+ const {proposal,rows}=proposalInput(input,p,actor,code,prospectCode,at);
+ const batch=p?snapshot(db,p,items):[guard(db,"NOT EXISTS(SELECT 1 FROM proposals WHERE proposal_code=?)",[code])];
+ const prospect=await find(db,"SELECT prospect_code,status FROM prospective_clients WHERE prospect_code=?",prospectCode);
+ const prospectFields={client_name:proposal.client_name,phone:proposal.phone,email:proposal.email,address:proposal.address,source:nullable(r.Source,200),referred_by:proposal.referred_by,ref_contact:proposal.ref_contact,assigned_to:proposal.assigned_to,notes:proposal.notes,updated_at:at};
+ if(prospect){
+  if(String(prospect.status).toLowerCase()==="converted")fail("Converted prospect is locked.");
+  const fields=Object.keys(prospectFields);batch.push(db.prepare("UPDATE prospective_clients SET "+fields.map(k=>k+"=?").join(",")+" WHERE prospect_code=?").bind(...Object.values(prospectFields),prospectCode));
+ }else batch.push(insert(db,"prospective_clients",{prospect_code:prospectCode,...prospectFields,status:"Prospect",created_by:actor.userId,created_at:at}));
+ if(p){
+  const {proposal_code,...changes}=proposal;batch.push(db.prepare("UPDATE proposals SET "+Object.keys(changes).map(k=>k+"=?").join(",")+" WHERE proposal_code=?").bind(...Object.values(changes),code));
+  batch.push(db.prepare("DELETE FROM proposal_items WHERE proposal_code=?").bind(code));
+ }else batch.push(insert(db,"proposals",{...proposal,created_at:at,created_by:actor.userId,entry_source:"Manual",approval_status:"Approved",lifecycle_phase:"Proposal",submitted_role:actor.role}));
+ for(const row of rows){const old=items.find(x=>x.item_code===row.item_code);if(old){row.created_at=old.created_at;row.created_by=old.created_by;}batch.push(insert(db,"proposal_items",row));}
+ batch.push(activity(db,p||proposal,actor,at,p?"Updated":"Created",proposal.status,{serviceCount:rows.length,net:proposal.net_amount}),clearGuard(db));
+ await db.batch(batch);
+ return {proposalId:code};
+}
+export async function proposalStatusTransaction(db,input,actor){
+ const {p,items}=await load(db,input.proposalCode),printing=input.op==="print";if(!printing&&input.op!=="status")fail("Invalid proposal action.");
+ await allowed(db,actor,printing?"proposals.print":"proposals.edit",p);
+ if(input.expectedUpdatedAt&&input.expectedUpdatedAt!==p.updated_at)fail("Proposal changed. Refresh.");
+ if(!printing&&(p.converted_project_code||p.status==="Converted"))fail("Converted proposals cannot be reopened.");
+ const next=printing?["Draft","Prepared"].includes(p.status)?"Sent":p.status:clean(input.status,50);
+ if(!printing&&!statuses.has(next))fail("Invalid proposal status.");
+ if(next==="Accepted")planAcceptedProposal({...p,status:"Accepted"},items);
+ const at=stamp(p.updated_at),batch=snapshot(db,p,items);
+ batch.push(printing?db.prepare("UPDATE proposals SET status=?,last_printed_at=?,updated_at=? WHERE proposal_code=?").bind(next,at,at,p.proposal_code):db.prepare("UPDATE proposals SET status=?,updated_at=? WHERE proposal_code=?").bind(next,at,p.proposal_code));
+ batch.push(activity(db,p,actor,at,printing?"Printed / PDF":"Status",next,{status:next}),clearGuard(db));
+ await db.batch(batch);return {proposalId:p.proposal_code};
+}
