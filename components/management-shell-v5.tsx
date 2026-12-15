@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {ExecutiveIcon,type IconName} from "@/components/executive-identity";
 import DeveloperCreditFooter from "@/components/developer-credit-footer";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -106,6 +107,19 @@ const SIDEBAR: SidebarEntry[] = [
   },
 ];
 
+function executiveNavIcon(label:string):IconName{
+ if(/dashboard/i.test(label))return "grid";
+ if(/new project/i.test(label))return "plus";
+ if(/project management|estimate|ledger|audit/i.test(label))return "chart";
+ if(/project|portfolio/i.test(label))return "folder";
+ if(/billing|accounts|payment|write.off/i.test(label))return "wallet";
+ if(/site visits/i.test(label))return "calendar";
+ if(/employee/i.test(label))return "users";
+ if(/whatsapp|leads/i.test(label))return "message";
+ if(/website/i.test(label))return "building";
+ if(/settings|permission|security/i.test(label))return "settings";
+ return "file";
+}
 const ALL_NAV_ITEMS = SIDEBAR.flatMap((entry) => entry.kind === "link" ? [entry.item] : entry.items);
 
 function roleOf(user?: SessionUser | null) {
@@ -404,19 +418,19 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
             {visibleSidebar.map((entry) => {
               if (entry.kind === "link") {
                 const active = entry.item.href === activeItem?.href;
-                return <Link key={entry.item.href} href={entry.item.href} aria-current={active ? "page" : undefined} className={`lv-nav-direct ${active ? "active" : ""}`} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true">{entry.item.icon}</span><span>{entry.item.label}</span></Link>;
+                return <Link key={entry.item.href} href={entry.item.href} aria-current={active ? "page" : undefined} className={`lv-nav-direct ${active ? "active" : ""}`} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true"><ExecutiveIcon name={executiveNavIcon(entry.item.label)} size={18}/></span><span>{entry.item.label}</span></Link>;
               }
 
               const groupActive = activeGroup === entry.label;
               const open = expandedSection === entry.label;
               return <section key={entry.label} className={`lv-nav-group ${open ? "open" : ""}`} aria-label={entry.label}>
                 <button type="button" className={`lv-nav-group-button ${groupActive ? "active" : ""}`} aria-expanded={open} onClick={() => setExpandedSection((value) => value === entry.label ? "" : entry.label)}>
-                  <span className="nav-icon" aria-hidden="true">{entry.icon}</span><span>{entry.label}</span><span className="lv-nav-chevron" aria-hidden="true">›</span>
+                  <span className="nav-icon" aria-hidden="true"><ExecutiveIcon name={executiveNavIcon(entry.label)} size={18}/></span><span>{entry.label}</span><span className="lv-nav-chevron" aria-hidden="true">›</span>
                 </button>
                 {open && <div className="lv-nav-children">
                   {entry.items.map((item) => {
                     const active = item.href === activeItem?.href;
-                    return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={active ? "active" : ""} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></Link>;
+                    return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={active ? "active" : ""} onClick={() => setMobileOpen(false)}><span className="nav-icon" aria-hidden="true"><ExecutiveIcon name={executiveNavIcon(item.label)} size={17}/></span><span>{item.label}</span></Link>;
                   })}
                 </div>}
               </section>;

@@ -104,3 +104,5 @@ html[data-theme="dark"] :is(.lv8-role-shell){--p8-bg:#111a16;--p8-panel:#19251f;
 .lv8-role-shell :is(#assigned,#invoices,#receipts,#certificates){scroll-margin-top:88px}
 @media(max-width:420px){.lv8-role-shell .p8-top-tools{gap:4px}.lv8-role-shell .p8-secondary{padding:6px 9px}}
 }
+
+@media screen { .lvb:not(.lv8-role-shell){font-family:"Segoe UI",Arial,sans-serif}.lvb .lvb-card{border-radius:9px!important;box-shadow:none!important}.lvb .lvb-card :is(h1,h2,h3){letter-spacing:-.025em}.lvb .lvb-card :is(button,input,select,textarea){border-radius:7px}.lvb .lvb-card .lvb-main,.lvb .lvb-card button[aria-pressed=true]{background:#235641!important;color:#fff!important;border-color:#235641}.lvb .lvb-table th{background:var(--lv-surface-muted,#edf2ec)} }
