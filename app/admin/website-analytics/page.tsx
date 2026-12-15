@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requirePortalCapability } from "@/lib/server-auth";
+import { requirePortalSession } from "@/lib/server-auth";
 import { visitorAnalytics, type VisitorReport, type ReportRow } from "@/lib/visitor-analytics-server";
 export const dynamic="force-dynamic";
 const label:Record<string,string>={page_view:"Page views",phone:"Phone clicks",email:"Email clicks",whatsapp:"WhatsApp clicks",scroll50:"50% scroll",scroll90:"90% scroll",engaged30:"30-second engagement"};
@@ -8,7 +8,7 @@ function Breakdown({title,rows}:{title:string;rows:ReportRow[]}){
  return <section style={{border:"1px solid currentColor",borderRadius:12,padding:16,minWidth:0}}><h2 style={{fontSize:"1rem",marginBottom:12}}>{title}</h2>{rows.length?rows.map(r=><div key={r.label} style={{marginBottom:12}}><div style={{display:"flex",justifyContent:"space-between",gap:8,overflowWrap:"anywhere"}}><span>{label[r.label]||r.label}</span><strong>{r.total.toLocaleString("en-BD")}</strong></div><div aria-hidden="true" style={{height:5,marginTop:5,borderRadius:3,background:"rgba(128,128,128,.15)"}}><div style={{height:5,width:(r.total/max*100)+"%",background:"#21845b",borderRadius:3}}/></div></div>):<p>No recorded events in this period.</p>}</section>
 }
 export default async function WebsiteAnalytics({searchParams}:{searchParams:Promise<{days?:string}>}){
- await requirePortalCapability("public.view");
+ await requirePortalSession(["admin", "manager"]);
  const requested=Number((await searchParams).days);const days=[1,7,30,90].includes(requested)?requested:7;
  let report:VisitorReport|null=null;
  try{report=await visitorAnalytics<VisitorReport>("report",{days});}catch{}
