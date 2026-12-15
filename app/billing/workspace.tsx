@@ -1,6 +1,5 @@
 "use client";
 import {useCallback,useState,useEffect} from "react";
-import ClassicInvoices from "@/components/classic-invoices";
 import InvoiceCenter from "@/components/billing-invoice-center";
 import Reports from "@/components/billing-financial-reports";
 import Notifications from "@/components/d1-notifications";
@@ -93,13 +92,13 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
  async function logout(){setBusy(true);try{await send("logout");setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
  if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
  const docs=["admin","manager"].includes(user.role);
- const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["classic","Classic invoices"],["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
+ const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
  const selected=embedded||(tabs.some(([id])=>id===tab)?tab:"invoices");
  if(embedded&&!tabs.some(([id])=>id===embedded))return <p>This account does not have permission for this action.</p>;
  const invoiceCenter=fixedProjectId&&data.invoiceCenter?{...data.invoiceCenter,rows:data.invoiceCenter.rows.filter((r:Row)=>r.projectCode===fixedProjectId)}:data.invoiceCenter;
  return <main className="lvb lvb-work">{!embedded&&<header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a>{docs&&<a href="/admin">Management dashboard</a>}<span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
  {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>}
  {error&&<p role="alert">{error}</p>}
- {!user.finance?<Portal data={data}/>:selected==="classic"?<ClassicInvoices receipts={data.receipts} projects={data.report.projects} report={data.invoiceCenter} file={fixedProjectId} onRefresh={load} busy={busy}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications initialCode={fixedProjectId}/>:selected==="directory"?<Directory onSave={load} initialType={embedded?(location.pathname.endsWith("/public-testimonials")?"testimonial":"content"):"project"}/>:selected==="payment"?<Payment onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:<InvoiceCenter preview={{live:true,documents:docs,report:invoiceCenter,loading:busy,onRefresh:load}}/>}
+ {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications initialCode={fixedProjectId}/>:selected==="directory"?<Directory onSave={load} initialType={embedded?(location.pathname.endsWith("/public-testimonials")?"testimonial":"content"):"project"}/>:selected==="payment"?<Payment onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:<InvoiceCenter preview={{live:true,documents:docs,receipts:docs?data.receipts:undefined,scoped:!!fixedProjectId,report:invoiceCenter,loading:busy,onRefresh:load}}/>}
  </main>;
 }

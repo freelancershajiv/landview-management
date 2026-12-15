@@ -53,7 +53,6 @@ const SIDEBAR: SidebarEntry[] = [
       { href: "/admin/billing", label: "Billing", icon: "৳", permission: "finance.view" },
       { href: "/admin/accounts", label: "Ledger", icon: "≡", permission: "ledger.view" },
       { href: "/admin/billing/invoice-center", label: "Invoice Center", icon: "▤", permission: "finance.view" },
-      { href: "/admin/billing/invoices", label: "Classic Invoices", icon: "▤", permission: "finance.view" },
       { href: "/admin/billing/writeoffs", label: "Discounts & Write-offs", icon: "৳", permission: "finance.edit" },
       { href: "/admin/billing/bills", label: "Bills", icon: "▧", permission: "finance.edit" },
       { href: "/admin/billing/service-payments", label: "Receive Payment", icon: "৳", permission: "finance.edit" },

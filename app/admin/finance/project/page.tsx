@@ -77,14 +77,14 @@ export default function ProjectBilling(){
           <Link href={`/admin/projects/${encodeURIComponent(data.project.code)}`}>Project dashboard & workflow</Link><Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
           <Link href={link("/payment-lifecycle")}>Payment history & advances</Link>
           <Link href={link("/writeoffs")}>Write-offs & recoveries</Link> 
-          <Link href={link("/invoices")}>Classic Invoices</Link><Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
+          <Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
         </div></details>
       </section>
       <div className="lvb5-kpis" aria-label="Project financial balances">
         {([["Gross billed",gross],["Direct discounts",discount],["Net billed",t.billedNetAfterAdjustments],["Payments received",t.receivedPayments],["Outstanding due",t.amountDue]] as [string,number][]).map(([label,value])=><div key={label} className={"lvb5-kpi"+(label==="Outstanding due"?" lvb5-due":"")}><span>{label}</span><strong>{money(value)}</strong></div>)}
       </div>
       {(t.remainingAdvanceAfterOffsets>0||t.netWriteoffs>0)&&<div className="lvb5-panel lvb5-note">Remaining advance: <strong>{money(t.remainingAdvanceAfterOffsets)}</strong> · Net write-offs: <strong>{money(t.netWriteoffs)}</strong></div>}
-      <div className="lvb5-actions"><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("create")}>Create Bill</button><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("payment")}>Receive Payment</button><button type="button" onClick={()=>setAction("invoice")}>Classic Invoices</button></div>
+      <div className="lvb5-actions"><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("create")}>Create Bill</button><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("payment")}>Receive Payment</button><button type="button" onClick={()=>setAction("invoice")}>Invoice Center</button></div>
       <section className="lvb5-panel">
         <div className="lvb5-tabs" aria-label="Project billing views">{(["services","transactions","documents"] as Tab[]).map(id=><button key={id} type="button" aria-pressed={tab===id} data-lv-button={tab===id?"primary":"secondary"} onClick={()=>setTab(id)}>{id==="services"?"Service bills":id==="transactions"?"Transactions":"Documents"}</button>)}</div>
         {tab==="services"&&<>

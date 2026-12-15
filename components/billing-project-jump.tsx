@@ -50,6 +50,6 @@ export default function BillingProjectJump() {
       <div className="search"><input id="lv-billing5-file" value={entered} onChange={e=>{setEntered(e.target.value);setError("");}} placeholder="e.g. LV-157" autoComplete="off"/><button type="submit" data-lv-button="primary">Open project</button></div>
       {error&&<p role="alert" style={{color:"var(--lv-danger)",marginTop:8}}>{error}</p>}
     </form>
-    <div className="links"><Link href="/admin/billing/invoices">Classic Invoices<small>Print a single invoice, due bill or full statement</small></Link><Link href="/admin/billing/invoice-center">Invoice Center<small>Search all issued invoices</small></Link><Link href="/admin/billing/due-bills">Outstanding dues<small>Find projects with unpaid balances</small></Link><Link href="/admin/billing/reports">Financial reports<small>Review collections and billing totals</small></Link></div>
+    <div className="links"><Link href="/admin/billing/invoice-center">Invoice Center<small>Engineering invoices, due bills, receipts and statements</small></Link><Link href="/admin/billing/due-bills">Outstanding dues<small>Find projects with unpaid balances</small></Link><Link href="/admin/billing/reports">Financial reports<small>Review collections and billing totals</small></Link></div>
   </section>;
 }

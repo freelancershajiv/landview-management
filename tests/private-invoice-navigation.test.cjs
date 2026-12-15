@@ -3,18 +3,16 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const read=path=>fs.readFileSync(path,"utf8");
 
-test("separate invoice tools and D1 document links",()=>{
+test("one invoice center preserves project links and all D1 document actions",()=>{
   const shell=read("components/management-shell-v5.tsx");
   const routes=read("components/management-billing.tsx");
-  const classic=read("components/classic-invoices.tsx");
-  assert.match(shell,/href: "\/admin\/billing\/invoices"/);
-  assert.match(routes,/"invoice-center":"invoices","invoices":"classic","bills":"bill"/);
-  assert.match(routes,/useSearchParams\(\)/);
-  assert.match(classic,/r.projectCode===code/);
-  assert.match(classic,/project.collectibleDue>0.009/);
-  assert.match(classic,/r.status==="review"/);
-  for(const url of ["/api/d1/statement?project=","&due=1","/api/d1/document?kind=","invoice&id=","receipt&id="])assert.ok(classic.includes(url));
-  assert.doesNotMatch(classic,/billing-verification|localStorage|fetch\(/);
+  const center=read("components/billing-invoice-center.tsx");
+  assert.doesNotMatch(shell+routes+center+read("app/billing/workspace.tsx"),/Classic Invoices|ClassicInvoices|embedded="classic"/i);
+  assert.match(routes,/"invoice-center":"invoices","invoices":"invoices"/);
+  assert.match(routes,/fixedProjectId=\{file\}/);
+  for(const url of ["/api/d1/statement?project=","?due=1&project=","?kind=engineering&project=","?kind=invoice&id=","?kind=receipt&id="])assert.ok(center.includes(url),url);
+  assert.match(center,/projectCollectibleDue>0.009/);
+  assert.match(center,/row.status==="review"/);
   assert.doesNotMatch(shell,/role-switch|quickPinStatus|\/admin\/todo|Document Registry/);
 });
 test("management routes preserve host and method restrictions",async()=>{
