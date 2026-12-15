@@ -252,3 +252,38 @@ test("new-project creation supplies the required D1 lifecycle phase for both ID 
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").first().n,4);
  assert.match(source,/insertRows\("projects", \{ \.\.\.baseRow, project_code: code \}\)/);
 });
+
+test("Smart Bill Builder atomically creates independent service bills, preserves subcategory names and replays without duplicates",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const one=bill(s),{next,...base}=one;
+ const p={...base,nextItems:[{...next,smartService:true,unitPrice:"3000",quantity:"2",discount:"1000"},{...next,smartService:true,service:"Structural Design",unitPrice:"4000",quantity:"2",discount:"0"}]};
+ assert.equal((await transact(s.q,"billSubmit",p,actor,true)).rolledBack,true);
+ for(const t of ["bills","invoices","invoice_items","billing_commands","billing_events"])assert.equal(db.prepare("SELECT count(*) n FROM "+t).first().n,0);
+ const bad={...p,submissionKey:randomUUID(),nextItems:[p.nextItems[0],{...p.nextItems[1],discount:"8001"}]};
+ await assert.rejects(transact(s.q,"billSubmit",bad,actor),/Invalid rate/);
+ const mixed={...p,submissionKey:randomUUID(),nextItems:[p.nextItems[0],{...p.nextItems[1],category:"Supervision Bill"}]};
+ await assert.rejects(transact(s.q,"billSubmit",mixed,actor),/Invalid bill batch/);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,0);
+ const result=await transact(s.q,"billSubmit",p,actor);
+ assert.equal(result.count,2);assert.equal(result.net,"13000.00");assert.equal(result.status,"ISSUED");
+ assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
+ await assert.rejects(transact(s.q,"billSubmit",{...p,nextItems:[p.nextItems[0],{...p.nextItems[1],discount:"1"}]},actor),/already used/);
+ for(const t of ["bills","invoices","invoice_items","billing_events"])assert.equal(db.prepare("SELECT count(*) n FROM "+t).first().n,2);
+ assert.equal(db.prepare("SELECT count(*) n FROM billing_commands").first().n,1);
+ assert.equal(db.prepare("SELECT count(*) n FROM migration_rehearsal_guard").first().n,0);
+ const docs=await import("../cloudflare/migration-staging/billing-documents.mjs");
+ const inv=await docs.loadInvoiceDocument(s.q,db.db.prepare("SELECT id FROM invoices WHERE bill_code=?").get(result.bills[0].billCode).id,actor);
+ assert.equal(inv.amount,"5000.00");assert.equal(inv.items[0].service,"Architectural Design");
+ const r=await transact(s.q,"billingSubmit",pay(s),actor);assert.equal(r.allocated,"5000.00");
+});
+test("New supervision subcategories survive draft issuance and existing invoice document lookup",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const p=bill(s);p.next={...p.next,category:"Supervision Bill",service:"Monthly Supervision",status:"Draft",smartService:true};
+ const result=await transact(s.q,"billSubmit",p,actor);
+ const old=db.db.prepare("SELECT id,updated_at FROM bills").get();
+ await transact(s.q,"billSubmit",{...bill(s),kind:"draft_issue",billId:old.id,expectedUpdatedAt:old.updated_at},actor);
+ assert.equal(db.db.prepare("SELECT service_name FROM invoice_items").get().service_name,"Monthly Supervision");
+ assert.equal(db.db.prepare("SELECT status FROM invoices").get().status,"ISSUED");
+ const disabled=bill(s);disabled.next.service="3D Exterior Design";
+ await assert.rejects(transact(s.q,"billSubmit",disabled,actor),/disabled service/);
+});
