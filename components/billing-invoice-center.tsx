@@ -1,5 +1,6 @@
 "use client";
 
+import {billCategories} from "@/lib/bill-categories";
 import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -178,7 +179,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           <summary>More filters{(category !== "all" || fromDate || toDate || onlyProjectDue) && " (active)"}</summary>
           <div className="ic-filterbar">
           <label>Category<select value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="all">All categories</option>{categories.map((name) => <option key={name} value={name}>{name}</option>)}
+            <option value="all">All categories</option>{categories.map((name) => <option key={name} value={name}>{billCategories.find(c=>c.key===name)?.label||name}</option>)}
           </select></label>
           <label>Issued from<input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)}/></label>
           <label>Issued to<input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)}/></label>
@@ -191,7 +192,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           const code = project.projectCode;
           const open = expanded[code] ?? (index === 0 || Boolean(search.trim()));
           const documents = "/admin/billing/invoices?fileId=" + encodeURIComponent(code);
-          const engineering=report.rows.filter(r=>r.projectCode===code&&r.category==="engineering");
+          const projectRows=report.rows.filter(r=>r.projectCode===code);
           const receipts=preview?.live&&preview.documents?preview.receipts?.filter(r=>r.projectCode===code):undefined;
           const reminder = rows.find(row => row.reminderEligible);
           return <section className="ic-project" key={code}>
@@ -201,7 +202,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </button>
               <div className="ic-project-actions">
                 <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
-                {preview?.live&&preview.documents&&<>{engineering.length>0&&(engineering.some(r=>r.status==="review")?<span>Engineering invoice requires review</span>:<a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?kind=engineering&project="+encodeURIComponent(code)}>Engineering invoice</a>)}<a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
+                {preview?.live&&preview.documents&&<><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
                 {preview?.live&&report.remindersEnabled&&reminder&&<button type="button" className="ic-due-action" disabled={Boolean(sending)||notified.includes(code)} onClick={()=>void sendReminder(reminder)}>{sending===code?"Checking…":notified.includes(code)?"Queued this month":"WhatsApp reminder"}</button>}
                 {!preview && project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
                 {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}
@@ -212,6 +213,15 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
                 </div></details>}
               </div>
             </div>
+            {preview?.live&&preview.documents&&<div className="ic-bill-types" role="group" aria-label={code+" category invoices"}>
+              {billCategories.map(({key,label})=>{
+                const items=projectRows.filter(r=>r.category===key);
+                const reason=!items.length?"No bills":items.some(r=>r.status==="review")?"Review required":"";
+                return reason?<span key={key} aria-disabled="true">{label}<small>{reason}</small></span>:
+                  <a key={key} target="_blank" rel="noopener noreferrer" aria-label={code+" · "+label+" · Print or save PDF"}
+                     href={"/api/d1/statement?kind="+key+"&project="+encodeURIComponent(code)}>{label}<span aria-hidden="true">↗</span></a>;
+              })}
+            </div>}
             {open && <>
               {!!receipts?.length&&<details className="ic-filters">
                 <summary>Money receipts ({receipts.length})</summary>
@@ -267,6 +277,13 @@ const styles = String.raw`
 .ic-empty{text-align:center;padding:30px!important;color:var(--lv-text-muted)}
 .ic-footer{padding:14px;font-size:11px;color:var(--lv-text-muted);line-height:1.55}.ic-footer span{display:block;margin-top:5px}
 .ic-error,.ic-notice{border:1px solid var(--lv-border-default);border-radius:9px;padding:12px;font-size:12px;background:var(--lv-surface-muted)}.ic-error{color:var(--lv-danger,#c64747)}
+.ic-bill-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 12px 12px}
+.ic-bill-types>a,.ic-bill-types>span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;min-height:44px;padding:10px 12px;font-size:13px;font-weight:700;border:1px solid var(--lv-border-default);border-radius:8px}
+.ic .ic-bill-types>a{color:var(--lv-brand-text);text-decoration:none;background:var(--lv-surface-panel)}
+.ic-bill-types>a:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
+.ic-bill-types>span{color:var(--lv-text-muted);border-style:dashed}
+.ic-bill-types small{font-weight:400;font-size:11px}
+@media(max-width:760px){.ic-bill-types{grid-template-columns:1fr}}
 @media(max-width:1000px){.ic-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ic-head{align-items:start;flex-direction:column}}
 @media(max-width:650px){
 .ic-project-head,.ic-project-actions{gap:8px}.ic-project-actions{width:100%;justify-content:space-between}.ic-table table{min-width:0}.ic-project .ic-table thead{display:none}.ic-project .ic-table tbody,.ic-project .ic-table tr{display:block}.ic-project .ic-table tr{padding:8px 12px;border-top:1px solid var(--lv-border-default)}.ic-project .ic-table td{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;border:0;padding:4px 0}.ic-project .ic-table td::before{content:attr(data-mobile-label);font-weight:700;color:var(--lv-text-muted)}.ic-project .ic-table td small{width:100%;text-align:right}
