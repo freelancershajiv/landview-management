@@ -205,3 +205,23 @@ test("Project location routes allow only authenticated management methods after 
  assert.equal(r("/api/bangladesh-locations","GET",true),"pass");
  assert.equal(m("/api/login-fast","POST",true),"");
 });
+
+
+test("Non-financial management write routes are exact and host-scoped",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ const methods={"admin/project-reference-images":["POST","DELETE"],"admin/public-portfolio":["POST","PATCH"],"admin/website-curation":["PATCH"],"admin/website-leads":["PATCH"]};
+ for(const [name,enabled] of Object.entries(methods)){
+  const path="/api/"+name;
+  assert.equal(m(path,"GET",true),"controller");
+  for(const method of ["POST","PUT","PATCH","DELETE"]){
+   assert.equal(m(path,method,true),enabled.includes(method)?"controller":"");
+   assert.equal(m(path,method,false),"");
+   assert.equal(r(path,method,false),"block");
+  }
+ }
+ for(const name of ["billing/write","billing/full-revision-v42","admin/todo","admin/website-analytics","cron/invoice-reminders","admin/whatsapp/client"]){
+  assert.equal(m("/api/"+name,"POST",true),"");
+  assert.equal(r("/api/"+name,"POST",true),"block");
+ }
+});
