@@ -10,7 +10,10 @@ test("one invoice center preserves project links and all D1 document actions",()
   assert.doesNotMatch(shell+routes+center+read("app/billing/workspace.tsx"),/Classic Invoices|ClassicInvoices|embedded="classic"/i);
   assert.match(routes,/"invoice-center":"invoices","invoices":"invoices"/);
   assert.match(routes,/fixedProjectId=\{file\}/);
-  for(const url of ["/api/d1/statement?project=","?due=1&project=","?kind=engineering&project=","?kind=invoice&id=","?kind=receipt&id="])assert.ok(center.includes(url),url);
+  for(const url of ["/api/d1/statement?project=","?due=1&project=","?kind=","?kind=invoice&id=","?kind=receipt&id="])assert.ok(center.includes(url),url);
+  const categories=read("lib/bill-categories.ts");
+  for(const label of ["Engineering Bill","Other Services Bill","Supervision Bill"])assert.ok(categories.includes(label));
+  assert.ok(center.includes("billCategories.map"));
   assert.match(center,/projectCollectibleDue>0.009/);
   assert.match(center,/row.status==="review"/);
   assert.doesNotMatch(shell,/role-switch|quickPinStatus|\/admin\/todo|Document Registry/);
