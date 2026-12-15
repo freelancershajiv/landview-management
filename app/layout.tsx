@@ -46,10 +46,10 @@ export const metadata: Metadata = {
     template: "%s | LAND VIEW",
   },
   description:
-    "LAND VIEW Engineers & Architects is an architectural and engineering consultancy in Feni, Bangladesh offering architectural design, structural design, exterior and interior 3D design, electrical and plumbing design, estimate and costing, plan approval, digital survey and soil testing.",
-  applicationName: "LAND VIEW Engineers & Architects",
+    "LAND VIEW Architects & Engineers is an architectural and engineering consultancy in Feni, Bangladesh offering architectural design, structural design, exterior and interior 3D design, electrical and plumbing design, estimate and costing, plan approval, digital survey and soil testing.",
+  applicationName: "LAND VIEW Architects & Engineers",
   keywords: [
-    "LAND VIEW Engineers & Architects",
+    "LAND VIEW Architects & Engineers",
     "architectural design Bangladesh",
     "architectural design company Bangladesh",
     "structural design Bangladesh",
@@ -87,11 +87,11 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_BD",
     url: siteUrl,
-    siteName: "LAND VIEW Engineers & Architects",
+    siteName: "LAND VIEW Architects & Engineers",
     title: "Engineering & Architectural Consultancy in Bangladesh | LAND VIEW",
     description:
       "Architectural design, structural engineering, 3D design and complete building consultancy services in Feni, Bangladesh.",
-    images: [{ url: "/land-view-logo.png", alt: "LAND VIEW Engineers & Architects" }],
+    images: [{ url: "/land-view-logo.png", alt: "LAND VIEW Architects & Engineers" }],
   },
   twitter: {
     card: "summary_large_image",
@@ -123,7 +123,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <GlobalActionFeedback />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: jsonLd({ "@context": "https://schema.org", "@graph": [businessSchema, { "@type": "WebSite", "@id": `${siteUrl}/#website`, url: siteUrl, name: "LAND VIEW Engineers & Architects", publisher: { "@id": `${siteUrl}/#organization` } }] }) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd({ "@context": "https://schema.org", "@graph": [businessSchema, { "@type": "WebSite", "@id": `${siteUrl}/#website`, url: siteUrl, name: "LAND VIEW Architects & Engineers", publisher: { "@id": `${siteUrl}/#organization` } }] }) }}
         />
       </body>
     </html>

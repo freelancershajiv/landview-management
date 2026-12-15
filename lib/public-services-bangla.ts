@@ -2,7 +2,7 @@ export const banglaServiceCopy: Record<string, string> = {
   "LAND VIEW SERVICES · FENI, BANGLADESH": "ল্যান্ড ভিউ সেবাসমূহ · ফেনি, বাংলাদেশ",
   "From first concept to": "প্রথম ধারণা থেকে",
   "construction support.": "নির্মাণে সহায়তা।",
-  "LAND VIEW Engineers & Architects provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.": "আবাসিক ও বাণিজ্যিক ভবনসহ বিভিন্ন প্রকল্পে ল্যান্ড ভিউ স্থাপত্য, কাঠামোগত নকশা ও কারিগরি পরামর্শ দেয়। একটি নির্দিষ্ট সেবা নিতে পারেন অথবা পুরো প্রকল্পের কাজ নিয়ে আলোচনা করতে পারেন।",
+  "LAND VIEW Architects & Engineers provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.": "আবাসিক ও বাণিজ্যিক ভবনসহ বিভিন্ন প্রকল্পে ল্যান্ড ভিউ স্থাপত্য, কাঠামোগত নকশা ও কারিগরি পরামর্শ দেয়। একটি নির্দিষ্ট সেবা নিতে পারেন অথবা পুরো প্রকল্পের কাজ নিয়ে আলোচনা করতে পারেন।",
   "WhatsApp Project Enquiry": "হোয়াটসঅ্যাপে প্রকল্পের বিষয়ে জানতে চান",
   "Explore Projects": "প্রকল্প দেখুন",
   "ONE COORDINATED CONSULTANCY": "সমন্বিত পরামর্শ সেবা",

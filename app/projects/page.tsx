@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/projects" },
   openGraph: {
     title: "LAND VIEW Building Design Projects in Feni & Bangladesh",
-    description: "Explore selected public architecture, engineering and construction-stage projects from LAND VIEW Engineers & Architects.",
+    description: "Explore selected public architecture, engineering and construction-stage projects from LAND VIEW Architects & Engineers.",
     url: "https://www.landview.com.bd/projects",
     type: "website",
   },

@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     keywords: service.keywords,
     alternates: { canonical: url },
-    openGraph: { title: `${title} | LAND VIEW`, description, url, siteName: "LAND VIEW Engineers & Architects", type: "article" },
+    openGraph: { title: `${title} | LAND VIEW`, description, url, siteName: "LAND VIEW Architects & Engineers", type: "article" },
     twitter: { card: "summary_large_image", title: `${title} | LAND VIEW`, description },
     robots: { index: true, follow: true },
   };
