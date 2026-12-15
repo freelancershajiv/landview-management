@@ -6,7 +6,6 @@ import { landViewApi } from "@/lib/api";
 type Row = Record<string, any>;
 
 const accountingUrl = "https://docs.google.com/spreadsheets/d/1E1hCMKn3fGl7LUov1FS60IJNVnZTJUlf6CCO4pFMQw4/edit";
-const APPROVER_CODE = "EMP-0001";
 
 function t(value: any) {
   return String(value ?? "").trim();
@@ -83,34 +82,16 @@ function compareRecentExpenses(a: Row, b: Row) {
   return expenseId(b).localeCompare(expenseId(a), undefined, { numeric: true, sensitivity: "base" });
 }
 
-function currentActorCode(session: any) {
-  return t(
-    session?.user?.employeeCode ||
-      session?.user?.Employee_Code ||
-      session?.user?.employeeId ||
-      session?.user?.Employee_ID ||
-      session?.user?.userId ||
-      session?.user?.User_ID
-  ).toUpperCase();
-}
-
 export default function ExpensesPage() {
   const [rows, setRows] = useState<Row[]>([]);
-  const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      const [expenses, currentSession] = await Promise.all([
-        landViewApi.getErpRecords("expenses"),
-        landViewApi.getSession(),
-      ]);
-      setRows(expenses || []);
-      setSession(currentSession);
+      setRows((await landViewApi.getErpRecords("expenses")) || []);
     } catch (loadError: any) {
       setError(loadError?.message || "Could not load expenses.");
     } finally {
@@ -122,8 +103,6 @@ export default function ExpensesPage() {
     void load();
   }, []);
 
-  const actorCode = currentActorCode(session);
-  const canApprove = actorCode === APPROVER_CODE;
   const sortedRows = useMemo(() => [...rows].sort(compareRecentExpenses), [rows]);
   const pending = useMemo(() => rows.filter((row) => approvalStatus(row).toLowerCase() === "pending"), [rows]);
   const approved = useMemo(() => rows.filter((row) => approvalStatus(row).toLowerCase() === "approved"), [rows]);
@@ -131,39 +110,6 @@ export default function ExpensesPage() {
     pending: pending.reduce((sum, row) => sum + Number(row.Amount || 0), 0),
     approved: approved.reduce((sum, row) => sum + Number(row.Amount || 0), 0),
   };
-
-  async function decide(row: Row, decision: "Approved" | "Rejected") {
-    const id = expenseId(row);
-    if (!id || !canApprove || busy) return;
-
-    let note = "";
-    if (decision === "Rejected") {
-      const entered = window.prompt("Reason for rejecting this expense:", "");
-      if (entered === null) return;
-      note = entered.trim();
-    }
-
-    setBusy(id);
-    setError("");
-    try {
-      const response = await fetch("/api/expenses/approval", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ expenseId: id, decision, note }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        throw new Error(String(result?.error || "Could not update expense approval."));
-      }
-      await load();
-    } catch (decisionError: any) {
-      setError(decisionError?.message || "Could not update expense approval.");
-    } finally {
-      setBusy("");
-    }
-  }
 
   return (
     <div className="expense-page">
@@ -214,7 +160,7 @@ export default function ExpensesPage() {
 
       <div className="approval-rule">
         <strong>Approval authority: EMP-0001 only.</strong>{" "}
-        {canApprove ? "You can approve or reject Pending expenses from this page." : "You can review the records here, but approval controls are reserved for EMP-0001."}
+        Expense records are read-only. Cloudflare approval posting is unavailable.
       </div>
 
       {error && <div className="err">{error}</div>}
@@ -222,7 +168,7 @@ export default function ExpensesPage() {
       <div className="expense-stats">
         <div className="expense-stat"><span>PENDING EMP-0001 APPROVAL</span><strong>{money(totals.pending)}</strong><small>{pending.length} expense(s)</small></div>
         <div className="expense-stat"><span>APPROVED TOTAL</span><strong>{money(totals.approved)}</strong><small>{approved.length} approved</small></div>
-        <div className="expense-stat"><span>RECORDS</span><strong>{rows.length}</strong><small>{canApprove ? "EMP-0001 approval access" : "View-only approval access"}</small></div>
+        <div className="expense-stat"><span>RECORDS</span><strong>{rows.length}</strong><small>View only</small></div>
       </div>
 
       {loading ? (
@@ -245,12 +191,7 @@ export default function ExpensesPage() {
                 <div><strong>{money(row.Amount)}</strong><small>{t(row.Payment_Method)}</small></div>
                 <div><span className={`badge ${stateKey}`}>{state}</span></div>
                 <div>
-                  {canApprove && stateKey === "pending" ? (
-                    <div className="actions">
-                      <button className="approve" disabled={busy === id} onClick={() => void decide(row, "Approved")}>Approve</button>
-                      <button className="reject" disabled={busy === id} onClick={() => void decide(row, "Rejected")}>Reject</button>
-                    </div>
-                  ) : stateKey === "pending" ? (
+                  {stateKey === "pending" ? (
                     <small>Awaiting EMP-0001</small>
                   ) : (
                     <small>{decisionBy ? `${state} by ${decisionBy}` : state}</small>

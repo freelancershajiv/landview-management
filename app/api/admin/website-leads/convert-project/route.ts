@@ -5,7 +5,7 @@ import { roleOf, selectRows, updateRows } from "@/lib/supabase-data";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MANAGE_ROLES = new Set(["admin", "manager"]);
+const MANAGE_ROLES = new Set(["admin"]);
 
 function text(value: unknown, max = 1600) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -20,7 +20,7 @@ function sameOrigin(request: NextRequest) {
 async function requireManager(request: NextRequest) {
   const user = await requireLocalSession(request);
   if (!user) return { error: NextResponse.json({ success: false, error: "Session expired." }, { status: 401 }) };
-  if (!MANAGE_ROLES.has(roleOf(user))) return { error: NextResponse.json({ success: false, error: "Admin or manager access is required." }, { status: 403 }) };
+  if (!MANAGE_ROLES.has(roleOf(user))) return { error: NextResponse.json({ success: false, error: "Only an administrator can convert enquiries." }, { status: 403 }) };
   return { user };
 }
 
@@ -45,6 +45,7 @@ function generatedProjectName(lead: Record<string, any>, proposal?: Record<strin
 }
 
 export async function POST(request: NextRequest) {
+  let createdCode = "";
   try {
     if (!sameOrigin(request)) return NextResponse.json({ success: false, error: "Invalid request origin." }, { status: 403 });
     const auth = await requireManager(request);
@@ -132,6 +133,7 @@ export async function POST(request: NextRequest) {
     }
 
     const projectId = text(projectJson?.data?.Project_ID, 40).toUpperCase();
+    createdCode = projectId;
     if (!projectId) throw new Error("Project was created but its ID was not returned.");
 
     const now = new Date().toISOString();
@@ -157,6 +159,7 @@ export async function POST(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
+    if (createdCode) return NextResponse.json({success:false,error:"Created "+createdCode+" but could not confirm every enquiry link. Do not create it again. Review the existing record."},{status:409});
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not convert lead to project." }, {
       status: 502,
       headers: { "Cache-Control": "no-store" },

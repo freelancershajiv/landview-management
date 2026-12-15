@@ -5,7 +5,7 @@ import { roleOf, selectRows, updateRows } from "@/lib/supabase-data";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MANAGE_ROLES = new Set(["admin", "manager"]);
+const MANAGE_ROLES = new Set(["admin"]);
 const ENGINEERING = new Set([
   "Architectural Design", "Structural Design", "3D Design - Exterior", "3D Design - Interior",
   "Electrical Design", "Fire Safety Design", "Plumbing Design", "Plan Approval Design", "Estimate & Costing", "Design Books",
@@ -24,7 +24,7 @@ function sameOrigin(request: NextRequest) {
 async function requireManager(request: NextRequest) {
   const user = await requireLocalSession(request);
   if (!user) return { error: NextResponse.json({ success: false, error: "Session expired." }, { status: 401 }) };
-  if (!MANAGE_ROLES.has(roleOf(user))) return { error: NextResponse.json({ success: false, error: "Admin or manager access is required." }, { status: 403 }) };
+  if (!MANAGE_ROLES.has(roleOf(user))) return { error: NextResponse.json({ success: false, error: "Only an administrator can convert enquiries." }, { status: 403 }) };
   return { user };
 }
 
@@ -44,6 +44,7 @@ function proposalItems(raw: unknown) {
 }
 
 export async function POST(request: NextRequest) {
+  let createdCode = "";
   try {
     if (!sameOrigin(request)) return NextResponse.json({ success: false, error: "Invalid request origin." }, { status: 403 });
     const auth = await requireManager(request);
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest) {
     }
 
     const proposalId = text(json?.data?.proposal?.Proposal_ID || json?.data?.Proposal_ID || json?.data?.proposal_id, 80).toUpperCase();
+    createdCode = proposalId;
     if (!proposalId) throw new Error("Proposal was created but its ID was not returned.");
 
     const nextStatus = ["New", "Contacted"].includes(text(lead.status, 40)) ? "Qualified" : text(lead.status, 40) || "Qualified";
@@ -118,6 +120,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: { proposalId, existing: false } }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (createdCode) return NextResponse.json({success:false,error:"Created "+createdCode+" but could not confirm every enquiry link. Do not create it again. Review the existing record."},{status:409});
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not convert lead to proposal." }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

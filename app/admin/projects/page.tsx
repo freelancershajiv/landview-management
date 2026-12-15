@@ -5,7 +5,6 @@ import "./projects-register.css";
 import Link from "next/link";
 import { landViewApi, type FinanceSheetData } from "@/lib/api";
 import { ErrorState, LoadingState, PageHeader, pick } from "@/components/lv-ui";
-import { notifyClientProjectStage } from "@/lib/client-project-whatsapp";
 
 type ProjectCategory = "Running" | "Paused" | "Completed" | "Cancelled";
 type StageFilter = "Ongoing" | "Design Stage" | "Approval Stage" | "Supervision / Construction" | "Completed";
@@ -52,14 +51,6 @@ function normalizeProjectId(value: unknown) {
 }
 function truthy(value: unknown) {
   return value === true || ["true", "yes", "1", "on"].includes(String(value || "").trim().toLowerCase());
-}
-function phoneDigits(value: unknown) { return String(value ?? "").replace(/\D/g, ""); }
-function whatsappStatus(project: ProjectRow) {
-  const current = phoneDigits(project.Phone_Number);
-  const checked = phoneDigits(project.WhatsApp_Checked_Phone);
-  if (!current || !checked || current !== checked) return "unknown";
-  const status = String(project.WhatsApp_Number_Status || "unknown").toLowerCase();
-  return ["active", "inactive", "error"].includes(status) ? status : "unknown";
 }
 function currentStageForProject(project: ProjectRow) {
   const design = String(project.Design_Stage_Status || "Pending");
@@ -325,11 +316,7 @@ export default function ProjectsPage() {
         ...(updated as Record<string, unknown>),
         [field]: value,
       } : row));
-      try {
-        await notifyClientProjectStage({ projectId: id, projectName: project.Project_Name, clientName: project.Client_Name, field, value });
-      } catch (notifyError: any) {
-        setError(`Stage saved, but the client WhatsApp update was not delivered: ${notifyError?.message || "WhatsApp delivery failed."}`);
-      }
+
     } catch (e: any) {
       setError(e?.message || ("Could not update " + field.replace(/_Status$/, "").replace(/_/g, " ") + " for " + id + "."));
     } finally {
@@ -368,7 +355,7 @@ export default function ProjectsPage() {
         <input className="projects-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, client, folder, type, location, area or floor" />
       </div>
       <section className="register-shell">
-        <p className="projects-mobile-swipe">Tap a project ID to open its dashboard. Lifecycle and WhatsApp controls are listed with each project.</p>
+        <p className="projects-mobile-swipe">Tap a project ID to open its dashboard. Stage changes are saved without WhatsApp alerts. Manage invoice and payment alerts from each project.</p>
         <div className="register-scroll">
           <table role="table" data-mobile-table="" className="project-table">
             <thead role="rowgroup"><tr role="row"><th role="columnheader">Project</th><th role="columnheader">Type</th><th role="columnheader">Location / Area</th><th role="columnheader" className="wa-cell">WhatsApp</th><th role="columnheader">Design Stage</th><th role="columnheader">Approval Stage</th><th role="columnheader">Supervision / Construction</th><th role="columnheader">Current Stage</th><th role="columnheader">Service team</th><th role="columnheader">Drive</th><th role="columnheader" className="public-cell">Public website</th></tr></thead>

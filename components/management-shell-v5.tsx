@@ -4,7 +4,7 @@ import Link from "next/link";
 import DeveloperCreditFooter from "@/components/developer-credit-footer";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { clearStoredSession, landViewApi, type SessionUser } from "@/lib/api";
+import { clearStoredSession, type SessionUser } from "@/lib/api";
 import { roleDefaultPermissions } from "@/lib/role-permissions";
 
 type PermissionMap = Record<string, boolean>;
@@ -90,7 +90,6 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Website",
     icon: "⌁",
     items: [
-      { href: "/admin/website-analytics", label: "Website Analytics", icon: "⌁", permission: "analytics.view" },
       { href: "/admin/website-leads", label: "Website Leads", icon: "✦", permission: "public.view" },
       { href: "/admin/projects/website-curation", label: "Website Projects", icon: "▣", permission: "public.edit" },
       { href: "/admin/public-testimonials", label: "Testimonials", icon: "❝", permission: "public.view" },
@@ -138,19 +137,6 @@ function currentMatches(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-async function quickPost(action: string, body: Record<string, unknown> = {}) {
-  const response = await fetch("/api/landview", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    cache: "no-store",
-    body: JSON.stringify({ action, ...body }),
-  });
-  const json = await response.json().catch(() => null);
-  if (!response.ok || !json?.success) throw new Error(String(json?.error || json?.message || "Request failed."));
-  return json.data || {};
-}
-
 async function getWorkspaceAccess() {
   const url = new URL("/api/landview", window.location.origin);
   url.searchParams.set("action", "getErpRecords");
@@ -167,8 +153,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   const [mobileOpen, setMobileOpen] = useState(false);
   // null means no explicit preference: Work Types starts expanded across the screen.
   const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null);
-  const [workTypesActive, setWorkTypesActive] = useState(false);
-  const sidebarCollapsed = sidebarPreference ?? workTypesActive;
+  const sidebarCollapsed = sidebarPreference ?? false;
   const [mobileFindOpen, setMobileFindOpen] = useState(false);
   const [pageQuery, setPageQuery] = useState("");
   const [recordSearch, setRecordSearch] = useState<{ query: string; hits: { kind: string; label: string; href: string }[]; partial?: boolean }>({ query: "", hits: [] });
@@ -179,10 +164,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     if (role === "manager") return { all: false, permissions: roleDefaultPermissions("manager") };
     return { all: false, permissions: {} };
   });
-  const [quickConfigured, setQuickConfigured] = useState(false);
-  const [trustedDevice, setTrustedDevice] = useState(false);
-  const [trustedUntil, setTrustedUntil] = useState<number | null>(null);
-  const [quickBusy, setQuickBusy] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
@@ -215,15 +196,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     return () => window.removeEventListener("storage", receiveStorage);
   }, []);
 
-  useEffect(() => {
-    const sync = () => {
-      const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-      setWorkTypesActive(pathname === "/admin/todo" && params.get("tab") === "disciplines");
-    };
-    sync();
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, [pathname]);
+
 
   useEffect(() => {
     const onSidebarRequest = (event: Event) => {
@@ -306,18 +279,11 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   }, [activeItem]);
 
   const routeAllowed = !activeItem || (activeItem.adminOnly ? isAdmin : (all || Boolean(activeItem.permission && permissions[activeItem.permission])));
-  const daysLeft = trustedUntil ? Math.max(1, Math.ceil((trustedUntil - Date.now()) / 86400000)) : 0;
 
   useEffect(() => {
     let cancelled = false;
     if (role === "admin" || role === "manager") {
       void getWorkspaceAccess().then((data) => { if (!cancelled) setAccess(data); }).catch(() => {});
-      void quickPost("quickPinStatus").then((data) => {
-        if (cancelled) return;
-        setQuickConfigured(Boolean(data?.configured));
-        setTrustedDevice(Boolean(data?.trusted));
-        setTrustedUntil(data?.expiresAt ? Number(data.expiresAt) : null);
-      }).catch(() => {});
     }
     return () => { cancelled = true; };
   }, [role]);
@@ -388,61 +354,13 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   }
 
   async function logout() {
-    try { await landViewApi.logout(); } catch {}
-    clearStoredSession();
-    router.replace("/login");
-  }
-
-  async function setupOrLockQuickPin() {
-    if (quickBusy || (!isAdmin && !isManager)) return;
-    if (quickConfigured) {
-      if (!trustedDevice) return window.alert("Trust this device first before using PIN LOCK.");
-      setQuickBusy(true);
-      try {
-        await quickPost("quickLock");
-        clearStoredSession();
-        window.location.replace("/login");
-      } catch (err: any) {
-        window.alert(err?.message || "Could not PIN-lock the workspace.");
-        setQuickBusy(false);
-      }
-      return;
-    }
-    const first = window.prompt("Create your permanent 6-digit Admin PIN:", "");
-    if (first === null) return;
-    if (!/^\d{6}$/.test(first)) return window.alert("Admin PIN must be exactly 6 digits.");
-    const second = window.prompt("Confirm the 6-digit PIN:", "");
-    if (first !== second) return window.alert("PINs did not match.");
-    setQuickBusy(true);
     try {
-      await quickPost("setQuickPin", { pin: first });
-      setQuickConfigured(true);
-      window.alert("PIN created. Use TRUST DEVICE to enable PIN login here.");
-    } catch (err: any) {
-      window.alert(err?.message || "Could not create PIN.");
-    } finally {
-      setQuickBusy(false);
-    }
-  }
-
-  async function toggleTrustedDevice() {
-    if (quickBusy || !quickConfigured) return;
-    setQuickBusy(true);
-    try {
-      if (trustedDevice) {
-        if (!window.confirm("Remove this browser from trusted devices?")) return;
-        await quickPost("untrustDevice");
-        setTrustedDevice(false);
-        setTrustedUntil(null);
-      } else {
-        const data = await quickPost("trustDevice");
-        setTrustedDevice(true);
-        setTrustedUntil(data?.expiresAt ? Number(data.expiresAt) : Date.now() + 7 * 86400000);
-      }
-    } catch (err: any) {
-      window.alert(err?.message || "Could not update trusted-device access.");
-    } finally {
-      setQuickBusy(false);
+      const res=await fetch("/api/d1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),cache:"no-store"});
+      if(!res.ok||!(await res.json()).success)throw Error();
+      clearStoredSession();
+      window.location.replace("/login");
+    } catch {
+      window.alert("Sign-out could not be confirmed. Please retry before leaving this device.");
     }
   }
 
@@ -492,8 +410,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
         <button type="button" ref={mobileFindButtonRef} className="lv-mobile-find-toggle" aria-label={mobileFindOpen ? "Close page search" : "Find a page"} aria-expanded={mobileFindOpen} aria-controls="lv-mobile-page-finder" onClick={() => { setMobileOpen(false); setMobileFindOpen((open) => !open); }}>{mobileFindOpen ? "×" : "⌕"}</button>
         <div className="utility-items">
           <Link href="/admin/account" className="utility-item user-utility" style={{ textDecoration: "none", color: "inherit" }}><div className="utility-avatar">{String(name).slice(0, 1).toUpperCase()}</div><span><small>{roleLabel(role)}</small>{name}</span></Link>
-          {(isAdmin || isManager) && quickConfigured && <button className="utility-logout" onClick={toggleTrustedDevice} disabled={quickBusy}>{trustedDevice ? `TRUSTED ${daysLeft}D` : "TRUST DEVICE"}</button>}
-          {(isAdmin || isManager) && <button className="utility-logout" onClick={setupOrLockQuickPin} disabled={quickBusy}>{quickConfigured ? "PIN LOCK" : "SET PIN"}</button>}
           <button className="utility-logout" onClick={logout}>Sign out</button>
         </div>
         {mobileFindOpen && <div className="lv-mobile-find-panel" id="lv-mobile-page-finder" role="search" aria-label="Find pages and records">
@@ -547,8 +463,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
               <summary><span>Account & security</span><span aria-hidden="true">⌄</span></summary>
               <div className="lv-mobile-drawer-account-actions">
                 {(isAdmin || isManager) && <Link href="/admin/account" onClick={() => setMobileOpen(false)}>My Account</Link>}
-                {(isAdmin || isManager) && quickConfigured && <button type="button" onClick={toggleTrustedDevice} disabled={quickBusy}>{trustedDevice ? `Trusted device · ${daysLeft} days` : "Trust this device"}</button>}
-                {(isAdmin || isManager) && <button type="button" onClick={setupOrLockQuickPin} disabled={quickBusy}>{quickConfigured ? "PIN lock" : "Set PIN"}</button>}
                 <button type="button" onClick={logout}>Sign out</button>
               </div>
             </details>

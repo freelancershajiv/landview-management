@@ -10,7 +10,8 @@ type Project = {
 const money = (n:number) => "৳" + n.toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
 const open = {target:"_blank",rel:"noopener noreferrer"} as const;
 
-export default function ClassicInvoices({report,projects,file,onRefresh,busy}:{
+export default function ClassicInvoices({report,projects,file,onRefresh,busy,receipts}:{
+  receipts:{projectCode:string;receiptId:string;receiptCode:string;paymentDate:string;amount:number}[];
   report:InvoiceCenterReport; projects:Project[]; file?:string; onRefresh:()=>void; busy:boolean;
 }) {
   const [query,setQuery]=useState("");
@@ -26,6 +27,7 @@ export default function ClassicInvoices({report,projects,file,onRefresh,busy}:{
   const term=query.trim().toLowerCase();
   const list=projects.filter(p=>[p.projectCode,p.projectName,p.client].some(v=>v?.toLowerCase().includes(term)));
   const project=projects.find(p=>p.projectCode===code);
+  const payments=receipts.filter(r=>r.projectCode===code);
   const rows=report.rows.filter(r=>r.projectCode===code);
   const selected=rows.find(r=>r.invoiceCode===wanted.get("invoice")&&r.billCode===wanted.get("bill"));
   const statement="/api/d1/statement?project="+encodeURIComponent(code);
@@ -64,6 +66,9 @@ export default function ClassicInvoices({report,projects,file,onRefresh,busy}:{
           <td>{r.status==="review"||!r.invoiceId?"Review required":<a {...open} href={"/api/d1/document?kind=invoice&id="+encodeURIComponent(r.invoiceId)}>Print invoice</a>}</td>
         </tr>)}</tbody>
       </table></div>}
+      {payments.length>0&&<details><summary>Payment receipts ({payments.length})</summary>
+        {payments.map(r=><p key={r.receiptId}><a {...open} href={"/api/d1/document?kind=receipt&id="+encodeURIComponent(r.receiptId)}>{r.receiptCode}</a> · {r.paymentDate} · {money(r.amount)}</p>)}
+      </details>}
     </>}
   </section>;
 }

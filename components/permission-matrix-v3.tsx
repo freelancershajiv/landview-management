@@ -81,34 +81,6 @@ export default function PermissionMatrixV3() {
     finally { setSaving(""); }
   }
 
-  async function changeStaffRole(user: Row, nextRole: "employee" | "manager") {
-    const userId = text(user.User_ID || user.userId);
-    const employeeId = text(user.Employee_ID || user.employeeId);
-    const currentRole = role(user);
-    const name = text(user.Name || user.name) || employeeId || userId;
-    if (!userId || (currentRole !== "employee" && currentRole !== "manager")) return;
-    if (!employeeId) return setError(`${name} is not linked to an employee record, so the staff role cannot be changed here.`);
-    if (currentRole === nextRole) return;
-
-    const nextLabel = nextRole === "manager" ? "Manager" : "Employee";
-    if (!window.confirm(`${nextRole === "manager" ? "Promote" : "Demote"} ${name} (${employeeId}) to ${nextLabel}?`)) return;
-
-    setSaving(`role:${userId}`); setError(""); setNotice(""); setResetResult(null);
-    try {
-      const response = await fetch("/api/admin/user-role", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ userId, role: nextRole }),
-      });
-      const result = await response.json().catch(() => null) as { success?: boolean; error?: string } | null;
-      if (!response.ok || !result?.success) throw new Error(String(result?.error || `Role update failed with HTTP ${response.status}.`));
-      setNotice(`${name} is now ${nextLabel}. The new authority applies on the next session refresh or sign-in.`);
-      await load();
-    } catch (err: any) { setError(err?.message || "Could not update this staff role."); }
-    finally { setSaving(""); }
-  }
-
   async function createAccount(event: React.FormEvent) {
     event.preventDefault(); setError(""); setNotice(""); setResetResult(null);
     const name = form.Name.trim(), username = form.Username.trim(), password = form.Password;
@@ -169,14 +141,11 @@ export default function PermissionMatrixV3() {
       const userId = text(user.User_ID || user.userId); const userRole = role(user); const isOpen = expanded === userId; const defaults = roleDefaultPermissions(userRole);
       const employeeId = text(user.Employee_ID || user.employeeId);
       const template = ROLE_TEMPLATE_SUMMARIES.find((item) => item.role === userRole);
-      const roleChanging = saving === `role:${userId}`;
       return <section className="user-card" key={userId || text(user.Username)}>
         <div className="user-head" role="button" tabIndex={0} onClick={() => setExpanded(isOpen ? "" : userId)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setExpanded(isOpen ? "" : userId); }}>
           <div className="user-id"><strong>{text(user.Name || user.name) || userId}</strong><small>{userId} · {text(user.Username || user.username)}{employeeId ? ` · ${employeeId}` : ""}</small></div>
           <div className="user-actions" onClick={(e) => e.stopPropagation()}>
             <span className={`role-pill ${userRole}`}>{roleLabel(userRole)}</span>
-            {userRole === "employee" && employeeId && <button type="button" className="rbac-action role-change" disabled={roleChanging} onClick={() => void changeStaffRole(user, "manager")}>{roleChanging ? "Updating…" : "Promote to Manager"}</button>}
-            {userRole === "manager" && employeeId && <button type="button" className="rbac-action role-change" disabled={roleChanging} onClick={() => void changeStaffRole(user, "employee")}>{roleChanging ? "Updating…" : "Demote to Employee"}</button>}
             <button type="button" className="rbac-action secondary" disabled={saving === `reset:${userId}`} onClick={() => void resetPassword(user)}>{saving === `reset:${userId}` ? "Resetting…" : "Reset password"}</button>
             {userRole !== "admin" && <button type="button" className="rbac-action danger" disabled={saving === `delete:${userId}`} onClick={() => void deleteAccount(user)}>{saving === `delete:${userId}` ? "Deleting…" : "Delete"}</button>}
           </div>
