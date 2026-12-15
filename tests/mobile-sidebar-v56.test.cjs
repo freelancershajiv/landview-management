@@ -37,7 +37,7 @@ test("Management mobile width is consistent across widths and desktop stays unch
   assert.match(adminMobile, /width:min\(88vw,320px\) !important/);
   assert.match(adminMobile, /border-radius:0 16px 16px 0 !important/);
   assert.match(adminMobile, /@media screen and \(min-width:901px\)/);
-  assert.match(admin, /@media screen and \(min-width:901px\)\{[\s\S]*?\.primary-nav-inner\{position:relative/);
+  assert.match(read("app/private-theme.css"), /@media screen and \(min-width:901px\)\{[\s\S]*?\.primary-nav-inner\{position:relative/);
   assert.match(adminMobile, /@media \(prefers-reduced-motion:reduce\) and \(max-width:900px\)/);
   assert.equal(adminMobile.split("{").length, adminMobile.split("}").length, "CSS blocks unbalanced");
 });

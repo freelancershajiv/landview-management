@@ -95,20 +95,13 @@ const SIDEBAR: SidebarEntry[] = [
   },
   {
     kind: "group",
-    label: "Management",
-    icon: "◎",
-    items: [
-      { href: "/admin/audit-log", label: "Audit Log", icon: "≣", adminOnly: true },
-    ],
-  },
-  {
-    kind: "group",
     label: "Settings & Access",
     icon: "⚙",
     items: [
       { href: "/admin/access", label: "Permissions", icon: "⚿", adminOnly: true },
       { href: "/admin/compliance", label: "Compliance", icon: "✓", adminOnly: true },
       { href: "/admin/security", label: "Security", icon: "◆", adminOnly: true },
+      { href: "/admin/audit-log", label: "Audit Log", icon: "≣", adminOnly: true },
       { href: "/admin/whatsapp", label: "WhatsApp", icon: "●", permission: "dashboard.view" },
     ],
   },
@@ -358,30 +351,8 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     }
   }
 
-  const navStyles = `
-    .admin-mobile-account{display:none}
-    .lv-nav-direct{display:grid!important;grid-template-columns:26px 1fr!important;align-items:center!important;gap:8px!important;min-height:44px!important;padding:0 12px!important;text-decoration:none!important;border-radius:8px!important;color:inherit!important;font-size:12px!important;font-weight:850!important;letter-spacing:.02em!important}
-    .lv-nav-direct:hover,.lv-nav-direct.active{background:var(--lv-brand-soft)!important;color:var(--lv-brand-text)!important}
-    .lv-nav-stack{display:grid;gap:5px;width:100%}
-    .lv-nav-group{display:grid;gap:3px}
-    .lv-nav-group-button{width:100%;min-height:44px;display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;font:inherit;font-size:12px;font-weight:850;cursor:pointer}
-    .lv-nav-group-button:hover,.lv-nav-group-button.active{background:var(--lv-brand-soft);color:var(--lv-brand-text)}
-    .lv-nav-group-button .nav-icon{font-size:16px}.lv-nav-chevron{font-size:11px;transition:transform .16s ease}.lv-nav-group.open .lv-nav-chevron{transform:rotate(90deg)}
-    .lv-nav-children{display:grid;gap:2px;padding:2px 0 6px 22px}
-    .lv-nav-children>a{min-height:38px;display:grid;grid-template-columns:24px 1fr;align-items:center;gap:7px;padding:0 10px;border-radius:7px;color:inherit;text-decoration:none;font-size:11.5px;font-weight:760}
-    .lv-nav-children>a:hover,.lv-nav-children>a.active{background:var(--lv-brand-soft);color:var(--lv-brand-text)}
-    .sidebar-footer-account{display:flex;align-items:center;gap:10px;padding:8px;border-radius:9px;color:inherit;text-decoration:none}.sidebar-footer-account:hover{background:var(--lv-brand-soft)}
-    @media screen and (min-width:901px){.portal-admin .primary-nav{visibility:visible!important;pointer-events:auto!important}.portal-admin .mobile-nav-overlay{display:none!important}}
-    /* Desktop keeps its legacy sidebar geometry. The mobile scroll region is
-       owned by admin-mobile-v5.css, without contradictory overflow rules. */
-    @media screen and (min-width:901px){
-      .primary-nav{position:relative;z-index:90;overflow:visible!important}
-      .primary-nav-inner{position:relative;z-index:91;display:grid;gap:4px;overflow:visible!important;padding:3px 0}
-    }
-  `;
 
   return <div className={`admin-shell tmg-shell portal-admin${sidebarCollapsed ? " lv-sidebar-collapsed" : ""}`}>
-    <style dangerouslySetInnerHTML={{ __html: navStyles }} />
     <a className="portal-skip" href="#workspace-content">Skip to workspace</a>
     <header className="masthead">
       {mobileOpen && <button type="button" tabIndex={-1} aria-label="Close navigation overlay" className="mobile-nav-overlay" onClick={() => { setMobileOpen(false); menuButtonRef.current?.focus(); }} />}
