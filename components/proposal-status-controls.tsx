@@ -57,7 +57,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
     return () => { live = false; };
   }, [proposalId]);
 
-  const full = role === "admin" || role === "manager";
+  const full = role === "admin";
   const canEdit = full || Boolean(permissions["proposals.edit"]);
   const canConvert = full || Boolean(permissions["proposals.convert"]);
   const status = String(bundle?.proposal?.Status || "Draft");

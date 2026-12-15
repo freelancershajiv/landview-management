@@ -1,7 +1,8 @@
 // Phase 4 D1 proposal transactions. All financial and project writes use guarded batches.
 import {paisa,decimal} from "../migration-staging/financial-planner.mjs";
-import {responsibilityTasksForService} from "./proposal-task-templates.mjs";
-const fail=message=>{throw Error(message);};
+import {canonicalProjectService,responsibilityTasksForService,taskKeyPart} from "./proposal-task-templates.mjs";
+export class ProposalTransactionError extends Error {}
+const fail=message=>{throw new ProposalTransactionError(message);};
 const active=row=>!["cancelled","canceled","inactive","void","voided"].includes(String(row.status??"").trim().toLowerCase());
 const str=(v,max=200)=>typeof v==="string"&&v.trim()===v&&v.length>0&&v.length<=max?v:fail("Invalid proposal identifier.");
 const money=v=>{if(v===null||v===undefined||v==="")fail("Missing proposal amount.");const n=paisa(String(v));if(n<0n||n>100000000000n)fail("Invalid proposal amount.");return n;};
@@ -114,15 +115,13 @@ async function nextCode(db,table,col,prefix,width){
  return prefix+String(n).padStart(width,"0");
 }
 const stages={design:"Design Stage",approval:"Approval Stage",supervision:"Supervision / Construction Stage"};
-const serviceAliases=[
- ["Architectural Design",/architect/i],["Structural Design",/structural/i],["Electrical Design",/electrical/i],["Fire Safety Design",/fire safety design|fire design/i],["Plumbing Design",/plumbing/i],["Plan Approval Design",/plan approval design|approval design/i],["Estimate & Costing",/estimat|costing/i],["Design Books",/design books?/i],["Re-Design Fees",/re.?design/i],
- ["Municipality Land NOC",/land noc/i],["Fire Service Approval",/fire service approval|fire approval/i],["District Vetting Committee Approval",/district vetting/i],["Municipality Approval Contract",/municipality approval|municipal approval|municipality file pass|plan pass/i],["Soil Test",/soil test|soil investigation/i],["Digital Survey",/digital survey|land survey|measurement survey/i]
-];
+
 function groupOf(line){
- const service=line.category==="Supervision Bill"?"Site Supervision":serviceAliases.find(x=>x[1].test(line.service))?.[0]||line.service;
+ const canonical=canonicalProjectService(line.service)||line.service;
+ const service=line.category==="Supervision Bill"?"Site Supervision":canonical==="Municipality Approval"?"Municipality Approval Contract":canonical;
  const type=service==="Municipality Approval Contract"?"municipality":line.category==="Engineering Bill"?"engineering":"other";
  const stage=line.category==="Supervision Bill"?stages.supervision:/approval|land noc/i.test(service)&&line.category!=="Engineering Bill"?stages.approval:stages.design;
- const serviceKey=key(service);if(!serviceKey)fail("Unsupported service key.");
+ const serviceKey=taskKeyPart(service);if(!serviceKey)fail("Unsupported service key.");
  return {service,serviceKey,type,stage,category:line.category};
 }
 function projectPlan(plan){
@@ -165,7 +164,7 @@ export async function convertProposal(db,input,actor){
  const flags={public_display:0,public_display_order:0,record_type:"project",site_geofence_radius_m:150,public_map_enabled:0,public_map_precision:"approximate",website_featured:0,website_featured_order:0,whatsapp_updates_enabled:0,whatsapp_number_status:"unknown",whatsapp_group_updates_enabled:0,project_management_enabled:0,legacy_import:0};
  const stageStatus=(rows,stage)=>!rows.length?"Completed":g.phase===stage?"In Progress":"Pending";
  const projectName=p.project_title||clientName;
- batch.push(insert(db,"projects",{id:pid,project_code:code,client_id:cid,project_name:projectName,client_name_snapshot:clientName,phone_number_snapshot:p.phone??null,client_email_snapshot:p.email??null,client_address_snapshot:p.address??null,project_type:p.project_type??null,location:p.project_location??null,location_tag:p.location_tag??null,project_area_text:p.plot_area??null,number_of_stories_text:p.floors??null,start_date:p.start_date||day,design_bill:decimal(g.rows.filter(x=>x.category==="Engineering Bill").reduce((s,x)=>s+x.net,0n)),notes:"Converted from "+p.proposal_code+(p.notes?"\n"+p.notes:""),reclassified_proposal_code:p.proposal_code,referred_by:p.referred_by??null,ref_contact:p.ref_contact??null,design_stage_status:stageStatus(g.design,stages.design),approval_stage_status:stageStatus(g.approval,stages.approval),supervision_stage_status:stageStatus(g.supervision,stages.supervision),lifecycle_phase:g.phase,lifecycle_changed_at:at,lifecycle_changed_by:actor.userId,source_lead_id:p.source_lead_id??null,source_lead_code:p.source_lead_code??null,...flags,created_at:at,updated_at:at}));
+ batch.push(insert(db,"projects",{id:pid,project_code:code,client_id:cid,project_name:projectName,client_name_snapshot:clientName,phone_number_snapshot:p.phone??null,client_email_snapshot:p.email??null,client_address_snapshot:p.address??null,project_type:p.project_type??null,location:p.project_location??null,location_tag:p.location_tag??null,project_area_text:p.plot_area??null,number_of_stories_text:p.floors??null,start_date:p.start_date||day,design_bill:decimal(g.rows.filter(x=>x.category==="Engineering Bill").reduce((s,x)=>s+x.net,0n)),notes:"Converted from "+p.proposal_code+(p.notes?"\n"+p.notes:""),reclassified_proposal_code:p.proposal_code,referred_by:p.referred_by??null,ref_contact:p.ref_contact??null,design_stage_status:stageStatus(g.design,stages.design),approval_stage_status:stageStatus(g.approval,stages.approval),supervision_stage_status:stageStatus(g.supervision,stages.supervision),lifecycle_phase:g.phase,lifecycle_changed_at:at,lifecycle_changed_by:actor.userId,source_lead_id:p.source_lead_id??null,source_lead_code:p.source_lead_code??null,site_visit_date:p.site_visit_date??null,site_latitude:p.site_latitude??null,site_longitude:p.site_longitude??null,site_location_accuracy_m:p.site_location_accuracy_m==null?null:String(p.site_location_accuracy_m),site_location_captured_at:p.site_location_captured_at??null,division:p.division??null,district:p.district??null,upazila_thana:p.upazila_thana??null,local_body_type:p.local_body_type??null,local_body_name:p.local_body_name??null,ward_no:p.ward_no??null,village_area:p.village_area??null,road_holding:p.road_holding??null,mouza:p.mouza??null,jl_no:p.jl_no??null,dag_no:p.dag_no??null,khatian_no:p.khatian_no??null,site_notes:p.site_notes??null,...flags,created_at:at,updated_at:at}));
  if(assignee)batch.push(insert(db,"project_employees",{project_id:pid,employee_id:assignee.id,assignment_role:"Responsible",active:1,assigned_at:at}));
  batch.push(insert(db,"project_contracts",{id:contract,project_id:pid,project_code:code,proposal_code:p.proposal_code,status:"Active",original_gross:plan.gross,contract_discount:plan.discount,contract_net:plan.net,source:"D1 Proposal Conversion",created_by:actor.userId,created_at:at,updated_at:at}));
  let taskCount=0,drawingCount=0,approvalCount=0;
@@ -173,12 +172,15 @@ export async function convertProposal(db,input,actor){
   const sid=uuid(),base={project_id:pid,project_code:code,service_name:row.service,service_key:row.serviceKey,billing_category:row.category},net=decimal(row.net);
   batch.push(insert(db,"project_contract_services",{id:sid,contract_id:contract,...base,proposal_item_code:row.lines.length===1?row.lines[0].itemCode:null,workflow_type:row.type,contract_gross:decimal(row.gross),contract_discount:decimal(row.discount),contract_net:net,start_gate:"None",release_gate:"Fully Paid",active:1,billing_model:row.category==="Supervision Bill"?"event":"fixed",start_gate_value:"0",release_gate_value:"0",created_at:at,updated_at:at}));
   batch.push(insert(db,"project_service_workflows",{id:uuid(),...base,workflow_type:row.type,status:"Working",net_amount:net,paid_amount:"0.00",activated_at:at,updated_by:actor.userId,created_at:at,updated_at:at}));
+  let percentageUsed=0n;
   for(const [i,line] of row.lines.entries()){
+   const share=i===row.lines.length-1?10000n-percentageUsed:paisa(line.gross)*10000n/row.gross;percentageUsed+=share;
+   const percentage=String(share/10000n)+"."+String(share%10000n).padStart(4,"0");
    const bid=uuid(),bc="BILL-"+uuid().replaceAll("-","").toUpperCase(),inv=uuid(),ic="INV-"+bc,mid=uuid(),event="proposal:"+p.proposal_code+":"+line.itemCode,description="["+line.category+"] "+line.service;
    // Full agreed amount is issued once. Milestone is already invoiced; never schedule another bill for it.
    batch.push(insert(db,"bills",{id:bid,bill_code:bc,project_id:pid,bill_date:day,billing_category:line.category,category:line.category,description,amount:line.gross,discount:line.discount,net_amount:line.net,status:"Issued",notes:"Accepted proposal "+p.proposal_code,created_via:"D1 Proposal Conversion",source_created_by:actor.userId,source_created_at:at,source_updated_at:at,legacy_source_id:line.itemCode,idempotency_key:event,unit_price:line.rate,quantity:line.quantity,created_at:at,updated_at:at}));
    batch.push(insert(db,"invoices",{id:inv,invoice_code:ic,invoice_no:ic,project_id:pid,issue_date:day,amount:line.net,status:line.invoiceStatus,notes:"Accepted proposal "+p.proposal_code,bill_code:bc,category:line.category,paid_amount_snapshot:"0.00",due_amount_snapshot:line.net,project_name_snapshot:projectName,client_name_snapshot:clientName,total_bill_snapshot:line.net,total_paid_snapshot:"0.00",source_created_by:actor.userId,source_created_at:at,source_updated_at:at,created_at:at,updated_at:at}));
-   batch.push(insert(db,"billing_milestones",{id:mid,contract_service_id:sid,contract_id:contract,...base,sequence_no:i+1,milestone_name:"Accepted proposal bill",trigger_status:"Contract Accepted",percentage:"1",gross_amount:line.gross,discount_amount:line.discount,net_amount:line.net,status:"invoiced",ready_at:at,ready_by:actor.userId,bill_id:bid,bill_code:bc,issued_at:at,issued_by:actor.userId,source:"D1 Proposal Conversion",idempotency_key:event,created_at:at,updated_at:at}));
+   batch.push(insert(db,"billing_milestones",{id:mid,contract_service_id:sid,contract_id:contract,...base,sequence_no:i+1,milestone_name:"Accepted proposal bill",trigger_status:"Contract Accepted",percentage,gross_amount:line.gross,discount_amount:line.discount,net_amount:line.net,status:"invoiced",ready_at:at,ready_by:actor.userId,bill_id:bid,bill_code:bc,issued_at:at,issued_by:actor.userId,source:"D1 Proposal Conversion",idempotency_key:event,created_at:at,updated_at:at}));
    batch.push(insert(db,"invoice_items",{id:uuid(),invoice_id:inv,bill_id:bid,bill_code:bc,milestone_id:mid,contract_service_id:sid,service_name:row.service,service_key:row.serviceKey,billing_category:line.category,description,gross_amount:line.gross,discount_amount:line.discount,net_amount:line.net,sort_order:1,created_at:at,updated_at:at}));
    batch.push(insert(db,"billing_events",{id:uuid(),project_id:pid,project_code:code,contract_id:contract,contract_service_id:sid,milestone_id:mid,event_type:"proposal_conversion",event_key:event,service_name:row.service,amount:line.net,actor:actor.userId,details:JSON.stringify({proposal:p.proposal_code,item:line.itemCode,billCode:bc,invoiceCode:ic}),created_at:at}));
   }
@@ -194,7 +196,7 @@ export async function convertProposal(db,input,actor){
   const codes=new Map(taskSpecs.map(x=>[x.key,"RT-"+uuid()]));
   for(const t of taskSpecs){
    const due=new Date(at);due.setUTCDate(due.getUTCDate()+t.dueInDays);
-   batch.push(insert(db,"tasks",{id:uuid(),task_code:codes.get(t.key),project_id:pid,task_title:t.title,description:"Required responsibility from "+row.service,assigned_employee_id:assignee?.id??null,priority:t.priority||"Normal",status:"Pending",start_date:day,due_date:due.toISOString().slice(0,10),progress:"0",project_name_snapshot:projectName,source_created_at:at,source_created_by:actor.userId,source_updated_at:at,automation_generated:1,automation_source:"Responsibility Template",automation_key:"RESP::"+code+"::"+key(serviceForTask)+"::"+key(t.key),lifecycle_stage:t.stage,task_type:t.type,is_required:1,dependency_task_code:t.dependencyKey?codes.get(t.dependencyKey)??null:null,source_service:serviceForTask,sort_order:++taskCount*10,client_visible:t.clientVisible?1:0,assigned_by:assignee?actor.userId:null,assigned_at:assignee?at:null,created_at:at,updated_at:at}));
+   batch.push(insert(db,"tasks",{id:uuid(),task_code:codes.get(t.key),project_id:pid,task_title:t.title,description:"Required responsibility from "+row.service,assigned_employee_id:assignee?.id??null,priority:t.priority||"Normal",status:"Pending",start_date:day,due_date:due.toISOString().slice(0,10),progress:"0",project_name_snapshot:projectName,source_created_at:at,source_created_by:actor.userId,source_updated_at:at,automation_generated:1,automation_source:"Responsibility Template",automation_key:"RESP::"+code+"::"+taskKeyPart(serviceForTask)+"::"+taskKeyPart(t.key),lifecycle_stage:t.stage,task_type:t.type,is_required:1,dependency_task_code:t.dependencyKey?codes.get(t.dependencyKey)??null:null,source_service:serviceForTask,sort_order:++taskCount*10,client_visible:t.clientVisible?1:0,assigned_by:assignee?actor.userId:null,assigned_at:assignee?at:null,created_at:at,updated_at:at}));
   }
  }
  batch.push(insert(db,"project_lifecycle_transitions",{id:uuid(),project_id:pid,project_code:code,from_phase:"Project Registered",to_phase:g.phase,transition_type:"registration",reason:"Accepted proposal "+p.proposal_code,changed_by:actor.userId,changed_by_role:actor.role,source:"proposal-auto-conversion",created_at:at}));
@@ -228,12 +230,31 @@ function proposalInput(input,p,actor,code,prospectCode,at){
 }
 export async function saveProposalTransaction(db,input,actor){
  const r=input?.record,codeInput=clean(r?.Proposal_ID,200);let p=null,items=[];
+ const submissionKey=clean(input?.submissionKey,80);
+ if(!/^[a-f0-9-]{36}$/i.test(submissionKey))fail("Valid proposal submission key required.");
+ const commandKey="PS-"+submissionKey;
+ // The key is retained by the client across an uncertain save result.
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([r,input.items,input.sourceLeadId??null])))),x=>x.toString(16).padStart(2,"0")).join("");
+ await allowed(db,actor,codeInput?"proposals.edit":"proposals.create",null);
+ const replay=await find(db,"SELECT proposal_code,user_key,details FROM proposal_activity WHERE activity_code=?",commandKey);
+ if(replay){if(replay.user_key!==actor.userId||JSON.parse(replay.details).fingerprint!==digest)fail("Proposal submission key already used.");return {proposalId:replay.proposal_code,replayed:true};}
+ let lead=null;
+ if(input.sourceLeadId){
+  if(actor.role!=="admin"||codeInput)fail("Administrator permission required.");
+  lead=await find(db,"SELECT id,lead_code,status,converted_proposal_code,updated_at,contacted_at FROM website_leads WHERE id=?",str(input.sourceLeadId,80));
+  if(!lead)fail("Website lead not found.");
+  if(lead.converted_proposal_code)return {proposalId:lead.converted_proposal_code,replayed:true};
+ }
  if(codeInput){({p,items}=await load(db,codeInput));if(p.updated_at!==r.Updated_At||p.converted_project_code)fail("Proposal changed or converted. Refresh before editing.");}
  await allowed(db,actor,p?"proposals.edit":"proposals.create",p);
  const at=stamp(p?.updated_at),code=p?.proposal_code||await nextCode(db,"proposals","proposal_code","PROP-"+new Date(at).getUTCFullYear()+"-",4),prospectCode=p?.prospect_code||await nextCode(db,"prospective_clients","prospect_code","PC-",4);
  const {proposal,rows}=proposalInput(input,p,actor,code,prospectCode,at);
  const batch=p?snapshot(db,p,items):[guard(db,"NOT EXISTS(SELECT 1 FROM proposals WHERE proposal_code=?)",[code])];
+ batch.push(guard(db,"NOT EXISTS(SELECT 1 FROM proposal_activity WHERE activity_code=?)",[commandKey]));
+ if(lead)batch.push(guard(db,"EXISTS(SELECT 1 FROM website_leads WHERE id=? AND updated_at IS ? AND converted_proposal_code IS ?)",[lead.id,lead.updated_at,lead.converted_proposal_code]));
  const prospect=await find(db,"SELECT prospect_code,status FROM prospective_clients WHERE prospect_code=?",prospectCode);
+ if(!p?.prospect_code&&prospect)fail("Prospect code changed. Retry after refreshing.");
+ if(!prospect)batch.push(guard(db,"NOT EXISTS(SELECT 1 FROM prospective_clients WHERE prospect_code=?)",[prospectCode]));
  const prospectFields={client_name:proposal.client_name,phone:proposal.phone,email:proposal.email,address:proposal.address,source:nullable(r.Source,200),referred_by:proposal.referred_by,ref_contact:proposal.ref_contact,assigned_to:proposal.assigned_to,notes:proposal.notes,updated_at:at};
  if(prospect){
   if(String(prospect.status).toLowerCase()==="converted")fail("Converted prospect is locked.");
@@ -242,9 +263,10 @@ export async function saveProposalTransaction(db,input,actor){
  if(p){
   const {proposal_code,...changes}=proposal;batch.push(db.prepare("UPDATE proposals SET "+Object.keys(changes).map(k=>k+"=?").join(",")+" WHERE proposal_code=?").bind(...Object.values(changes),code));
   batch.push(db.prepare("DELETE FROM proposal_items WHERE proposal_code=?").bind(code));
- }else batch.push(insert(db,"proposals",{...proposal,created_at:at,created_by:actor.userId,entry_source:"Manual",approval_status:"Approved",lifecycle_phase:"Proposal",submitted_role:actor.role}));
+ }else batch.push(insert(db,"proposals",{...proposal,created_at:at,created_by:actor.userId,entry_source:lead?"Website Enquiry":"Manual",approval_status:"Approved",lifecycle_phase:"Proposal Draft",submitted_role:actor.role,source_lead_id:lead?.id??null,source_lead_code:lead?.lead_code??null}));
  for(const row of rows){const old=items.find(x=>x.item_code===row.item_code);if(old){row.created_at=old.created_at;row.created_by=old.created_by;}batch.push(insert(db,"proposal_items",row));}
- batch.push(activity(db,p||proposal,actor,at,p?"Updated":"Created",proposal.status,{serviceCount:rows.length,net:proposal.net_amount}),clearGuard(db));
+ if(lead)batch.push(db.prepare("UPDATE website_leads SET converted_proposal_code=?,status=?,contacted_at=?,updated_at=?,next_action=? WHERE id=?").bind(code,["New","Contacted"].includes(lead.status)?"Qualified":lead.status||"Qualified",lead.contacted_at||at,at,"Review pricing and issue the draft proposal.",lead.id));
+ batch.push(insert(db,"proposal_activity",{activity_code:commandKey,proposal_code:code,prospect_code:prospectCode,action:p?"Updated":"Created",from_status:p?.status??null,to_status:proposal.status,performed_by:actor.userId,performed_at:at,details:JSON.stringify({fingerprint:digest,serviceCount:rows.length,net:proposal.net_amount}),user_key:actor.userId,role:actor.role,reference:lead?.lead_code??null}),clearGuard(db));
  await db.batch(batch);
  return {proposalId:code};
 }

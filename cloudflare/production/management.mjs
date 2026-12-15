@@ -1,5 +1,5 @@
 import {schema} from "./management-schema.mjs";
-import {previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
+import {ProposalTransactionError,previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
 
 // Only signed, same-service calls with a current management session reach these queries.
 // Payments, invoices, allocations and receipts remain exclusive to the transactional ledger.
@@ -176,5 +176,5 @@ export default {async fetch(req,env){
       case "proposalDiscounts": return reply(200,await updateProposalDiscounts(env.DB,query.input,identity));
     }
     return reply(200,await execute(env.DB,query,actor.role));
-  }catch{return reply(422);}
+  }catch(error){return error instanceof ProposalTransactionError?reply(409,{error:error.message}):reply(422);}
 }};

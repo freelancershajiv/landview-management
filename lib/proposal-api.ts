@@ -145,7 +145,7 @@ export async function getProposal(id: string): Promise<ProposalBundle> {
   return mergeDiscounts(bundle, await loadItemDiscounts(id));
 }
 
-export async function saveProposal(record: ProposalRecord, items: ProposalItem[]): Promise<ProposalBundle> {
+export async function saveProposal(record: ProposalRecord, items: ProposalItem[], submissionKey = crypto.randomUUID()): Promise<ProposalBundle> {
   const normalizedItems = items.map(normalizeItemAmounts);
   const gross=Math.round(normalizedItems.reduce((s,x)=>s+x.Amount,0)*100)/100;
   const discount=Math.round(Number(record.Discount||0)*100)/100;
@@ -156,7 +156,7 @@ export async function saveProposal(record: ProposalRecord, items: ProposalItem[]
     credentials: "same-origin",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, module: "proposalsV2", id: record.Proposal_ID || "", op: "save", record: { ...savedRecord, items: normalizedItems }, items: normalizedItems }),
+    body: JSON.stringify({ action, module: "proposalsV2", id: record.Proposal_ID || "", op: "save", submissionKey, record: { ...savedRecord, items: normalizedItems }, items: normalizedItems }),
   });
   const bundle = await parse(response) as ProposalBundle;
   return bundle;

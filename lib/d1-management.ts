@@ -21,6 +21,7 @@ export async function managementData(action:string,input:Record<string,any>) {
     headers:{"content-type":"application/json","x-lv-time":stamp,"x-lv-id":id,"x-lv-signature":signature}
   });
   const result=await res.json().catch(()=>null);
+  if(res.status===409&&action.startsWith("proposal")&&typeof result?.data?.error==="string"&&result.data.error.length<=200)throw Error(result.data.error);
   if(!res.ok||!result?.success)throw Error(res.status===401?"Session expired.":res.status===403?"Management access required.":
     action==="selectRows"||action==="countRows"?"Could not load the management records.":"Change could not be confirmed. Refresh before retrying.");
   return result.data;

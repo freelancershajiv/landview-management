@@ -135,7 +135,7 @@ async function proposalAction(user: Row, input: Row) {
   if (op === "save") {
     const record = (input.record && typeof input.record === "object" ? input.record : input) as Row;
     if (!await hasPermission(user, record.Proposal_ID ? "proposals.edit" : "proposals.create")) throw new Error("Proposal permission required.");
-    const result = await managementData("proposalSave", { input: { record, items: input.items || record.items } });
+    const result = await managementData("proposalSave", { input: { record, items: input.items || record.items, submissionKey: input.submissionKey } });
     return proposalBundle(result.proposalId);
   }
   const id = text(input.id);
@@ -207,7 +207,15 @@ async function extraGet(request: NextRequest, action: string, input: Row, user: 
     if (module === "proposalsv2") {
       const op = text(input.op || "list").toLowerCase();
       if (op === "list") return listProposals(user);
-      if (op === "get") { if (!await hasPermission(user,"proposals.view")) throw new Error("Permission required: proposals.view"); return proposalBundle(text(input.id)); }
+      if (op === "get") {
+        if (!await hasPermission(user,"proposals.view")) throw new Error("Permission required: proposals.view");
+        const rows=await selectRows("proposals",{filters:{proposal_code:text(input.id)},limit:1});
+        const proposal=rows[0];if(!proposal)throw new Error("Proposal not found.");
+        const access=await permissionAccess(user);
+        const employee=text(user.employeeId || user.Employee_ID || user.userId || user.User_ID);
+        if(!access.all&&!access.permissions["proposals.view_all"]&&text(proposal.assigned_to)!==employee&&text(proposal.created_by)!==userIdOf(user))throw new Error("Permission required: proposals.view_all");
+        return proposalBundle(text(input.id));
+      }
     }
     if (module === "quotations") return (await selectRows("quotations", { order:"quotation_date:desc",limit:5000 })).map(r=>({Quotation_ID:r.quotation_code,Client_ID:r.client_code||"",Project_ID:r.project_code||"",Quotation_Date:r.quotation_date||"",Valid_Until:r.valid_until||"",Description:r.description||"",Amount:num(r.amount),Status:r.status||"",Notes:r.notes||""}));
     if (module === "drawings") return (await selectRows("drawing_submissions", { order:"submitted_at:desc",limit:5000 })).map(r=>({Drawing_ID:r.drawing_code,Project_ID:r.project_code||"",Drawing_Title:r.drawing_title||"",Discipline:r.discipline||"",Revision:r.revision||"",Assigned_Employee_ID:r.assigned_employee_code||"",File_URL:r.drive_url||"",Status:r.status||"",Submitted_At:r.submitted_at||"",Approved_At:r.approved_at||"",Approved_By:r.approved_by||"",Comments:r.comments||""}));
