@@ -62,3 +62,37 @@ test("ordinary memos, non-cheques, incomplete updates and conflicting flags cann
   }
   assert.throws(()=>edit({...base,cheque_status:"on_hold"}));
 });
+
+
+test("D1 certificate issuance is host scoped and does not revive certificate requests",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ for(const [path,methods] of [["/api/certificates",["POST","PATCH"]],["/api/certificates/templates",["PATCH"]]]){
+  for(const method of ["POST","PATCH","PUT","DELETE"]){
+   assert.equal(m(path,method,true),methods.includes(method)?"controller":"");
+   assert.equal(m(path,method,false),"");
+   assert.equal(r(path,method,false),"block");
+  }
+ }
+ for(const method of ["POST","PATCH","DELETE"])assert.equal(m("/api/certificate-requests",method,true),"");
+ const source=require("node:fs").readFileSync("app/api/certificates/route.ts","utf8");
+ assert.doesNotMatch(source,/selectRows\("certificate_requests"|updateRows\("certificate_requests"/);
+});
+test("certificate storage permits issuance only by admin, scoped lifecycle changes and append-only audit",async()=>{
+ const {compile}=await gateway;
+ const insert={table:"certificates",action:"insertRows",rows:[{certificate_code:"LVC-PRJ-20261215-ABC123",type:"project",status:"Active",name:"Fixture"}]};
+ assert.match(compile(insert,"admin")[0].sql,/INSERT INTO "certificates"/);
+ assert.throws(()=>compile(insert,"manager"));
+ const edit={table:"certificates",action:"updateRows",filters:{certificate_code:"LVC-PRJ-20261215-ABC123"},changes:{status:"Revoked",revoked_reason:"Fixture"}};
+ for(const role of ["admin","manager"]){
+  assert.match(compile(edit,role)[0].sql,/UPDATE "certificates"/);
+  assert.throws(()=>compile({...edit,filters:{}},role));
+  assert.throws(()=>compile({...edit,changes:{status:"Active"}},role));
+  assert.throws(()=>compile({...edit,changes:{status:"Revoked",name:"Altered"}},role));
+  assert.throws(()=>compile({...edit,action:"deleteRows"},role));
+  assert.match(compile({table:"certificate_audit",action:"insertRows",rows:[{certificate_code:"fixture",action:"issued",actor:"fixture",details:{}}]},role)[0].sql,/INSERT INTO "certificate_audit"/);
+  assert.throws(()=>compile({table:"certificate_audit",action:"deleteRows",filters:{id:"fixture"}},role));
+  assert.throws(()=>compile({table:"certificate_requests",action:"updateRows",filters:{request_code:"fixture"},changes:{status:"Issued"}},role));
+  assert.match(compile({table:"certificate_templates",action:"updateRows",filters:{template_key:"experience"},changes:{label:"Fixture"}},role)[0].sql,/UPDATE "certificate_templates"/);
+ }
+});
