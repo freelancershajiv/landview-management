@@ -13,7 +13,8 @@ test("server role gates and existing role-scoped data remain in use", () => {
   for (const [role, gate] of [["admin", '["admin", "manager"]'], ["employee", '["employee"]'], ["client", '["client"]']]) {
     const layout = read("app/"+role+"/layout.tsx");
     assert.ok(layout.includes("requirePortalSession("+gate+")"));
-    assert.ok(layout.includes('import "../erp8-workspace.css"'));
+    assert.ok(layout.includes('import "../private-theme.css"'));
+    assert.ok(!layout.includes("erp8-workspace.css"), "use the single private theme entrypoint");
   }
   const employee = read("components/employee-portal-shell.tsx");
   assert.ok(employee.indexOf('<EmployeeCommandCenter view="dashboard" />') < employee.indexOf('<EmployeeSiteVisitAssignments showRecordButton />'));
@@ -27,7 +28,10 @@ test("server role gates and existing role-scoped data remain in use", () => {
   assert.ok(management.includes("Object.entries(counts)"));
 });
 test("workspace styling is screen only and does not introduce external requests", () => {
-  const css = read("app/erp8-workspace.css");
+  const theme = read("app/private-theme.css");
+  const marker = "/* ERP 8.0 — screen-only workspace design.";
+  assert.ok(theme.includes(marker));
+  const css = theme.slice(theme.indexOf(marker));
   assert.match(css, /@media screen/);
   assert.doesNotMatch(css, /https?:|@import|fetch\(/);
   assert.match(css, /html\[data-theme="dark"\]/);

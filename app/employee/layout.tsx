@@ -6,7 +6,6 @@ import { requirePortalSession } from "@/lib/server-auth";
 import "../button-contrast-authority.css";
 // Final centralized private UI theme and control contract; loaded after legacy colors.
 import "../private-theme.css";
-import "../erp8-workspace.css";
 
 export default async function EmployeeLayout({ children }: { children: React.ReactNode }) {
   const session = await requirePortalSession(["employee"]);
