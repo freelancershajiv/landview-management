@@ -176,22 +176,22 @@ export default function AdminDashboardClean() {
 
   const priority = useMemo(() => {
     const alerts = (brief?.actionCenter?.alerts || [])
-      .filter((item) => !["resolved", "dismissed"].includes(txt(item.status).toLowerCase()))
+      .filter((item) => !["resolved", "dismissed"].includes(txt(item.status).toLowerCase()) && !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href || ""))
       .slice(0, 5)
       .map((item) => ({
         id: item.alert_key || item.title || Math.random().toString(),
         severity: item.severity || "warning" as Severity,
         title: item.title || "Management action",
         detail: item.detail || item.project_id || item.entity_id || "Needs review",
-        href: item.href || "/admin/action-center",
+        href: item.href && !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href) ? item.href : "/admin/billing/integrity",
       }));
     if (alerts.length) return alerts;
-    return (dashboard?.attention || []).slice(0, 5).map((item, index) => ({
+    return (dashboard?.attention || []).filter(item => !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href || "")).slice(0, 5).map((item, index) => ({
       id: `${item.type || "attention"}-${index}`,
       severity: item.severity || "warning" as Severity,
       title: item.title || "Needs attention",
       detail: item.detail || `${num(item.count)} open item${num(item.count) === 1 ? "" : "s"}`,
-      href: item.href || "/admin/action-center",
+      href: item.href && !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href) ? item.href : "/admin/billing/integrity",
     }));
   }, [brief?.actionCenter?.alerts, dashboard?.attention]);
 
@@ -281,7 +281,7 @@ export default function AdminDashboardClean() {
       </section>
 
       <section className="lv-clean-grid-lower">
-        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>◷</i><h2>Recent Activity</h2></div><Link className="lv-clean-link" href="/admin/action-center">View All</Link></div><div className="lv-list">{recentActivity.length ? recentActivity.map((item) => <div className="lv-activity-row" key={item.id}><div className={`lv-activity-icon ${item.tone}`}>{item.icon}</div><div className="lv-activity-copy"><strong>{item.title}</strong><small>{item.meta}</small></div><span className="lv-activity-date">{item.date || "Recent"}</span></div>) : <div className="lv-empty">No recent activity available.</div>}</div></article>
+        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>◷</i><h2>Recent Activity</h2></div><Link className="lv-clean-link" href="/admin/audit-log">View All</Link></div><div className="lv-list">{recentActivity.length ? recentActivity.map((item) => <div className="lv-activity-row" key={item.id}><div className={`lv-activity-icon ${item.tone}`}>{item.icon}</div><div className="lv-activity-copy"><strong>{item.title}</strong><small>{item.meta}</small></div><span className="lv-activity-date">{item.date || "Recent"}</span></div>) : <div className="lv-empty">No recent activity available.</div>}</div></article>
 
         <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>◎</i><h2>Project Progress</h2></div><Link className="lv-clean-link" href="/admin/projects">View All</Link></div><div className="lv-list">{progressProjects.length ? progressProjects.map((project) => {const progress=stageProgress(project.lifecyclePhase);return <Link href={`/admin/projects/${encodeURIComponent(project.projectId || "")}`} className="lv-project-row" key={project.projectId || project.projectName}><div className="lv-project-avatar">{txt(project.projectId).replace(/^LV-/i, "") || "LV"}</div><div className="lv-project-copy"><strong>{project.projectId || "Project"} · {project.projectName || project.clientName || "LAND VIEW Project"}</strong><small>{project.clientName || project.lifecyclePhase || "Project"} · {progress}%</small><div className="lv-progress-track"><span style={{width:`${progress}%`}}/></div></div><span className={`lv-project-status ${stageTone(project.lifecyclePhase)}`}>{project.lifecyclePhase || "Active"}</span></Link>}) : <div className="lv-empty">No lifecycle project data available.</div>}</div></article>
 
@@ -289,9 +289,9 @@ export default function AdminDashboardClean() {
       </section>
 
       <section className="lv-bottom-grid">
-        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>!</i><h2>Priority Work</h2></div><Link className="lv-clean-link" href="/admin/action-center">Open Action Center</Link></div><div className="lv-priority-list">{priority.length ? priority.map((item)=><div className="lv-priority-row" key={item.id}><span className={`lv-priority-dot ${item.severity}`}/><div className="lv-priority-copy"><strong>{item.title}</strong><small>{item.detail}</small></div><Link className="lv-priority-open" href={item.href}>Open →</Link></div>) : <div className="lv-empty">No priority work is currently flagged.</div>}</div></article>
+        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>!</i><h2>Priority Work</h2></div><Link className="lv-clean-link" href="/admin/billing/integrity">Billing Integrity</Link></div><div className="lv-priority-list">{priority.length ? priority.map((item)=><div className="lv-priority-row" key={item.id}><span className={`lv-priority-dot ${item.severity}`}/><div className="lv-priority-copy"><strong>{item.title}</strong><small>{item.detail}</small></div><Link className="lv-priority-open" href={item.href}>Open →</Link></div>) : <div className="lv-empty">No priority work is currently flagged.</div>}</div></article>
 
-        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>⚡</i><h2>Quick Actions</h2></div></div><div className="lv-quick"><Link href="/admin/projects/new"><b>+</b>Add New Project</Link><Link href="/admin/accounts/entry"><b>৳</b>Add Income / Expense</Link><Link href="/admin/finance/bills"><b>▤</b>Add Bill</Link><Link href="/admin/site-visits"><b>□</b>Schedule Visit</Link></div></article>
+        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>⚡</i><h2>Quick Actions</h2></div></div><div className="lv-quick"><Link href="/admin/projects/new"><b>+</b>Add New Project</Link><Link href="/admin/billing/service-payments"><b>৳</b>Receive Payment</Link><Link href="/admin/finance/bills"><b>▤</b>Add Bill</Link><Link href="/admin/site-visits"><b>□</b>Schedule Visit</Link></div></article>
       </section>
     </>}
   </div>;

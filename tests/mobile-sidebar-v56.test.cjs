@@ -25,9 +25,11 @@ test("Management navigation and account controls share one scroll container", ()
   assert.match(admin, /className="lv-mobile-drawer-account-actions"/);
   assert.match(adminMobile, /\.primary-nav \.primary-nav-inner,[\s\S]*?overflow-y:auto !important/);
   assert.match(adminMobile, /\.primary-nav \.admin-mobile-account \{[\s\S]*?max-height:none !important;overflow:visible !important/);
-  // All privileged controls must still exist behind the expandable section.
-  for (const value of ["My Account", "Switch to EMP-0002 workspace", "Trust this device", "PIN lock", "Sign out"])
+  // Keep the supported account actions, not retired Supabase-only device controls.
+  for (const value of ["My Account", "Sign out"])
     assert.ok(admin.includes(value), "Security action missing: " + value);
+  assert.match(admin, /href: "\/admin\/security", label: "Security".*adminOnly: true/);
+  assert.doesNotMatch(admin, /Switch to EMP-0002 workspace|Trust this device|PIN lock/);
 });
 
 test("Management mobile width is consistent across widths and desktop stays unchanged", () => {
@@ -84,9 +86,14 @@ test("Mobile Employee/Client drawer design is compact without changing desktop n
 });
 
 test("No payments, project permissions, or account security handlers are replaced", () => {
-  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout", "setupOrLockQuickPin", "toggleTrustedDevice", "switchToEmployeeMode"])
+  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout"])
     assert.ok(admin.includes(name), "Admin handler missing: " + name);
   for (const name of ["goEmployeeSection", "returnToAdmin", "changePassword", "clientNav", "employeeNav"])
     assert.ok(role.includes(name), "Role handler missing: " + name);
+  assert.match(admin, /fetch\("\/api\/d1",\{method:"POST"/);
+  assert.match(admin, /action:"logout"/);
+  assert.match(admin, /if\(!res\.ok\|\|!\(await res\.json\(\)\)\.success\)throw Error\(\)/);
+  assert.match(admin, /clearStoredSession\(\);\s*window\.location\.replace\("\/login"\)/);
+  assert.doesNotMatch(admin, /setupOrLockQuickPin|toggleTrustedDevice|switchToEmployeeMode/);
   assert.doesNotMatch(adminMobile, /@media print/);
 });

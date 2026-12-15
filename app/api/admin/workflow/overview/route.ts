@@ -79,12 +79,12 @@ export async function GET(request: NextRequest) {
       selectRows("projects", { select: "id,project_code,project_name,client_name_snapshot,lifecycle_phase,design_stage_status,approval_stage_status,supervision_stage_status", order: "project_code:desc", limit: 5000 }),
       selectRows("project_service_workflows", { select: "id,project_id,project_code,service_name,service_key,workflow_type,billing_category,status,net_amount,paid_amount,updated_at", order: "updated_at:desc", limit: 10000 }),
       selectRows("tasks", { select: "id,task_code,project_id,task_title,status,priority,progress,lifecycle_stage,source_service,due_date,dependency_task_code,blocker_reason,assigned_employee_id,completed_at,updated_at,sort_order", order: "created_at:desc", limit: 10000 }),
-      selectRows("todo_items", { select: "todo_code,title,project_code,reference_type,workflow_id,status,priority,due_date,due_time,assigned_employee_id,assigned_to,updated_at,automation_source,dependency_todo_code,is_delivery_step,workflow_stage", order: "created_at:desc", limit: 10000 }),
+      Promise.resolve([] as Row[]), // Retired To-Do records are historical only.
       selectRows("employees", { select: "id,employee_code,name,status,designation", order: "employee_code:asc", limit: 5000 }),
       selectRows("project_lifecycle_transitions", { select: "id,project_code,from_phase,to_phase,changed_by,reason,created_at", order: "created_at:desc", limit: 1000 }),
       selectRows("app_audit_log", { select: "id,entity_type,entity_id,action,actor_name,source,details,created_at,outcome", order: "created_at:desc", limit: 1000 }),
       selectRows("project_contract_services", { select: "project_id,service_key,contract_net,active", limit: 10000 }),
-      selectRows("service_todo_assignment_rules", { select: "service_key,assigned_employee_id", limit: 1000 }),
+      Promise.resolve([] as Row[]), // No default To-Do assignments.
     ]);
     const contractByKey = new Map<string, number>();
     for (const service of contractRows) {
@@ -206,7 +206,7 @@ export async function GET(request: NextRequest) {
     });
     return json({ success: true, data: {
       projects: items, employees, serviceDefaults: Object.fromEntries(ownerRows.map((r: Row) => [text(r.service_key),text(r.assigned_employee_id)])), today: now, refreshedAt: new Date().toISOString(),
-      source: "Live Project, Workflow, Responsibility Tasks and To Do", historyLimit: 1000,
+      source: "Live Project, Workflow and Responsibility Tasks", historyLimit: 1000,
       totals: { projects: projects.length, services: serviceRows.length, tasks: taskRows.length, todos: todoRows.length },
     } });
   } catch (error) {

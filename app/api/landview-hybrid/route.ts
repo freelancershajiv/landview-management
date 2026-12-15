@@ -192,6 +192,10 @@ export async function POST(request: NextRequest) {
   const input = await copy.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(input.action || "").trim();
   if (!originAllowed(request)) return NextResponse.json({ success:false, error:"Invalid request origin." }, { status:403 });
+  // The D1 invoice center is authoritative; office expenses remain historical only.
+  if (action === "createInvoice" || (["createErpRecord","updateErpRecord"].includes(action) && String(input.module || "").trim().toLowerCase() === "expenses")) {
+    return NextResponse.json({success:false,error:"This ERP function is retired. Use the current Billing workspace."},{status:410,headers:{"Cache-Control":"no-store"}});
+  }
 
   if (action === "logout") {
     const token = request.cookies.get(SESSION_COOKIE)?.value || "";

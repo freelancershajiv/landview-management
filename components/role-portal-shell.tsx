@@ -17,12 +17,10 @@ function routeForRole(role: string) {
 
 const employeeNav = [
   { href: "/employee#dashboard", label: "Dashboard", icon: "⌂" },
-  { href: "/employee#todo", label: "To Do", icon: "✓" },
   { href: "/employee#projects", label: "My Projects", icon: "▣" },
   { href: "/employee#workflow", label: "Workflow", icon: "↗" },
   { href: "/employee#visits", label: "Site Visits", icon: "⌖" },
   { href: "/employee#records", label: "Field & Files", icon: "□" },
-  { href: "/employee#expenses", label: "Expenses", icon: "৳" },
   { href: "/employee#certificates", label: "Certificates", icon: "◫" },
 ];
 
@@ -274,9 +272,8 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
     </div>
   );
 
-  const employeeApprovals = isChairmanEmployee(user);
   const employeeSearchResults = employeeSearch.trim()
-    ? [...employeeNav, ...(employeeApprovals ? [{ href: "/employee#approvals", label: "Approvals", icon: "✓" }] : [])]
+    ? employeeNav
       .filter(item => item.label.toLowerCase().includes(employeeSearch.trim().toLowerCase())).slice(0, 6)
     : [];
 
@@ -422,7 +419,6 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
       <nav className="employee-nav" aria-label="Employee workspace">
         <div className="employee-nav-label">WORKSPACE</div>
         {employeeNav.map(item=>{const hash=item.href.slice(item.href.indexOf("#"));return <button key={item.href} type="button" className="employee-nav-button" aria-current={hash===activeHash?"location":undefined} onClick={()=>goEmployeeSection(hash)}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span></button>;})}
-        {employeeApprovals&&<button type="button" className="employee-nav-button" aria-current={activeHash==="#approvals"?"location":undefined} onClick={()=>goEmployeeSection("#approvals")}><span className="nav-icon" aria-hidden="true">✓</span><span>Approvals</span></button>}
       </nav>
       <div className="employee-sidebar-footer">
         <div className="employee-profile">

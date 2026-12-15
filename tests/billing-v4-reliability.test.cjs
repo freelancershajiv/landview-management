@@ -26,7 +26,12 @@ test("billing V4 has a canonical /admin/billing route with legacy redirects and 
   assert.match(dock, /href: "\/admin\/billing"/);
   assert.match(home, /<BillingProjectJump \/>/);
   assert.match(jump, /\/admin\/billing\/project\?fileId=/);
-  assert.match(project, /link\("\/allocation-corrections"\)/);
+  // The D1 management release exposes allocation review through Billing Integrity,
+  // not the old project-level mutation shortcut. Keep review accessible and writes fail-closed.
+  assert.match(nav, /root\+"\/integrity"/);
+  assert.match(read("app/admin/finance/integrity/page.tsx"), /href="\/admin\/finance\/allocation-corrections"/);
+  assert.match(project, /link\("\/payment-lifecycle"\)/);
+
 });
 
 test("full bill submission inserts all service rows as one atomic server-side transaction", () => {
@@ -140,4 +145,15 @@ test("engineering invoice rows show descriptions and amounts without rate or qua
   }
   assert.match(revamp, /<td>\{item\.service \|\| "—"\}<\/td>/);
   assert.match(original, /<td>\{standardServiceLabel\(item\.service\) \|\| item\.service \|\| "—"\}<\/td>/);
+});
+
+test("allocation review remains readable without re-enabling retired D1 correction writes", async () => {
+  const {managementRoute}=await import("../lib/management-routing.mjs");
+  const {liveRoute}=await import("../lib/d1-routing.mjs");
+  const path="/api/billing/allocation-corrections";
+  assert.equal(managementRoute(path,"GET",true),"controller");
+  for(const method of ["POST","PATCH","DELETE"]){
+    assert.equal(managementRoute(path,method,true),"");
+    assert.equal(liveRoute(path,method,true),"block");
+  }
 });

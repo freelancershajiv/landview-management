@@ -1,0 +1,5 @@
+# Approved ERP retirement — first reversible release candidate
+
+Retire direct page access via temporary redirects and remove navigation/controls for approved obsolete modules. Preserve all historical tables and documents; no data migrations or deletes. Existing compatibility implementations remain in Git pending comprehensive dependency and regression checks. Do not remove shared D1 invoice workspace, manual notifications, service billing, project finance, certificate issuance, public website or security. The release candidate must pass CI and authenticated verification before production. Employee/client legacy page bodies, shared API actions and automatic task generation require further audit before full source removal.
+
+Second candidate commit removes obsolete employee workspace bodies and stops old invoice creation/office-expense writes through the compatibility gateway. Workflow overview no longer reads retired To-Do rows. Historical data reads and shared production financial code remain intact. Full CI and authenticated verification are required.

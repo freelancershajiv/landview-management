@@ -57,7 +57,6 @@ const SIDEBAR: SidebarEntry[] = [
       { href: "/admin/billing/bills", label: "Bills", icon: "▧", permission: "finance.edit" },
       { href: "/admin/billing/service-payments", label: "Receive Payment", icon: "৳", permission: "finance.edit" },
       { href: "/admin/billing/due-bills", label: "Due Bills", icon: "▤", permission: "finance.view" },
-      { href: "/admin/municipality-accounts", label: "Municipality Accounts", icon: "▦", permission: "municipality.view" },
       { href: "/admin/accounts/export", label: "Ledger Export", icon: "⇩", permission: "reports.view" },
     ],
   },
@@ -67,12 +66,10 @@ const SIDEBAR: SidebarEntry[] = [
   },
   {
     kind: "group",
-    label: "Registers",
+    label: "Certificates",
     icon: "▧",
     items: [
-      { href: "/admin/registers", label: "Design Books", icon: "▧", permission: "documents.view" },
       { href: "/admin/certificates", label: "Certificates", icon: "⌑", permission: "certificates.view" },
-      { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", permission: "municipality.view" },
     ],
   },
   {
@@ -82,7 +79,6 @@ const SIDEBAR: SidebarEntry[] = [
     items: [
       { href: "/admin/employees", label: "Employee List", icon: "♙", permission: "employees.view" },
       { href: "/admin/site-visits", label: "Site Visits", icon: "⌖", permission: "site.view" },
-      { href: "/admin/expenses", label: "Expenses", icon: "◫", permission: "expenses.view_all" },
     ],
   },
   {
@@ -101,8 +97,6 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Management",
     icon: "◎",
     items: [
-      { href: "/admin/management-analytics", label: "Operations Scorecard", icon: "⌁", permission: "systemHealth.view" },
-      { href: "/admin/action-center", label: "Action Center", icon: "◎", permission: "workflow.edit" },
       { href: "/admin/audit-log", label: "Audit Log", icon: "≣", adminOnly: true },
     ],
   },
