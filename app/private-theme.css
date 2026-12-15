@@ -1659,3 +1659,71 @@ owned by admin-mobile-v5.css, without contradictory overflow rules. */
   @media(max-width:1100px){.portal-admin .lv-clean-dashboard{padding:18px;gap:16px}.portal-admin .lv-clean-dashboard .lv8-management-overview{grid-template-columns:1fr}.lv8-portfolio{flex-direction:row}}
   @media(max-width:760px){.portal-admin .lv-clean-dashboard{padding:12px 10px 90px;gap:12px}.portal-admin .lv-clean-dashboard .lv-clean-kpi{min-height:116px!important;padding:12px!important}.portal-admin .lv-clean-dashboard .lv-clean-kpi-icon{width:28px;height:28px;right:10px;top:10px}.portal-admin .lv-clean-dashboard .lv-finance-summary strong{font-size:20px!important}.lv8-portfolio{flex-wrap:wrap}.lv8-donut{margin:auto}}
 }
+
+/* Executive Edition: own both surface and foreground of management chrome.
+   Existing dual-mode navigation and semantic card rules have higher specificity
+   than the earlier palette bridge. Anchor to the actual shell and balance card
+   so legacy light-mode colors cannot leak into these deliberately dark surfaces. */
+@media screen {
+  html body .portal-admin #admin-mobile-navigation.primary-nav {
+    --lv8-nav-bg:#182d25;--lv8-nav-fg:#e4ebe5;--lv8-nav-muted:#b7cabd;--lv8-nav-selected:#2c4738;
+    background:var(--lv8-nav-bg)!important;color:var(--lv8-nav-fg)!important;
+    border-color:#32483c!important;box-shadow:none!important;
+    scrollbar-color:#587364 var(--lv8-nav-bg)!important;
+  }
+  html[data-theme="dark"] body .portal-admin #admin-mobile-navigation.primary-nav {
+    --lv8-nav-bg:#101c16;--lv8-nav-selected:#2c4738;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.sidebar-brand,.sidebar-footer,.sidebar-footer-account,.primary-nav-inner,.lv-nav-stack,.lv-nav-group,.lv-nav-children,.admin-mobile-account,.lv-mobile-drawer-account,.lv-mobile-drawer-account-actions,.lv-mobile-drawer-head) {
+    background:transparent!important;color:var(--lv8-nav-fg)!important;border-color:#32483c!important;box-shadow:none!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.sidebar-brand,.sidebar-user,.sidebar-footer-account) :is(strong,small,span) {
+    color:var(--lv8-nav-fg)!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.sidebar-brand small,.sidebar-user small,.sidebar-section-label,.lv-nav-chevron,.primary-nav-inner::before) {
+    color:var(--lv8-nav-muted)!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a,.lv-mobile-drawer-account summary,.lv-mobile-drawer-account-actions a,.lv-mobile-drawer-account-actions button) {
+    background:transparent!important;border-color:transparent!important;color:var(--lv8-nav-fg)!important;
+    -webkit-text-fill-color:currentColor!important;box-shadow:none!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a,.lv-mobile-drawer-account summary,.lv-mobile-drawer-account-actions a,.lv-mobile-drawer-account-actions button) :is(span,strong,small,svg,path) {
+    color:inherit!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a) :is(.nav-icon,.lv-nav-chevron) {
+    color:var(--lv8-nav-muted)!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a):is(.active,[aria-current="page"],:hover,:focus-visible) {
+    background:var(--lv8-nav-selected)!important;color:#ffffff!important;border-color:transparent!important;
+    -webkit-text-fill-color:currentColor!important;box-shadow:none!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a):is(.active,[aria-current="page"],:hover,:focus-visible) :is(.nav-icon,.lv-nav-chevron) {
+    color:#dec294!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a)::before {
+    background:transparent!important;box-shadow:none!important;
+  }
+  html body .portal-admin #admin-mobile-navigation :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a):focus-visible {
+    outline:2px solid #dec294!important;outline-offset:2px;
+  }
+  html body .portal-admin #lv8-current-balance.lv-clean-kpi {
+    background:#235641!important;border-color:#235641!important;color:#f1f5ed!important;
+    --lv-text-primary:#f1f5ed!important;--lv-text-strong:#ffffff!important;--lv-text-muted:#d9e9dd!important;
+    --lv-text-secondary:#d9e9dd!important;--lv-success:#d9e9dd!important;
+  }
+  html body .portal-admin #lv8-current-balance :is(span,small,b,strong,svg,path) {
+    color:#f1f5ed!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #lv8-current-balance :is(small,small b) {
+    color:#d9e9dd!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html body .portal-admin #lv8-current-balance .lv-clean-kpi-icon {
+    color:#f1f5ed!important;background:#396a55!important;
+  }
+  html body .portal-admin .lv-clean-dashboard .lv8-kicker {
+    color:#816436!important;-webkit-text-fill-color:currentColor!important;
+  }
+  html[data-theme="dark"] body .portal-admin .lv-clean-dashboard .lv8-kicker {
+    color:#dec294!important;-webkit-text-fill-color:currentColor!important;
+  }
+}
