@@ -9,7 +9,7 @@ type AllocationOption = { id: string; paymentId: string; invoiceId: string; paym
 type CorrectionRequest = { requestCode: string; projectCode: string; requestedBy: string; requestedAt: string; status: string; allocationId: string; paymentCode: string; paymentId: string; fromInvoiceId: string; toInvoiceId: string; fromBillCode: string; toBillCode: string; amount: number; reason: string; resolvedBy: string };
 type ControlData = {
   projectCode: string; invoices: InvoiceOption[]; payments: PaymentOption[]; allocations: AllocationOption[];
-  requests: CorrectionRequest[]; ledgerAvailable: boolean;
+  requests: CorrectionRequest[]; ledgerAvailable: boolean; correctionsEnabled?: boolean;
   summary: { invoiceCount: number; allocatedAmount: number; receivedAmount: number; unallocatedAmount: number; ledgerExceptions: number; receiptMissing: number };
 };
 
@@ -47,6 +47,7 @@ export default function AllocationCorrectionCenter() {
     setLoading(true); setError("");
     try {
       const next = await api(`/api/billing/allocation-corrections?projectId=${encodeURIComponent(normalized)}`) as ControlData;
+      if (next.projectCode !== normalized) throw new Error("The returned project does not match the requested File ID.");
       setLoaded(next);
       setFileId(normalized);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load financial records."); }
@@ -70,7 +71,7 @@ export default function AllocationCorrectionCenter() {
     ), [loaded, activeInvoice, activeAllocation]);
 
   const request = async () => {
-    if (!loaded || !selection || !destination || !reason.trim()) return;
+    if (!loaded?.correctionsEnabled || !selection || !destination || !reason.trim()) return;
     if (!window.confirm("Submit this allocation transfer for a separate administrator's approval? No funds will change until approval.")) return;
     setSending(true); setError(""); setNotice("");
     try {
@@ -85,7 +86,7 @@ export default function AllocationCorrectionCenter() {
     finally { setSending(false); }
   };
   const decide = async (entry: CorrectionRequest, action: "approve" | "reject") => {
-    if (!loaded) return;
+    if (!loaded?.correctionsEnabled) return;
     if (!approvalReason.trim()) { setError("Write a specific review reason before approving or rejecting."); return; }
     const message = action === "approve"
       ? `Approve one existing allocation transfer of ${money(entry.amount)} from ${entry.fromBillCode} to ${entry.toBillCode}? The payment amount will not change.`
@@ -132,8 +133,8 @@ export default function AllocationCorrectionCenter() {
       @media(max-width:530px){.lv-correction .cards{grid-template-columns:1fr}.lv-correction h1{font-size:22px}}
     `}</style>
     <header className="head">
-      <div><span className="eyebrow">LAND VIEW / INVOICE SYSTEM 3.2</span><h1>Allocation Correction Center</h1>
-        <p>Move an existing linked payment between invoices only after separate administrator approval. This never creates or deletes a payment, changes its amount, or overwrites the original invoice.</p></div>
+      <div><span className="eyebrow">LAND VIEW / INVOICE SYSTEM 3.2</span><h1>Allocation Review Center</h1>
+        <p>Review payment-to-invoice links and prior correction requests. Allocation writes are currently unavailable on Cloudflare D1; no financial records will be changed here.</p></div>
       <nav className="links" aria-label="Finance links"><Link href="/admin/finance/integrity">Financial Integrity</Link><Link href="/admin/finance/adjustments">Credit / Debit Notes</Link><Link href="/admin/finance/invoices">Invoices</Link></nav>
     </header>
     <form className="panel lookup" onSubmit={(event) => { event.preventDefault(); void refresh(fileId); }}>
@@ -144,6 +145,7 @@ export default function AllocationCorrectionCenter() {
     {error && <div className="warn" role="alert">{error}</div>}
     {notice && <div className="success" role="status">{notice}</div>}
     {loaded && <>
+      {!loaded.correctionsEnabled && <div className="warn" role="status">Read-only review. Correction requests and approval actions are disabled until the transactional D1 workflow is available.</div>}
       <section className="cards" aria-label="Payment reconciliation summary">
         <div><span>Received</span><strong>{money(loaded.summary.receivedAmount)}</strong></div>
         <div><span>Linked to invoices</span><strong>{money(loaded.summary.allocatedAmount)}</strong></div>
@@ -185,7 +187,7 @@ export default function AllocationCorrectionCenter() {
         </div>
         {activeAllocation && <div className="detail">Selected: {activeAllocation.paymentCode} · {money(activeAllocation.amount)} currently allocated to {activeAllocation.billCode}. {activeInvoice?.settled ? "This historical settled bill cannot be changed through this workflow." : "Only the invoice link can be changed."}</div>}
         <label>Reason and supporting reference<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Describe the original allocation error and the receipt, statement or approval that supports the correction." maxLength={1000}/></label>
-        <button type="button" disabled={sending || !selection || !destination || reason.trim().length < 12} onClick={() => void request()}>{sending ? "Submitting…" : "Submit for Approval"}</button>
+        <button type="button" disabled={!loaded.correctionsEnabled || sending || !selection || !destination || reason.trim().length < 12} onClick={() => void request()}>{sending ? "Submitting…" : "Submit for Approval"}</button>
       </section>
       <section className="panel">
         <h2>Approval queue & immutable audit history</h2>
@@ -197,8 +199,8 @@ export default function AllocationCorrectionCenter() {
             <td>{entry.paymentCode} · {money(entry.amount)}<small>{entry.fromBillCode} → {entry.toBillCode}</small></td>
             <td>{entry.reason}</td><td><span className="kind">{entry.status.toUpperCase()}</span>{entry.resolvedBy && <small>Reviewed by {entry.resolvedBy}</small>}</td>
             <td>{entry.status === "pending" ? <div className="reviewrow">
-              <button type="button" disabled={sending || approvalReason.trim().length < 12} onClick={() => void decide(entry, "approve")}>Approve</button>
-              <button type="button" className="secondary" disabled={sending || approvalReason.trim().length < 12} onClick={() => void decide(entry, "reject")}>Reject</button>
+              <button type="button" disabled={!loaded.correctionsEnabled || sending || approvalReason.trim().length < 12} onClick={() => void decide(entry, "approve")}>Approve</button>
+              <button type="button" className="secondary" disabled={!loaded.correctionsEnabled || sending || approvalReason.trim().length < 12} onClick={() => void decide(entry, "reject")}>Reject</button>
             </div> : "Recorded"}</td>
           </tr>)}
           {!loaded.requests.length && <tr><td colSpan={5}>No correction requests for {loaded.projectCode}.</td></tr>}
