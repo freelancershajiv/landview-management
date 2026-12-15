@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 const root = "/admin/billing";
 const sections = [
   { path: "", label: "Overview" },
-  { path: "/invoices", label: "Classic Invoices" },
   { path: "/invoice-center", label: "Invoice Center" },
   { path: "/project", label: "Project Billing" },
   { path: "/due-bills", label: "Outstanding Dues" },

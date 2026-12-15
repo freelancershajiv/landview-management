@@ -45,7 +45,7 @@ function csvExport(rows: InvoiceRow[]) {
   URL.revokeObjectURL(url);
 }
 
-type Preview = {live?:boolean;documents?:boolean;report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
+type Preview = {scoped?:boolean;receipts?:{receiptId:string;receiptCode:string;paymentDate:string;projectCode:string;amount:number}[];live?:boolean;documents?:boolean;report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
 export default function InvoiceCenterPage({preview}:{preview?:Preview}={}) {
   return <Suspense fallback={<p role="status">Loading Invoice Center…</p>}><InvoiceCenter preview={preview}/></Suspense>;
 }
@@ -140,11 +140,10 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
       <div><h1>Invoice Center</h1>
         <p>{preview&&!preview.live?"Cloudflare billing snapshot · read-only · 14 December 2026.":"Find an invoice by project, client, bill number or service."}</p></div>
       <div className="ic-head-actions">
-        {preview?.live&&preview.documents&&<Link href="/admin/billing/invoices">Classic Invoices</Link>}
+        {preview?.scoped&&<Link href="/admin/billing/invoice-center">All projects</Link>}
         <details className="ic-tools">
           <summary>Billing tools</summary>
           <div className="ic-tool-list">
-            {!preview&&<Link href="/admin/billing/invoices">Document generator</Link>}
             <button type="button" onClick={() => csvExport(visible)} disabled={!visible.length}>Export filtered CSV</button>
             <button type="button" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh register"}</button>
             {!preview&&<Link href="/admin/billing/service-payments">Record service payment</Link>}
@@ -161,7 +160,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
     {report && <>
 
       {!report.complete && <p className="ic-error" role="alert">The finance data limit was reached; report totals may be incomplete. Do not use this export for reconciliation until pagination is available.</p>}
-      <details className="ic-filters"><summary>Billing overview</summary><section className="ic-stats" aria-label="Invoice overview">
+      <details className="ic-filters"><summary>{preview?.scoped?"All projects · Billing overview":"Billing overview"}</summary><section className="ic-stats" aria-label="Invoice overview">
         <div><span>Invoices</span><strong>{s?.invoiceCount || 0}</strong><small>{s?.counts.review || 0} historical reviews</small></div>
         <div><span>Invoice value</span><strong>{money(s?.invoiceValue || 0)}</strong><small>Active invoice lines</small></div>
         <div><span>Invoice allocations</span><strong>{money(s?.invoiceAllocated || 0)}</strong><small>Verified allocations</small></div>
@@ -192,6 +191,8 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           const code = project.projectCode;
           const open = expanded[code] ?? (index === 0 || Boolean(search.trim()));
           const documents = "/admin/billing/invoices?fileId=" + encodeURIComponent(code);
+          const engineering=report.rows.filter(r=>r.projectCode===code&&r.category==="engineering");
+          const receipts=preview?.live&&preview.documents?preview.receipts?.filter(r=>r.projectCode===code):undefined;
           const reminder = rows.find(row => row.reminderEligible);
           return <section className="ic-project" key={code}>
             <div className="ic-project-head">
@@ -200,7 +201,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </button>
               <div className="ic-project-actions">
                 <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
-                {preview?.live&&preview.documents&&<><Link href={documents}>Classic Invoices</Link><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
+                {preview?.live&&preview.documents&&<>{engineering.length>0&&(engineering.some(r=>r.status==="review")?<span>Engineering invoice requires review</span>:<a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?kind=engineering&project="+encodeURIComponent(code)}>Engineering invoice</a>)}<a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
                 {preview?.live&&report.remindersEnabled&&reminder&&<button type="button" className="ic-due-action" disabled={Boolean(sending)||notified.includes(code)} onClick={()=>void sendReminder(reminder)}>{sending===code?"Checking…":notified.includes(code)?"Queued this month":"WhatsApp reminder"}</button>}
                 {!preview && project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
                 {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}
@@ -212,6 +213,13 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </div>
             </div>
             {open && <>
+              {!!receipts?.length&&<details className="ic-filters">
+                <summary>Money receipts ({receipts.length})</summary>
+                <div style={{display:"grid",gap:10,padding:12}}>{receipts.map(r=>
+                  <a key={r.receiptId} target="_blank" rel="noopener noreferrer" href={"/api/d1/document?kind=receipt&id="+encodeURIComponent(r.receiptId)}>
+                    {r.receiptCode} · {r.paymentDate} · {money(r.amount)}
+                  </a>)}</div>
+              </details>}
               <div className="ic-table"><table data-mobile-table="invoices">
                 <thead><tr><th>Invoice</th><th>Service</th><th>Billed</th><th>Discount</th><th>Paid</th><th>Invoice balance</th><th>Action</th></tr></thead>
                 <tbody>{rows.map(row => <tr key={row.invoiceId}>

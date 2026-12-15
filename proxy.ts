@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import {invoicePreviewHost} from "@/lib/invoice-preview-host";
 import {managementRoute} from "@/lib/management-routing.mjs";
 import {liveRoute} from "@/lib/d1-routing.mjs";
 
 const PUBLIC_PATHS = ["/services", "/projects", "/team", "/contact", "/accreditations", "/bn", "/feni", "/guides", "/case-studies"];
 
 const RATE_LIMITED_POSTS: Record<string, { limit: number; windowMs: number }> = {
-  "/api/invoice-preview": { limit: 30, windowMs: 5 * 60_000 },
   "/api/d1": { limit: 120, windowMs: 5 * 60_000 },
   "/api/client-access": { limit: 30, windowMs: 5 * 60_000 },
   "/api/public/enquiry": { limit: 8, windowMs: 10 * 60_000 },
@@ -93,15 +91,6 @@ export function proxy(request: NextRequest) {
   const limited=rateLimitResponse(request,path);
   if(limited)return limited;
   const appHost=isAppHost(host)&&(host==="app.landview.com.bd"||process.env.VERCEL_ENV!=="production");
-  if(invoicePreviewHost(request.headers.get("host"))){
-    if(path==="/api/invoice-preview")return NextResponse.next();
-    if((request.method==="GET"||request.method==="HEAD")&&
-       (path==="/"||path==="/login"||path==="/billing"||path==="/admin"||path.startsWith("/admin/"))){
-      const response=NextResponse.redirect(new URL("/invoice-preview",request.url));
-      response.headers.set("Cache-Control","private, no-store");
-      return response;
-    }
-  }
   const management=managementRoute(path,request.method,appHost);
   const access=request.cookies.get("__Host-landview_access")?.value;
   const read=request.method==="GET"||request.method==="HEAD";

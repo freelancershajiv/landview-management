@@ -2,17 +2,26 @@ import {NextRequest} from "next/server";
 import {requireReader,unavailable,money,verification,printable} from "@/lib/d1-documents";
 import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
 import {signProjectVerification} from "@/lib/billing-verification";
+import {engineeringPages} from "@/lib/engineering-invoice-a4";
 import {liveWorkspace} from "@/lib/d1-workspace";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(request:NextRequest){
  try{
-  const data=await liveWorkspace(await requireReader(request));
   const code=request.nextUrl.searchParams.get("project"),due=request.nextUrl.searchParams.get("due")==="1";
+  const engineering=request.nextUrl.searchParams.get("kind")==="engineering";
+  const access=await requireReader(request);
+  if(!code||engineering&&due)return unavailable({status:404});
+  const data=await liveWorkspace(access,false,engineering?code:undefined);
   const p=data.report.projects.find(x=>x.projectCode===code);
   if(!p||due&&p.collectibleDue<=0)return unavailable({status:404});
   const rows=data.invoiceCenter.rows.filter(x=>x.projectCode===code&&(!due||x.invoiceUnallocatedBalance>0)).map(x=>[x.service,x.issueDate||"—",money(x.amount),money(x.allocated),money(x.invoiceUnallocatedBalance)]);
   const qrSrc=verification("/verify/"+signProjectVerification(p.projectCode));
+  if(engineering){
+    const detail=data.engineering;
+    if(!detail?.charges.length||detail.charges.some(c=>c.review))return unavailable({status:409});
+    return printable("Engineering invoice · "+code,engineeringPages(detail,code,data.report.ageReferenceDate,qrSrc));
+  }
   const pages:string[]=[];
   for(let i=0;i<Math.max(rows.length,1);i+=10){
    const chunk=rows.slice(i,i+10);

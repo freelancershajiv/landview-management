@@ -252,7 +252,7 @@ export default function AdminDashboardClean() {
       <Link href="/admin/projects/new"><span className="lv-mobile-action-icon" aria-hidden="true">+</span><span>New Project</span></Link>
       <Link href="/admin/finance/workspace"><span className="lv-mobile-action-icon" aria-hidden="true">৳</span><span>Billing</span></Link>
       <Link href="/admin/site-visits"><span className="lv-mobile-action-icon" aria-hidden="true">⌖</span><span>Site Visits</span></Link>
-      <Link href="/admin/billing/invoices"><span className="lv-mobile-action-icon" aria-hidden="true">▤</span><span>Invoices</span></Link>
+      <Link href="/admin/billing/invoice-center"><span className="lv-mobile-action-icon" aria-hidden="true">▤</span><span>Invoices</span></Link>
     </nav>
 
     {error && <div className="lv-dashboard-error">{error}</div>}

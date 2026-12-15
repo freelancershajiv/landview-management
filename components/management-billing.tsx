@@ -10,11 +10,11 @@ export function ManageBill(props:Scope){return <Workspace live embedded="bill" {
 export function ManagePayment(props:Scope){return <Workspace live embedded="payment" {...props}/>;}
 export function ManageInvoice(){
   const scope=useContext(BillingDocumentScope);
-  return <Workspace live embedded="classic" fixedProjectId={scope?.projectId}/>;
+  return <Workspace live embedded="invoices" fixedProjectId={scope?.projectId}/>;
 }
 
 const tools: Record<string,string>={
-  "invoice-center":"invoices","invoices":"classic","bills":"bill","service-payments":"payment","writeoffs":"relief",
+  "invoice-center":"invoices","invoices":"invoices","bills":"bill","service-payments":"payment","writeoffs":"relief",
   "full-bill-editor":"bill","direct-bill":"bill","add-bill":"bill","reports":"monthly"
 };
 // Render the existing D1 posting and notification tools within the original sidebar.
