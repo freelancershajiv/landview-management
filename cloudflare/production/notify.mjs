@@ -44,7 +44,76 @@ export async function due(db,id){
   return Number.isSafeInteger(n)&&n>0?n:0;
 }
 
+// ERP reads are bounded and never expose invite codes, media blobs or session secrets.
+const erpEvent="CASE WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
+const safeGroup=v=>/^name\s*:/i.test(String(v||""))?String(v).replace(/^name\s*:/i,"").trim():v?"Configured invite (hidden)":"Not configured";
+const cleanTarget=(job)=>job.groupTarget?safeGroup(job.groupTarget):job.group|| (job.kind==="visit"?"Site visit group":job.to?"Verified client":"Unknown");
+async function erp(db,input){
+ const {action,actor}=input;
+ if(!actor)return {error:"Administrator session required."};
+ if(action==="erpOverview"){
+  const [controls,health,counts,day,history]=await Promise.all([
+   first(db,"SELECT enabled,scheduled_reminders FROM wa_controls WHERE singleton=1"),
+   rows(db,"SELECT sender,connected,verified,sending,seen,group_ok FROM wa_heartbeat ORDER BY sender"),
+   rows(db,"SELECT "+erpEvent+" module,w.kind,w.status,count(*) n FROM wa_outbox w GROUP BY 1,2,3"),
+   first(db,"SELECT count(*) n FROM wa_outbox WHERE status='sent' AND changed>=unixepoch(date('now','+6 hours'))-21600"),
+   rows(db,"SELECT date(changed,'unixepoch','+6 hours') day,status,count(*) n FROM wa_outbox WHERE changed>=unixepoch()-604800 GROUP BY 1,2 ORDER BY 1")
+  ]);
+  return {controls,health,counts,sentToday:day?.n||0,history,generatedAt:now()};
+ }
+ if(action==="erpList"){
+  const status=String(input.status||"all"),module=String(input.module||"all"),q=String(input.q||"").trim().slice(0,80),page=Math.max(0,Math.min(200,Number.isInteger(input.page)?input.page:0));
+  if(!["all","pending","reserved","sending","sent","failed","review","suppressed"].includes(status)||!["all","project-management","billing","site-visit","manual-reminder"].includes(module))return {error:"Invalid filter."};
+  const conditions=[],params=[];
+  if(status!=="all"){conditions.push("w.status=?");params.push(status);}
+  if(module!=="all"){conditions.push("("+erpEvent+")=?");params.push(module);}
+  if(q){conditions.push("(p.project_code LIKE ? OR w.id LIKE ? OR w.reference LIKE ?)");params.push("%"+q+"%","%"+q+"%","%"+q+"%");}
+  const list=await rows(db,"SELECT w.id,w.kind,w.reference,w.amount,w.status,w.attempts,w.note,w.provider,w.created,w.changed,w.next_try,p.project_code,"+erpEvent+" module,CASE WHEN w.dedupe LIKE 'pm:%' THEN CASE WHEN w.dedupe LIKE '%:cheque-cashed%' THEN 'Cheque cashed' WHEN w.dedupe LIKE '%:cheque-on-hold%' THEN 'Cheque on hold' WHEN w.dedupe LIKE '%:expense%' THEN 'Expense' ELSE 'Income' END ELSE w.kind END event, a.target FROM wa_outbox w LEFT JOIN projects p ON p.id=w.project LEFT JOIN wa_message_archive a ON a.id=w.id "+(conditions.length?"WHERE "+conditions.join(" AND "):"")+" ORDER BY w.created DESC,w.id DESC LIMIT 51 OFFSET ?",...params,page*50);
+  return {items:list.slice(0,50).map(v=>({...v,sender:sender(v.kind)})),more:list.length>50,page};
+ }
+ if(action==="erpGroups"){
+  const list=await rows(db,"SELECT project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000");
+  return {items:list.map(p=>({code:p.project_code,name:p.project_name,group:safeGroup(p.whatsapp_group_target),groupEnabled:p.whatsapp_group_updates_enabled===1,clientEnabled:p.whatsapp_updates_enabled===1,clientVerified:!!destination(p)}))};
+ }
+ if(action==="erpAudit"){
+  return {items:await rows(db,"SELECT id,actor,action,reference,created FROM wa_erp_audit ORDER BY id DESC LIMIT 100")};
+ }
+ if(action==="erpDetail"){
+  if(!/^[a-f0-9]{32}$/.test(input.id||""))return {error:"Invalid message."};
+  const row=await first(db,"SELECT * FROM wa_outbox WHERE id=?",input.id);
+  if(!row)return {error:"Message not found."};
+  const archive=await first(db,"SELECT body,target,created FROM wa_message_archive WHERE id=?",row.id);
+  // Archived text is exact submitted content; do not reconstruct historical messages.
+  const live=!archive&&["pending","reserved","failed"].includes(row.status)?await build(db,row):null;
+  return {id:row.id,status:row.status,body:archive?.body||live?.message||null,target:archive?.target||(live?cleanTarget(live):null),exact:!!archive,provider:row.provider,note:row.note,reference:row.reference,attempts:row.attempts};
+ }
+ if(input.confirmed!==true)return {error:"Confirm the requested change."};
+ if(action==="erpPause"){
+  if(typeof input.enabled!=="boolean")return {error:"Invalid setting."};
+  await db.batch([db.prepare("UPDATE wa_controls SET enabled=? WHERE singleton=1").bind(+input.enabled),db.prepare("INSERT INTO wa_erp_audit(actor,action,reference) VALUES(?,?,?)").bind(actor,input.enabled?"enable-delivery":"pause-delivery","global")]);
+  return {enabled:input.enabled,queued:input.enabled};
+ }
+ if(action==="erpRetry"){
+  if(!/^[a-f0-9]{32}$/.test(input.id||""))return {error:"Invalid message."};
+  const row=await first(db,"SELECT * FROM wa_outbox WHERE id=?",input.id);
+  if(!row||row.status!=="failed"||row.provider||row.created<now()-86400||!await build(db,row))return {error:"Only recent, verified pre-send failures can be retried. Uncertain or sent records cannot be retried here."};
+  const result=await first(db,"UPDATE wa_outbox SET status='pending',attempts=0,next_try=unixepoch(),changed=unixepoch(),claim=NULL,note='Administrator retry' WHERE id=? AND status='failed' AND provider IS NULL RETURNING id",row.id);
+  if(!result)return {error:"Message state changed. Refresh."};
+  await run(db,"INSERT INTO wa_erp_audit(actor,action,reference) VALUES(?,?,?)",actor,"retry",row.id);
+  return {queued:true};
+ }
+ if(action==="erpGroupToggle"){
+  if(!/^LV-\d{1,10}$/.test(input.projectCode||"")||typeof input.enabled!=="boolean")return {error:"Invalid project."};
+  const p=await first(db,"SELECT id,whatsapp_group_target FROM projects WHERE project_code=?",input.projectCode);
+  if(!p||input.enabled&&!String(p.whatsapp_group_target||"").trim())return {error:"Configure a destination in the project first."};
+  await db.batch([db.prepare("UPDATE projects SET whatsapp_group_updates_enabled=?,updated_at=? WHERE id=? AND whatsapp_group_target IS ?").bind(+input.enabled,new Date().toISOString(),p.id,p.whatsapp_group_target),db.prepare("INSERT INTO wa_erp_audit(actor,action,reference) VALUES(?,?,?)").bind(actor,input.enabled?"enable-project-group":"disable-project-group",input.projectCode)]);
+  return {enabled:input.enabled};
+ }
+ return {error:"Unsupported ERP action."};
+}
+
 export async function submit(db,input){
+  if(typeof input.action==='string'&&input.action.startsWith('erp'))return erp(db,input);
   const {action,projectCode,actor}=input;
   if(action==="status"){
     const contacts=await rows(db,"SELECT id,project_code,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_number_checked_at,whatsapp_checked_phone FROM projects ORDER BY project_code");
@@ -215,8 +284,11 @@ export async function bot(db,input){
       await change("status='suppressed',claim=NULL,note='Delivery details changed',payload=NULL");
       return {ok:false};
     }
-    const confirmed=await first(db,"UPDATE wa_outbox SET status='sending',changed=unixepoch() WHERE id=? AND claim=? AND status='reserved' AND changed>=unixepoch()-300 AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 RETURNING id",id,claim);
-    return {ok:!!confirmed};
+    const result=await db.batch([
+      db.prepare("UPDATE wa_outbox SET status='sending',changed=unixepoch() WHERE id=? AND claim=? AND status='reserved' AND changed>=unixepoch()-300 AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 RETURNING id").bind(id,claim),
+      db.prepare("INSERT INTO wa_message_archive(id,body,target) SELECT id,?,? FROM wa_outbox WHERE id=? AND claim=? AND status='sending' ON CONFLICT(id) DO NOTHING").bind(live.message,cleanTarget(live),id,claim)
+    ]);
+    return {ok:!!result[0].results?.length};
   }
   if(action==="sent"&&/^[A-Za-z0-9_-]{6,160}$/.test(input.mid)){
     if(row.status==="sent"&&row.provider===input.mid)return {ok:true};
