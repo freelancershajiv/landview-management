@@ -95,6 +95,9 @@ jobs:
       - name: Cloudflare management routing and permissions regression gate
         run: node --test tests/cloudflare-management.test.cjs
 
+      - name: ERP event-driven release policy tests
+        run: node --test .github/scripts/erp-phase-release.test.mjs
+
       - name: WhatsApp service syntax
         run: node --check whatsapp-service/server.mjs
 
