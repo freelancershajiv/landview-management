@@ -36,11 +36,7 @@ async function parse(response: Response, fallback: string) {
 }
 
 async function loadWorkflow() {
-  const [workflow, documentData] = await Promise.all([
-    parse(await fetch("/api/service-workflow?mode=project", { credentials: "same-origin", cache: "no-store" }), "Could not load service operations."),
-    parse(await fetch("/api/document-register/stats", { credentials: "same-origin", cache: "no-store" }), "Could not load document statistics."),
-  ]);
-  return { ...workflow, documentStats: documentData?.stats || {} };
+  return parse(await fetch("/api/service-workflow?mode=project", { credentials: "same-origin", cache: "no-store" }), "Could not load service operations.");
 }
 
 async function post(payload: Row) {
@@ -119,7 +115,6 @@ export default function ByServiceOperationsPage() {
   }
 
   const workflows: Row[] = data.workflows || [];
-  const documentStats: Record<string, Row> = data.documentStats || {};
   const availableGroups = useMemo(() => GROUPS.filter((group) => workflows.some((row) => group.matches(String(row.serviceName || "")))), [workflows]);
 
   useEffect(() => {
@@ -146,25 +141,23 @@ export default function ByServiceOperationsPage() {
   function renderRows(sectionRows: Row[], emptyLabel: string) {
     return <>
       {sectionRows.map((row) => {
-        const docs = documentStats[row.id] || {};
         return <tr key={row.id}>
           <td className="bys-project"><strong>{row.projectId}</strong><span>{row.location || "Location —"}</span></td>
           <td className="bys-owner"><strong>{row.ownerName || "Owner"}</strong><span>{row.story || "Story —"}</span></td>
           <td className="bys-service"><strong>{row.serviceName}</strong><span>{row.billingCategory}</span></td>
           <td><span className={`bys-status ${finalStatus(row) ? "done" : ""}`}>{row.status}</span></td>
-          <td className="bys-docs"><Link href={`/admin/project-operations/document-register?workflowId=${encodeURIComponent(row.id)}`}><strong>Documents {Number(docs.total || 0)}</strong><span>{Number(docs.total || 0) ? `${Number(docs.pending || 0)} pending · ${Number(docs.delivered || 0)} delivered` : "Open / initialize register"}</span></Link></td>
           <td className="bys-money">Paid / Required<strong>{money(row.paidAmount)} / {money(row.netAmount)}</strong>{row.deliveryLocked && !finalStatus(row) ? <span style={{display:"block",color:"var(--lv-danger)",fontWeight:900,marginTop:4}}>🔒 Delivery locked · Due {money(row.deliveryDue)}</span> : <span style={{display:"block",color:"var(--lv-success)",fontWeight:900,marginTop:4}}>Payment rechecked at delivery</span>}</td>
           <td><select title={row.deliveryLocked ? "Work can proceed, but final file delivery requires full payment." : "Service payment satisfied"} value={row.status} disabled={busy === `S:${row.id}`} onChange={(e) => void updateService(row, e.target.value)}>{(row.statuses || []).map((status: string) => <option key={status} value={status}>{status}{row.deliveryLocked && /Delivered/.test(status) ? " · payment required" : ""}</option>)}</select></td>
           <td><Link className="bys-open" href={`/admin/projects/${encodeURIComponent(row.projectId)}`}>Project →</Link></td>
         </tr>;
       })}
-      {!sectionRows.length && <tr><td colSpan={8}><div className="bys-empty">{emptyLabel}</div></td></tr>}
+      {!sectionRows.length && <tr><td colSpan={7}><div className="bys-empty">{emptyLabel}</div></td></tr>}
     </>;
   }
 
   function serviceTable(sectionRows: Row[], emptyLabel: string) {
     return <div className="bys-table-wrap"><table className="bys-table">
-      <thead><tr><th>Project</th><th>Owner / Story</th><th>Service</th><th>Status</th><th>Documents</th><th>Paid / Net</th><th>Update Status</th><th></th></tr></thead>
+      <thead><tr><th>Project</th><th>Owner / Story</th><th>Service</th><th>Status</th><th>Paid / Net</th><th>Update Status</th><th></th></tr></thead>
       <tbody>{renderRows(sectionRows, emptyLabel)}</tbody>
     </table></div>;
   }

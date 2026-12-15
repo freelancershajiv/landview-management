@@ -84,7 +84,6 @@ export default function WorkflowOverviewPage() {
   const project = filtered.find((row) => row.code === selectedCode) || filtered[0] || null;
   const tasks: Row[] = project?.tasks || [];
   const services: Row[] = project?.services || [];
-  const todos: Row[] = project?.todos || [];
 
   async function taskAction(task: Row, action: string, fields: Row = {}) {
     if (busy) return;
@@ -94,16 +93,6 @@ export default function WorkflowOverviewPage() {
       await load(true);
       setNotice(`${project?.code || "Project"} · ${task.title}: update saved to Workflow.`);
     } catch (err) { setError(err instanceof Error ? err.message : "Task update failed."); }
-    finally { setBusy(""); }
-  }
-  async function defaultOwnerAction(service: Row, employeeId: string) {
-    if (busy || !service.key) return;
-    setBusy(`owner:${service.key}`); setNotice(""); setError("");
-    try {
-      await request("/api/admin/workflow/overview", { action: "setServiceTodoDefault", serviceKey: service.key, employeeId });
-      await load(true);
-      setNotice(`${service.name}: default To Do owner saved. Existing manual assignments remain unchanged.`);
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not save default To Do owner."); }
     finally { setBusy(""); }
   }
   async function serviceAction(service: Row, status: string) {
@@ -179,8 +168,8 @@ export default function WorkflowOverviewPage() {
     `}</style>
 
     <header className="wov-heading">
-      <div><h2>Workflow Control Center</h2><p>Live project stages, service progress, responsibility dependencies and linked To Do. Stage updates remain management-controlled.</p></div>
-      <div className="wov-heading-actions"><Link href="/admin/todo" className="wov-btn">Open To Do</Link><button className="wov-button primary" disabled={loading || Boolean(busy)} onClick={() => void load()} type="button">Refresh Workflow</button></div>
+      <div><h2>Workflow Control Center</h2><p>Live project stages, service progress, responsibility dependencies. Stage updates remain management-controlled.</p></div>
+      <div className="wov-heading-actions"><button className="wov-button primary" disabled={loading || Boolean(busy)} onClick={() => void load()} type="button">Refresh Workflow</button></div>
     </header>
 
     <section className="wov-metrics">
@@ -188,7 +177,6 @@ export default function WorkflowOverviewPage() {
       <div className="wov-metric"><small>Active projects</small><strong>{metrics.active}</strong></div>
       <div className="wov-metric"><small>Overdue work</small><strong>{metrics.overdue}</strong></div>
       <div className="wov-metric"><small>Blocked tasks</small><strong>{metrics.blocked}</strong></div>
-      <div className="wov-metric"><small>To Do sync alerts</small><strong>{metrics.sync}</strong></div>
     </section>
 
     {error && <div role="alert" className="wov-msg error">{error}</div>}
@@ -213,11 +201,11 @@ export default function WorkflowOverviewPage() {
               <div><h3>{project.code} · {text(project.name, "Project")}</h3><div className="wov-sub">Current stage: {text(project.lifecyclePhase, "Design Stage")} · Updated {project.lastUpdated ? formatTime(project.lastUpdated) : "not recorded"}</div></div>
               <div className="wov-heading-actions"><Link className="wov-btn primary" href={`/admin/project-operations/by-project?project=${encodeURIComponent(project.code)}`}>Manage Services</Link><Link className="wov-btn" href={`/admin/projects/${encodeURIComponent(project.code)}`}>Project Details</Link></div>
             </div>
-            <div className="wov-tags"><span className="wov-tag">{services.length} services</span><span className="wov-tag">{tasks.length} responsibilities</span><span className="wov-tag">{todos.length} linked/project To Dos</span>{project.overdue ? <span className="wov-pill danger">{project.overdue} overdue</span> : null}{project.blocked ? <span className="wov-pill warn">{project.blocked} blocked</span> : null}{project.syncIssues ? <span className="wov-pill danger">{project.syncIssues} To Do mismatch</span> : null}</div>
+            <div className="wov-tags"><span className="wov-tag">{services.length} services</span><span className="wov-tag">{tasks.length} responsibilities</span>{project.overdue ? <span className="wov-pill danger">{project.overdue} overdue</span> : null}{project.blocked ? <span className="wov-pill warn">{project.blocked} blocked</span> : null}</div>
             <div className="wov-stage-meta"><span>Overall Workflow progress</span><b>{pct(project.progress)}%</b></div><div className="wov-progress-track"><i style={{width:`${pct(project.progress)}%`}} /></div>
           </section>
 
-          <section className="wov-panel"><div className="wov-section-head"><h3>Project Stages</h3><small>Calculated from current service, responsibility and To Do records</small></div>
+          <section className="wov-panel"><div className="wov-section-head"><h3>Project Stages</h3><small>Calculated from current service and responsibility records</small></div>
             <div className="wov-stage-grid">{(project.stages || []).map((stage: Row) => <div className="wov-stage" key={stage.name}>
               <strong>{stage.name}</strong><span className="wov-pill">{stage.status}</span>
               <div className="wov-stage-meta"><span>{stage.done}/{stage.total} complete</span><b>{pct(stage.progress)}%</b></div>
@@ -226,11 +214,10 @@ export default function WorkflowOverviewPage() {
             </div>)}</div>
           </section>
 
-          <section className="wov-panel"><div className="wov-section-head"><h3>Service Workflow</h3><small>Choose a default employee for newly billed service To Dos; unassigned generated items will also be assigned</small></div>
-            {!services.length ? <div className="wov-muted">No issued service workflows are available yet.</div> : <div className="wov-tablewrap"><table className="wov-table"><thead><tr><th>Service</th><th>Stage</th><th>Progress</th><th>Current status</th><th>Default To Do owner</th><th>Open</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}>
+          <section className="wov-panel"><div className="wov-section-head"><h3>Service Workflow</h3><small>Service statuses and payment-gated delivery</small></div>
+            {!services.length ? <div className="wov-muted">No issued service workflows are available yet.</div> : <div className="wov-tablewrap"><table className="wov-table"><thead><tr><th>Service</th><th>Stage</th><th>Progress</th><th>Current status</th><th>Open</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}>
               <td><strong>{service.name}</strong><small>{service.billingCategory}</small>{service.deliveryLocked ? <small style={{color:"var(--lv-danger)",fontWeight:900}}>🔒 Delivery locked · Due BDT {Number(service.deliveryDue || 0).toLocaleString("en-BD")}</small> : <small style={{color:"var(--lv-success)",fontWeight:900}}>Payment verified at delivery</small>}</td><td>{service.stage}</td><td><strong>{service.progress}%</strong><div className="wov-progress-track"><i style={{width:`${pct(service.progress)}%`}} /></div></td>
               <td><select aria-label={`Change ${service.name} status`} title={service.deliveryLocked ? "Work can continue. The final file cannot be delivered before full payment." : "Service payment is satisfied"} className="wov-select" value={service.status} disabled={Boolean(busy)} onChange={(e) => void serviceAction(service, e.target.value)}>{service.statuses.map((status: string) => <option key={status} value={status}>{status}{service.deliveryLocked && /Delivered/.test(status) ? " · payment required" : ""}</option>)}</select></td>
-              <td><select className="wov-select" aria-label={`Default To Do employee for ${service.name}`} title="Applies to future bills and currently unassigned generated tasks; manual assignments stay unchanged." value={data.serviceDefaults?.[service.key] || ""} disabled={Boolean(busy)} onChange={(e) => void defaultOwnerAction(service,e.target.value)}><option value="">Assign manually</option>{data.employees.filter((person) => text(person.status).toLowerCase() === "active").map((person) => <option key={person.id} value={person.id}>{person.code} · {person.name}</option>)}</select></td>
               <td><Link className="wov-link" href={`/admin/project-operations/by-project?project=${encodeURIComponent(project.code)}&workflow=${encodeURIComponent(service.id)}`}>Details</Link></td>
             </tr>)}</tbody></table></div>}
           </section>
@@ -246,13 +233,6 @@ export default function WorkflowOverviewPage() {
             </tr>)}</tbody></table></div>}
           </section>
 
-          <section className="wov-panel"><div className="wov-section-head"><h3>To Do Synchronization</h3><small>Live read-only link; To Do completion never silently advances Workflow</small></div>
-            {!todos.length ? <div className="wov-muted">No project-linked To Dos. Link a To Do to this project or a Workflow service to track it here.</div> : <div className="wov-tablewrap"><table className="wov-table"><thead><tr><th>To Do</th><th>Owner</th><th>Deadline</th><th>Status</th><th>Workflow link</th></tr></thead><tbody>{todos.map((todo) => <tr key={todo.code}>
-              <td><strong>{todo.title}</strong><small>{todo.code}{todo.generated ? " · Auto from bill" : ""}</small>{todo.waitingFor ? <small style={{color:"var(--lv-warning)"}}>Waiting: {todo.waitingFor}</small> : null}{todo.deliveryTask ? <small style={{color:"var(--lv-danger)",fontWeight:800}}>🔒 Final delivery · payment required</small> : null}</td><td>{todo.employee || "Unassigned"}</td><td>{todo.dueDate || "No deadline"}{todo.overdue ? <small className="wov-pill danger">Overdue</small> : null}</td><td><span className="wov-pill">{todo.status}</span></td>
-              <td>{todo.workflowName ? <><strong>{todo.workflowName}</strong><small>{todo.workflowStatus}</small></> : <small>{todo.missingWorkflow ? "Linked service missing" : "Project-linked"}</small>}{todo.mismatch ? <small className="wov-pill warn">Completion differs — review manually</small> : null}</td>
-            </tr>)}</tbody></table></div>}
-            <div className="wov-muted"><Link className="wov-link" href="/admin/todo">Open To Do to edit task details</Link></div>
-          </section>
 
           <section className="wov-panel"><div className="wov-section-head"><h3>Activity History</h3><small>Recent audited changes and lifecycle transitions</small></div>
             {!project.activity?.length ? <div className="wov-muted">No recent activity within the available audit history.</div> : <div className="wov-feed">{project.activity.map((event: Row) => <div className="wov-event" key={`${event.type}-${event.id}`}><strong>{event.title}</strong><small>{event.actor} · {formatTime(event.at)}</small>{event.note ? <span>{event.note}</span> : null}</div>)}</div>}
