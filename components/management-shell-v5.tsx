@@ -71,6 +71,7 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Registers",
     icon: "▧",
     items: [
+      { href: "/admin/registers", label: "Design Books", icon: "▧", permission: "documents.view" },
       { href: "/admin/certificates", label: "Certificates", icon: "⌑", permission: "certificates.view" },
       { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", permission: "municipality.view" },
     ],

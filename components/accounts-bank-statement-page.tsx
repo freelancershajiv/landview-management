@@ -684,7 +684,7 @@ export default function AccountsBankStatementPage() {
             monthKey={monthKey}
             showOpening={mode !== "ledger" && mode !== "personal"}
             emptyText={mode === "ledger" ? "No matching ledger transactions." : mode === "personal" ? "No Eng Rony personal transactions." : mode === "income" ? `No posted income in ${monthLabel}.` : mode === "expenses" ? `No posted expenses in ${monthLabel}.` : `No posted transactions in ${monthLabel}.`}
-            onEdit={mode === "ledger" ? beginLedgerEdit : undefined}
+
           />
         )}
 

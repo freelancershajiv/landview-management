@@ -15,10 +15,14 @@ test("separate invoice tools and D1 document links",()=>{
   assert.match(classic,/r.status==="review"/);
   for(const url of ["/api/d1/statement?project=","&due=1","/api/d1/document?kind=invoice&id=","/api/d1/document?kind=receipt&id="])assert.ok(classic.includes(url));
   assert.doesNotMatch(classic,/billing-verification|localStorage|fetch\(/);
-  assert.doesNotMatch(shell,/role-switch|quickPinStatus|\/admin\/todo|\/admin\/registers/);
+  assert.doesNotMatch(shell,/role-switch|quickPinStatus|\/admin\/todo|Document Registry/);
 });
 test("management routes preserve host and method restrictions",async()=>{
   const {managementRoute:route}=await import("../lib/management-routing.mjs");
+  assert.equal(route("/api/site-visit-assignments","POST",true),"controller");
+  assert.equal(route("/api/site-visits/media","GET",true),"controller");
+  assert.equal(route("/api/admin/site-visits/media-queue","POST",true),"");
+  assert.equal(route("/api/admin/site-visits/retry-whatsapp","POST",true),"");
   for(const suffix of ["convert-proposal","convert-project"]){
     const path="/api/admin/website-leads/"+suffix;
     for(const method of ["GET","POST","PUT","DELETE","PATCH"]){
