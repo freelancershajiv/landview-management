@@ -146,6 +146,29 @@ export async function execute(db,q,role){
   return q.action==="countRows"?rows[0]:project(schema[q.table],rows);
 }
 
+// Fixed, project-scoped read bundle. Reuse the existing compiler and role policy;
+// callers cannot select arbitrary tables, filters, limits or SQL.
+export async function projectManagementSnapshot(db,input,role){
+  requireValid(["admin","manager"].includes(role));
+  requireValid(input && typeof input.projectId==="string" && input.projectId.length>0 && input.projectId.length<=100 && Object.keys(input).length===1);
+  const filters={project_id:input.projectId};
+  const reads=[
+    ["ledger",{table:"project_management_ledger",filters,order:"entry_date:asc",limit:10000}],
+    ["transactions",{table:"transactions",filters,order:"transaction_date:asc",limit:5000}],
+    ["expenses",{table:"expenses",filters,order:"expense_date:asc",limit:5000}],
+    ["summary",{table:"project_management_summary",filters,limit:1}],
+    ["contracts",{table:"project_contractor_contracts",filters:{...filters,active:true},order:"category:asc",limit:500}],
+    ["bills",{table:"project_contractor_bills",filters,order:"bill_date:asc",limit:5000}]
+  ];
+  const statements=reads.map(([,q])=>{
+    const [{sql,args}]=compile({...q,action:"selectRows"},role);
+    return db.prepare(sql).bind(...args);
+  });
+  const results=await db.batch(statements);
+  requireValid(results.length===reads.length&&results.every(r=>r.success!==false&&Array.isArray(r.results)));
+  return Object.fromEntries(reads.map(([name,q],i)=>[name,project(schema[q.table],results[i].results)]));
+}
+
 const encode=s=>new TextEncoder().encode(s);
 const bytes=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 const reply=(status,data)=>Response.json({success:status===200,data},{status,headers:{"Cache-Control":"private, no-store"}});
@@ -163,12 +186,13 @@ export default {async fetch(req,env){
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
     const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
     if(!actor||!["admin","manager"].includes(actor.role))return reply(403);
-    if(!["selectRows","countRows","proposalPreview"].includes(query.action)){
+    if(!["selectRows","countRows","proposalPreview","projectManagementSnapshot"].includes(query.action)){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
     const identity={role:actor.role,userId:actor.user_key};
     // Explicit, signed domain commands; generic table gateway still cannot write financial tables.
     switch(query.action){
+      case "projectManagementSnapshot": return reply(200,await projectManagementSnapshot(env.DB,query.input,actor.role));
       case "proposalPreview": return reply(200,await previewProposalConversion(env.DB,query.input,identity));
       case "proposalConvert": return reply(200,await convertProposal(env.DB,query.input,identity));
       case "proposalSave": return reply(200,await saveProposalTransaction(env.DB,query.input,identity));
