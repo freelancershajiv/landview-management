@@ -18,18 +18,18 @@ export default function Projects(){
   function reset(){setPage(1);setQuery("");setPhase("");setScope("Ongoing");setType("");}
   return <main className="pr6">
     <header><div><small>Project register</small><h1>Projects</h1></div>
-      <div className="pr-tools"><button onClick={refresh} disabled={!data}>Refresh</button>{rights?.create&&<Link className="pr-main" href="/admin/projects/new">+ New Project</Link>}</div>
+      <div className="pr-tools"><button data-lv-button="secondary" onClick={refresh} disabled={!data}>Refresh</button>{rights?.create&&<Link className="pr-main" data-lv-button="primary" href="/admin/projects/new">+ New Project</Link>}</div>
     </header>
     {state}
     {data&&<>
     <div className="pr-switch" aria-label="Project status">{["All","Ongoing","Completed"].map((name,i)=>
-      <button key={name} aria-pressed={scope===name} onClick={()=>{setScope(name);setPhase("");setPage(1);}}>{name} <strong>{[rows.length,rows.length-done,done][i]}</strong></button>)}</div>
+      <button key={name} data-lv-button={scope===name?"primary":"secondary"} aria-pressed={scope===name} onClick={()=>{setScope(name);setPhase("");setPage(1);}}>{name} <strong>{[rows.length,rows.length-done,done][i]}</strong></button>)}</div>
     <section className="pr-box">
       <div className="pr-search">
         <input aria-label="Search projects" type="search" placeholder="File ID, client, phone or location" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
         <select aria-label="Filter by stage" value={phase} disabled={scope==="Completed"} onChange={e=>{setPhase(e.target.value);setPage(1);}}><option value="">All stages</option>{stages.filter(s=>scope==="All"||s!=="Completed").map(s=><option value={s} key={s}>{stageName(s)}</option>)}</select>
         <select aria-label="Filter by type" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">All types</option>{types.map(t=><option key={t}>{t}</option>)}</select>
-        <button onClick={reset}>Reset</button>
+        <button data-lv-button="secondary" onClick={reset}>Reset</button>
       </div>
       <div className="pr-grid pr-head" aria-hidden="true"><span>Project</span><span>Client</span><span>Location</span><span>Current stage</span><span>Actions</span></div>
       {filtered.slice(start,start+pageSize).map(p=>{
@@ -39,7 +39,7 @@ export default function Projects(){
           <div className="pr-client"><strong>{p.client_name_snapshot||p.project_name||"—"}</strong>{p.project_name&&p.project_name!==p.client_name_snapshot&&<span>{p.project_name}</span>}</div>
           <div className="pr-location">{p.location||"—"}</div>
           <div className="pr-phase"><Stage value={p.lifecycle_phase}/></div>
-          <div className="pr-tools"><Link prefetch={false} aria-label={"Open "+code} href={href}>Open</Link><button type="button" className="pr-more" title="Project actions" aria-label={"Actions for "+code} onClick={()=>{select(p);dialog.current?.showModal();}}>⋮</button></div>
+          <div className="pr-tools"><Link data-lv-button="secondary" prefetch={false} aria-label={"Open "+code} href={href}>Open</Link><button data-lv-button="secondary" type="button" className="pr-more" title="Project actions" aria-label={"Actions for "+code} onClick={()=>{select(p);dialog.current?.showModal();}}>⋮</button></div>
         </article>;
       })}
       {!total&&<div className="pr-pad"><p>No matching projects in {scope.toLowerCase()}.</p><button onClick={()=>{reset();setScope("All");}}>Show all projects</button></div>}
