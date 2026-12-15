@@ -225,3 +225,30 @@ test("Non-financial management write routes are exact and host-scoped",async()=>
   assert.equal(r("/api/"+name,"POST",true),"block");
  }
 });
+
+
+test("new-project creation supplies the required D1 lifecycle phase for both ID modes",async()=>{
+ const {compile}=await import("../cloudflare/production/management.mjs");
+ const source=readFileSync("app/api/projects/new/route.ts","utf8");
+ assert.match(source,/baseRow\.lifecycle_phase\s*=/);
+ const match=source.match(/baseRow\.lifecycle_phase\s*=\s*([\s\S]*?);/);
+ assert.ok(match);
+ const phase=Function("baseRow","return "+match[1]);
+ const db=memory();
+ for(const [i,status,expected] of [
+  [1,["In Progress","Pending","Completed"],"Design Stage"],
+  [2,["Completed","Pending","Completed"],"Approval Stage"],
+  [3,["Completed","Completed","In Progress"],"Supervision / Construction Stage"],
+  [4,["Completed","Completed","Completed"],"Completed"]
+ ]){
+  const row={project_code:"LV-"+(900+i),project_name:"Fixture",client_name_snapshot:"Test",design_stage_status:status[0],approval_stage_status:status[1],supervision_stage_status:status[2],public_display:true,public_map_enabled:false};
+  // The existing production gateway requires the caller to provide this field.
+  assert.throws(()=>{const q=compile({action:"insertRows",table:"projects",rows:[row]},"admin")[0];db.prepare(q.sql).bind(...q.args).all()},/NOT NULL.*lifecycle_phase/i);
+  row.lifecycle_phase=phase(row);
+  assert.equal(row.lifecycle_phase,expected);
+  const q=compile({action:"insertRows",table:"projects",rows:[row]},"admin")[0];
+  assert.equal(db.prepare(q.sql).bind(...q.args).all().results[0].lifecycle_phase,expected);
+ }
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").first().n,4);
+ assert.match(source,/insertRows\("projects", \{ \.\.\.baseRow, project_code: code \}\)/);
+});
