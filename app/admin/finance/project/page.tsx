@@ -75,16 +75,16 @@ export default function ProjectBilling(){
         <div><h2>{data.project.code} · {data.project.client||data.project.name}</h2><p>{[data.project.name,data.project.location].filter(Boolean).join(" · ")}</p></div>
         <details><summary>More actions</summary><div className="lvb5-menu">
           <Link href={`/admin/projects/${encodeURIComponent(data.project.code)}`}>Project dashboard & workflow</Link><Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
-          <Link href={link("/payment-lifecycle")}>Payment corrections & advances</Link>
-          <Link href={link("/writeoffs")}>Write-offs & recoveries</Link><Link href={link("/adjustments")}>Credit / debit notes</Link>
-          <Link href={link("/allocation-corrections")}>Allocation corrections</Link><Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
+          <Link href={link("/payment-lifecycle")}>Payment history & advances</Link>
+          <Link href={link("/writeoffs")}>Write-offs & recoveries</Link> 
+          <Link href={link("/invoices")}>Classic Invoices</Link><Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
         </div></details>
       </section>
       <div className="lvb5-kpis" aria-label="Project financial balances">
         {([["Gross billed",gross],["Direct discounts",discount],["Net billed",t.billedNetAfterAdjustments],["Payments received",t.receivedPayments],["Outstanding due",t.amountDue]] as [string,number][]).map(([label,value])=><div key={label} className={"lvb5-kpi"+(label==="Outstanding due"?" lvb5-due":"")}><span>{label}</span><strong>{money(value)}</strong></div>)}
       </div>
       {(t.remainingAdvanceAfterOffsets>0||t.netWriteoffs>0)&&<div className="lvb5-panel lvb5-note">Remaining advance: <strong>{money(t.remainingAdvanceAfterOffsets)}</strong> · Net write-offs: <strong>{money(t.netWriteoffs)}</strong></div>}
-      <div className="lvb5-actions"><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("create")}>Create Bill</button><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("payment")}>Receive Payment</button><button type="button" onClick={()=>setAction("invoice")}>Invoice</button></div>
+      <div className="lvb5-actions"><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("create")}>Create Bill</button><button type="button" className="lvb5-primary" data-lv-button="primary" onClick={()=>setAction("payment")}>Receive Payment</button><button type="button" onClick={()=>setAction("invoice")}>Classic Invoices</button></div>
       <section className="lvb5-panel">
         <div className="lvb5-tabs" aria-label="Project billing views">{(["services","transactions","documents"] as Tab[]).map(id=><button key={id} type="button" aria-pressed={tab===id} data-lv-button={tab===id?"primary":"secondary"} onClick={()=>setTab(id)}>{id==="services"?"Service bills":id==="transactions"?"Transactions":"Documents"}</button>)}</div>
         {tab==="services"&&<>
@@ -101,7 +101,7 @@ export default function ProjectBilling(){
         </>}
         {tab==="documents"&&<div className="lvb5-documents">
           <button type="button" onClick={()=>setAction("invoice")}>Invoice · view, generate or print</button><Link href={link("/project-statement")}>Detailed statement & receipt history</Link>
-          <a href={"/api/billing/project-statement-print?projectId="+encodeURIComponent(data.project.code)+"&autoprint=1"} target="_blank" rel="noopener noreferrer">Print project statement</a>
+          <a href={"/api/d1/statement?project="+encodeURIComponent(data.project.code)} target="_blank" rel="noopener noreferrer">Print project statement</a>
           <Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
           <h2>Verified receipts</h2>
           {data.payments.filter(r=>r.receiptUrl).map(r=><div key={r.paymentCode} className="lvb5-receipt-row"><span>{r.receiptCode||r.paymentCode} · {r.date||"Undated"} · {money(r.amount)}</span><a href={r.receiptUrl} target="_blank" rel="noopener noreferrer">View receipt</a></div>)}

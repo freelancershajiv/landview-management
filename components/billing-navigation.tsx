@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 const root = "/admin/billing";
 const sections = [
   { path: "", label: "Overview" },
+  { path: "/invoices", label: "Classic Invoices" },
+  { path: "/invoice-center", label: "Invoice Center" },
   { path: "/project", label: "Project Billing" },
   { path: "/due-bills", label: "Outstanding Dues" },
   { path: "/reports", label: "Reports" },
@@ -13,7 +15,7 @@ const reportPaths = ["/reports","/reconciliation","/integrity","/billing-control
 export default function BillingNavigation() {
   const pathname = (usePathname() || root).replace(/^\/admin\/finance(?=\/|$)/, root);
   const path = pathname.slice(root.length);
-  const active = !path ? "" : path === "/due-bills" ? "/due-bills" : reportPaths.includes(path) ? "/reports" : "/project";
+  const active = sections.some(s=>s.path===path) ? path : path === "/due-bills" ? "/due-bills" : reportPaths.includes(path) ? "/reports" : "/project";
   return <div className="lv-billing5-nav">
     <style>{`
       .lv-billing5-nav{margin-bottom:18px}

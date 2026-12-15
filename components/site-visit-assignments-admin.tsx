@@ -67,7 +67,7 @@ async function postAssignment(body: Row) {
   return json.data;
 }
 
-export default function SiteVisitAssignmentsAdmin() {
+export default function SiteVisitAssignmentsAdmin({canAssign=false}:{canAssign?:boolean}) {
   const [data, setData] = useState<AssignmentData | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -105,7 +105,7 @@ export default function SiteVisitAssignmentsAdmin() {
     setNotice("");
     try {
       await postAssignment({ action: "create", employeeId, projectId, visitDate, priority, instructions });
-      setNotice(`Site Visit assigned for ${dateLabel(visitDate)}.`);
+      setNotice(`Site Visit assigned for ${dateLabel(visitDate)}. No WhatsApp alert was sent.`);
       setInstructions("");
       setPriority("Normal");
       await load(visitDate, true);
@@ -153,7 +153,7 @@ export default function SiteVisitAssignmentsAdmin() {
     `}</style>
 
     <div className="svsched-head">
-      <div><div className="svsched-kicker">Visit planning</div><h2>Site Visit Schedule</h2><p>Choose any upcoming date and assign supervision visits in advance. Project Name and Owner Name stay separate so the correct site is easy to identify.</p></div>
+      <div><div className="svsched-kicker">Visit planning</div><h2>Site Visit Schedule</h2><p>{canAssign?"Assign visits here. Notify staff separately.":"Choose a date to view scheduled visits."}</p></div>
       <label className="svsched-date-control"><span>Visit Date</span><input type="date" min={localDhakaDate(0)} value={visitDate} onChange={(e) => { setNotice(""); setVisitDate(e.target.value || localDhakaDate(1)); }} /><div className="svsched-date-label">{dateLabel(visitDate)}</div></label>
     </div>
 
@@ -166,13 +166,13 @@ export default function SiteVisitAssignmentsAdmin() {
     {error && <div className="svsched-msg bad">{error}</div>}
     {notice && <div className="svsched-msg good">{notice}</div>}
 
-    <form className="svsched-form" onSubmit={assign}>
+    {canAssign&&<form className="svsched-form" onSubmit={assign}>
       <label className="svsched-field"><span>Employee</span><select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required disabled={loading || saving}><option value="">Select employee</option>{(data?.employees || []).map((row) => <option key={row.id} value={row.id}>{text(row.Employee_ID, "")} · {text(row.Employee_Name, "")}{row.Designation ? ` · ${row.Designation}` : ""}</option>)}</select></label>
       <label className="svsched-field"><span>Project</span><select value={projectId} onChange={(e) => setProjectId(e.target.value)} required disabled={loading || saving}><option value="">Select supervision project</option>{(data?.projects || []).map((row) => <option key={row.id} value={row.id}>{text(row.Project_ID, "")} · {text(row.Project_Name, "Project name not set")} · Owner: {text(row.Owner_Name, "Owner not set")}</option>)}</select></label>
       <label className="svsched-field"><span>Priority</span><select value={priority} onChange={(e) => setPriority(e.target.value)} disabled={saving}>{["Normal", "High", "Urgent", "Low"].map((item) => <option key={item}>{item}</option>)}</select></label>
       <label className="svsched-field instructions"><span>Instructions</span><input value={instructions} onChange={(e) => setInstructions(e.target.value)} maxLength={1800} placeholder="What should the engineer inspect or follow up?" disabled={saving} /></label>
       <button className="svsched-assign" type="submit" disabled={loading || saving || !visitDate || !employeeId || !projectId}>{saving ? "Assigning…" : "Assign Visit"}</button>
-    </form>
+    </form>}
 
     <div className="svsched-list">
       <div className="svsched-list-head"><span>Employee</span><span>Project</span><span>Instructions</span><span>Priority</span><span>Status</span><span>Action</span></div>
@@ -185,7 +185,7 @@ export default function SiteVisitAssignmentsAdmin() {
           <div className="svsched-note">{text(row.Instructions, "No special instruction")}</div>
           <div><span className={`svsched-badge ${["urgent", "high"].includes(String(row.Priority || "").toLowerCase()) ? "urgent" : ""}`}>{text(row.Priority, "Normal")}</span></div>
           <div><span className={`svsched-badge ${String(status).toLowerCase() === "completed" ? "done" : String(status).toLowerCase().includes("cancel") ? "cancelled" : ""}`}>{status}</span></div>
-          <div>{!closed ? <button type="button" className="svsched-cancel" disabled={busy === row.Task_Code} onClick={() => void cancel(row)}>{busy === row.Task_Code ? "…" : "Cancel"}</button> : ""}</div>
+          <div>{canAssign&&!closed ? <button type="button" className="svsched-cancel" disabled={busy === row.Task_Code} onClick={() => void cancel(row)}>{busy === row.Task_Code ? "…" : "Cancel"}</button> : ""}</div>
         </div>;
       })}
       {!loading && !assignments.length && <div className="svsched-empty">No Site Visits are assigned for {dateLabel(visitDate)}.</div>}

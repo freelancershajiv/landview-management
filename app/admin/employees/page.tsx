@@ -69,7 +69,6 @@ export default function EmployeesPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [roleSaving, setRoleSaving] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
@@ -250,50 +249,6 @@ export default function EmployeesPage() {
     }
   }
 
-  async function changeRole(employeeId: string, nextRole: StaffRole) {
-    const account = accountsByEmployee.get(employeeKey(employeeId));
-    const userId = String(pick(account || {}, ["User_ID", "userId"], "")).trim();
-    const name = String(pick(account || {}, ["Name", "name"], employeeId)).trim() || employeeId;
-    const currentRole = normalizeStaffRole(pick(account || {}, ["Role", "role"], ""));
-
-    if (!userId || !currentRole) {
-      setError(`No Employee/Manager login account is linked to ${employeeId}.`);
-      return;
-    }
-    if (currentRole === nextRole) return;
-
-    const action = nextRole === "manager" ? "promote" : "demote";
-    const targetLabel = nextRole === "manager" ? "Manager" : "Employee";
-    if (!window.confirm(`${action === "promote" ? "Promote" : "Demote"} ${name} (${employeeId}) to ${targetLabel}?`)) return;
-
-    setRoleSaving(userId);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch("/api/admin/user-role", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ userId, role: nextRole }),
-      });
-      const result = await response.json().catch(() => null) as { success?: boolean; error?: string } | null;
-      if (!response.ok || !result?.success) {
-        throw new Error(String(result?.error || `Role update failed with HTTP ${response.status}.`));
-      }
-
-      setNotice(
-        nextRole === "manager"
-          ? `${name} is now a Manager. The new authority applies on the employee's next session refresh or sign-in.`
-          : `${name} is now an Employee. Manager authority is removed on the employee's next session refresh or sign-in.`
-      );
-      await load();
-    } catch (e: any) {
-      setError(e?.message || "Could not update employee role.");
-    } finally {
-      setRoleSaving("");
-    }
-  }
-
   async function remove(id: string) {
     if (!confirm(`Delete employee ${id}?`)) return;
     setNotice("");
@@ -337,7 +292,6 @@ export default function EmployeesPage() {
         const account = accountsByEmployee.get(employeeKey(id));
         const accountRole = normalizeStaffRole(pick(account || {}, ["Role", "role"], ""));
         const accountUserId = String(pick(account || {}, ["User_ID", "userId"], ""));
-        const changingRole = roleSaving === accountUserId;
         return <div className="employee-card" key={id}>
           <div className="employee-avatar">{name.slice(0, 2).toUpperCase()}</div>
           <div className="employee-main">
@@ -349,8 +303,6 @@ export default function EmployeesPage() {
               <span>{accountRole === "manager" ? "Role: Manager" : accountRole === "employee" ? "Role: Employee" : "No staff login linked"}</span>
             </div>
             <div className="employee-actions">
-              {accountRole === "employee" && <button disabled={changingRole} onClick={() => void changeRole(id, "manager")}>{changingRole ? "Updating role..." : "Promote to Manager"}</button>}
-              {accountRole === "manager" && <button disabled={changingRole} onClick={() => void changeRole(id, "employee")}>{changingRole ? "Updating role..." : "Demote to Employee"}</button>}
               <button onClick={() => startEdit(r)}>Edit</button>
               <button onClick={() => remove(id)}>Delete</button>
             </div>

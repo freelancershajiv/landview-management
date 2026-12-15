@@ -140,6 +140,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
       <div><h1>Invoice Center</h1>
         <p>{preview&&!preview.live?"Cloudflare billing snapshot · read-only · 14 December 2026.":"Find an invoice by project, client, bill number or service."}</p></div>
       <div className="ic-head-actions">
+        {preview?.live&&preview.documents&&<Link href="/admin/billing/invoices">Classic Invoices</Link>}
         <details className="ic-tools">
           <summary>Billing tools</summary>
           <div className="ic-tool-list">
@@ -199,7 +200,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </button>
               <div className="ic-project-actions">
                 <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
-                {preview?.live&&preview.documents&&<><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
+                {preview?.live&&preview.documents&&<><Link href={documents}>Classic Invoices</Link><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
                 {preview?.live&&report.remindersEnabled&&reminder&&<button type="button" className="ic-due-action" disabled={Boolean(sending)||notified.includes(code)} onClick={()=>void sendReminder(reminder)}>{sending===code?"Checking…":notified.includes(code)?"Queued this month":"WhatsApp reminder"}</button>}
                 {!preview && project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
                 {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}

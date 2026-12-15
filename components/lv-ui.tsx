@@ -110,7 +110,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     setNormalizingTag(true);
     setLocationMessage("Resolving Location Tag…");
     try {
-      const response = await fetch("/api/projects/resolve-location", {
+      const response = await fetch("/api/projects/locations/resolve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",

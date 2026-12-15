@@ -265,6 +265,7 @@ export default function WebsiteLeadsPage() {
       window.location.href = `/admin/proposals/${encodeURIComponent(lead.converted_proposal_code)}`;
       return;
     }
+    if(!window.confirm("Create a draft proposal for this enquiry? Check for an existing proposal first."))return;
     setProposalConvertingId(lead.id); setError(""); setMessage("");
     try {
       const response = await fetch("/api/admin/website-leads/convert-proposal", {
@@ -287,6 +288,7 @@ export default function WebsiteLeadsPage() {
       window.location.href = `/admin/projects/${encodeURIComponent(lead.converted_project_code)}`;
       return;
     }
+    if(!window.confirm("Create a new project for this enquiry? Check for an existing project first."))return;
     setProjectConvertingId(lead.id); setError(""); setMessage("");
     try {
       const response = await fetch("/api/admin/website-leads/convert-project", {

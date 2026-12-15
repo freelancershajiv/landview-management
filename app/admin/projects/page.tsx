@@ -5,7 +5,6 @@ import "./projects-register.css";
 import Link from "next/link";
 import { landViewApi, type FinanceSheetData } from "@/lib/api";
 import { ErrorState, LoadingState, PageHeader, pick } from "@/components/lv-ui";
-import { notifyClientProjectStage } from "@/lib/client-project-whatsapp";
 
 type ProjectCategory = "Running" | "Paused" | "Completed" | "Cancelled";
 type StageFilter = "Ongoing" | "Design Stage" | "Approval Stage" | "Supervision / Construction" | "Completed";
@@ -52,14 +51,6 @@ function normalizeProjectId(value: unknown) {
 }
 function truthy(value: unknown) {
   return value === true || ["true", "yes", "1", "on"].includes(String(value || "").trim().toLowerCase());
-}
-function phoneDigits(value: unknown) { return String(value ?? "").replace(/\D/g, ""); }
-function whatsappStatus(project: ProjectRow) {
-  const current = phoneDigits(project.Phone_Number);
-  const checked = phoneDigits(project.WhatsApp_Checked_Phone);
-  if (!current || !checked || current !== checked) return "unknown";
-  const status = String(project.WhatsApp_Number_Status || "unknown").toLowerCase();
-  return ["active", "inactive", "error"].includes(status) ? status : "unknown";
 }
 function currentStageForProject(project: ProjectRow) {
   const design = String(project.Design_Stage_Status || "Pending");
@@ -118,11 +109,6 @@ export default function ProjectsPage() {
   const [savingPublic, setSavingPublic] = useState("");
   const [savingTask, setSavingTask] = useState("");
   const [savingStage, setSavingStage] = useState("");
-  const [savingWhatsApp, setSavingWhatsApp] = useState("");
-  const [checkingWhatsApp, setCheckingWhatsApp] = useState("");
-  const [savingWhatsAppGroup, setSavingWhatsAppGroup] = useState("");
-  const [loadingWhatsAppGroups, setLoadingWhatsAppGroups] = useState(false);
-  const [whatsAppGroups, setWhatsAppGroups] = useState<Array<{ jid: string; name: string }>>([]);
   const canManage = role === "admin" || role === "manager";
 
   async function load() {
@@ -316,107 +302,6 @@ export default function ProjectsPage() {
     }
   }
 
-  async function toggleWhatsAppUpdates(project: ProjectRow) {
-    if (!canManage) return;
-    const id = normalizeProjectId(project.Project_ID);
-    if (!id || savingWhatsApp) return;
-    const next = !truthy(project.WhatsApp_Updates_Enabled);
-    setSavingWhatsApp(id);
-    setError("");
-    try {
-      const updated = await landViewApi.updateProject(id, { WhatsApp_Updates_Enabled: next });
-      setProjects((rows) => rows.map((row) => normalizeProjectId(row.Project_ID) === id ? { ...row, ...(updated as Record<string, unknown>), WhatsApp_Updates_Enabled: next } : row));
-    } catch (e: any) {
-      setError(e?.message || `Could not update WhatsApp preference for ${id}.`);
-    } finally {
-      setSavingWhatsApp("");
-    }
-  }
-
-  async function loadWhatsAppGroups() {
-    if (loadingWhatsAppGroups || whatsAppGroups.length) return;
-    setLoadingWhatsAppGroups(true);
-    try {
-      const response = await fetch("/api/admin/whatsapp?mode=groups", { credentials: "same-origin", cache: "no-store" });
-      const json = await response.json().catch(() => null) as any;
-      if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not load WhatsApp groups."));
-      setWhatsAppGroups(Array.isArray(json.data) ? json.data : []);
-    } catch (e: any) {
-      setError(e?.message || "Could not load WhatsApp groups.");
-    } finally {
-      setLoadingWhatsAppGroups(false);
-    }
-  }
-
-  async function saveWhatsAppGroupTarget(project: ProjectRow, rawTarget: string) {
-    if (!canManage) return;
-    const id = normalizeProjectId(project.Project_ID);
-    const target = String(rawTarget || "").trim();
-    if (!id || savingWhatsAppGroup) return;
-    if (target === String(project.WhatsApp_Group_Target || "").trim()) return;
-    setSavingWhatsAppGroup(id);
-    setError("");
-    try {
-      const updated = await landViewApi.updateProject(id, { WhatsApp_Group_Target: target });
-      setProjects((rows) => rows.map((row) => normalizeProjectId(row.Project_ID) === id ? { ...row, ...(updated as Record<string, unknown>), WhatsApp_Group_Target: target } : row));
-    } catch (e: any) {
-      setError(e?.message || `Could not save WhatsApp group for ${id}.`);
-    } finally {
-      setSavingWhatsAppGroup("");
-    }
-  }
-
-  async function toggleWhatsAppGroupUpdates(project: ProjectRow) {
-    if (!canManage) return;
-    const id = normalizeProjectId(project.Project_ID);
-    if (!id || savingWhatsAppGroup) return;
-    const next = !truthy(project.WhatsApp_Group_Updates_Enabled);
-    if (next && !String(project.WhatsApp_Group_Target || "").trim()) {
-      setError(`Select or paste the WhatsApp project group for ${id} before enabling group updates.`);
-      return;
-    }
-    setSavingWhatsAppGroup(id);
-    setError("");
-    try {
-      const updated = await landViewApi.updateProject(id, { WhatsApp_Group_Updates_Enabled: next });
-      setProjects((rows) => rows.map((row) => normalizeProjectId(row.Project_ID) === id ? { ...row, ...(updated as Record<string, unknown>), WhatsApp_Group_Updates_Enabled: next } : row));
-    } catch (e: any) {
-      setError(e?.message || `Could not update WhatsApp group preference for ${id}.`);
-    } finally {
-      setSavingWhatsAppGroup("");
-    }
-  }
-
-  async function checkProjectWhatsApp(project: ProjectRow) {
-    if (!canManage) return;
-    const id = normalizeProjectId(project.Project_ID);
-    const phoneNumber = String(project.Phone_Number || "").trim();
-    if (!id || !phoneNumber || checkingWhatsApp) return;
-    setCheckingWhatsApp(id);
-    setError("");
-    try {
-      const response = await fetch("/api/admin/whatsapp/client", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "check-number", projectCode: id, phoneNumber }),
-      });
-      const json = await response.json().catch(() => null) as any;
-      if (!response.ok || !json?.success) throw new Error(String(json?.error || "WhatsApp check failed."));
-      const checkedAt = new Date().toISOString();
-      setProjects((rows) => rows.map((row) => normalizeProjectId(row.Project_ID) === id ? {
-        ...row,
-        WhatsApp_Number_Status: json.data?.registered ? "active" : "inactive",
-        WhatsApp_Number_Checked_At: checkedAt,
-        WhatsApp_Checked_Phone: phoneNumber,
-      } : row));
-    } catch (e: any) {
-      setError(e?.message || `Could not check WhatsApp for ${id}.`);
-    } finally {
-      setCheckingWhatsApp("");
-    }
-  }
-
   async function updateProjectStage(project: ProjectRow, field: "Design_Stage_Status" | "Approval_Stage_Status" | "Supervision_Stage_Status", value: string) {
     if (!canManage) return;
     const id = normalizeProjectId(project.Project_ID);
@@ -431,11 +316,7 @@ export default function ProjectsPage() {
         ...(updated as Record<string, unknown>),
         [field]: value,
       } : row));
-      try {
-        await notifyClientProjectStage({ projectId: id, projectName: project.Project_Name, clientName: project.Client_Name, field, value });
-      } catch (notifyError: any) {
-        setError(`Stage saved, but the client WhatsApp update was not delivered: ${notifyError?.message || "WhatsApp delivery failed."}`);
-      }
+
     } catch (e: any) {
       setError(e?.message || ("Could not update " + field.replace(/_Status$/, "").replace(/_/g, " ") + " for " + id + "."));
     } finally {
@@ -474,7 +355,7 @@ export default function ProjectsPage() {
         <input className="projects-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, client, folder, type, location, area or floor" />
       </div>
       <section className="register-shell">
-        <p className="projects-mobile-swipe">Tap a project ID to open its dashboard. Lifecycle and WhatsApp controls are listed with each project.</p>
+        <p className="projects-mobile-swipe">Tap a project ID to open its dashboard. Stage changes are saved without WhatsApp alerts. Manage invoice and payment alerts from each project.</p>
         <div className="register-scroll">
           <table role="table" data-mobile-table="" className="project-table">
             <thead role="rowgroup"><tr role="row"><th role="columnheader">Project</th><th role="columnheader">Type</th><th role="columnheader">Location / Area</th><th role="columnheader" className="wa-cell">WhatsApp</th><th role="columnheader">Design Stage</th><th role="columnheader">Approval Stage</th><th role="columnheader">Supervision / Construction</th><th role="columnheader">Current Stage</th><th role="columnheader">Service team</th><th role="columnheader">Drive</th><th role="columnheader" className="public-cell">Public website</th></tr></thead>
@@ -485,10 +366,6 @@ export default function ProjectsPage() {
                 const assignedCount = projectTasks.filter((task) => String(pick(task,["Assigned_Employee_ID","Assigned Employee ID"],"")).trim()).length;
                 const isExpanded = expanded === id;
                 const publicOn = truthy(project.Public_Display);
-                const whatsappOn = truthy(project.WhatsApp_Updates_Enabled);
-                const whatsappGroupOn = truthy(project.WhatsApp_Group_Updates_Enabled);
-                const whatsappGroupTarget = String(project.WhatsApp_Group_Target || "");
-                const waStatus = whatsappStatus(project);
                 const driveUrl = String(project.Drive_Folder_URL || "").trim();
                 const projectName = String(project.Project_Name || "").trim();
       const clientName = String(project.Client_Name || projectName || id).trim();
@@ -500,12 +377,7 @@ export default function ProjectsPage() {
                     <td role="cell" data-mobile-label="Type">{String(project.Project_Type || "—")}</td>
                     <td role="cell" data-mobile-label="Location / Area"><div>{String(project.Location || "—")}</div>{details && <div className="muted" style={{marginTop:4}}>{details}</div>}</td>
                     <td role="cell" data-mobile-label="WhatsApp" className="wa-cell"><div className="wa-controls">
-                      <button type="button" className={`wa-toggle ${whatsappOn ? "on" : "off"}`} disabled={!canManage || savingWhatsApp===id} onClick={()=>void toggleWhatsAppUpdates(project)} aria-pressed={whatsappOn}>{savingWhatsApp===id ? "Saving…" : whatsappOn ? "Client Updates ON" : "Client Updates OFF"}</button>
-                      <div className={`wa-status ${waStatus}`}><span className="wa-dot" />{waStatus === "active" ? "WhatsApp Active" : waStatus === "inactive" ? "Not on WhatsApp" : waStatus === "error" ? "Check failed" : "Not checked"}</div>
-                      <button type="button" className="wa-check" data-lv-button="secondary" disabled={!canManage || !project.Phone_Number || checkingWhatsApp===id} onClick={()=>void checkProjectWhatsApp(project)}>{checkingWhatsApp===id ? "Checking…" : "Check WhatsApp"}</button>
-                      <button type="button" className={`wa-toggle ${whatsappGroupOn ? "on" : "off"}`} disabled={!canManage || savingWhatsAppGroup===id} onClick={()=>void toggleWhatsAppGroupUpdates(project)} aria-pressed={whatsappGroupOn}>{savingWhatsAppGroup===id ? "Saving…" : whatsappGroupOn ? "Group Updates ON" : "Group Updates OFF"}</button>
-                      <input className="wa-group-input" list={`wa-groups-${id}`} defaultValue={whatsappGroupTarget} disabled={!canManage || savingWhatsAppGroup===id} onFocus={()=>void loadWhatsAppGroups()} onBlur={(e)=>void saveWhatsAppGroupTarget(project,e.currentTarget.value)} placeholder={loadingWhatsAppGroups ? "Loading groups…" : "Select group or paste invite link"} aria-label={`WhatsApp project group for ${id}`} />
-                      <datalist id={`wa-groups-${id}`}>{whatsAppGroups.map((group)=><option key={group.jid} value={`name:${group.name}`}>{group.name}</option>)}</datalist>
+                      <Link href={"/admin/whatsapp?fileId="+encodeURIComponent(id)}>Manage WhatsApp alerts</Link>
                     </div></td>
                     <td role="cell" data-mobile-label="Design Stage"><div className="stage-cell"><select className="stage-select" aria-label={"Design stage for " + id} value={String(project.Design_Stage_Status || "Pending")} disabled={!canManage || savingStage===id+":Design_Stage_Status"} onChange={(e)=>void updateProjectStage(project,"Design_Stage_Status",e.target.value)}><option>Pending</option><option>In Progress</option><option>Completed</option></select><small>{savingStage===id+":Design_Stage_Status"?"Saving…":"Project lifecycle"}</small></div></td>
                     <td role="cell" data-mobile-label="Approval Stage"><div className="stage-cell"><select className="stage-select" aria-label={"Approval stage for " + id} value={String(project.Approval_Stage_Status || "Pending")} disabled={!canManage || savingStage===id+":Approval_Stage_Status"} onChange={(e)=>void updateProjectStage(project,"Approval_Stage_Status",e.target.value)}><option>Pending</option><option>In Progress</option><option>Completed</option></select><small>{savingStage===id+":Approval_Stage_Status"?"Saving…":"Project lifecycle"}</small></div></td>
