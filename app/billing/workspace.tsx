@@ -7,6 +7,7 @@ import Notifications from "@/components/d1-notifications";
 import Payment from "@/components/d1-payment";
 import Edit from "@/components/d1-edit";
 import Directory from "@/components/d1-directory";
+import ExecutiveRoleWorkspace from "@/components/executive-role-workspace";
 import "./billing.css";
 
 const api="/api/d1";
@@ -123,6 +124,7 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange,dir
  },[user,embedded]);
  async function logout(){setBusy(true);try{await signOutBrowserSession();setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
  if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
+ if(!embedded&&!user.finance&&["employee","client"].includes(user.role))return <ExecutiveRoleWorkspace user={user} data={data} busy={busy} error={error} onRefresh={()=>void load()} onLogout={()=>void logout()} certificates={<IssuedCertificates key={String(user.userId||user.name||user.role)}/>}/>;
  const docs=["admin","manager"].includes(user.role);
  const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
  const selected=embedded||(tabs.some(([id])=>id===tab)?tab:"invoices");

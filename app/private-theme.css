@@ -1519,11 +1519,11 @@ owned by admin-mobile-v5.css, without contradictory overflow rules. */
 /* ERP 8.0 — screen-only workspace design. No print, API, role or data changes. */
 @media screen {
   :is(.portal-admin,.portal-employee,.lv-client-shell) {
-    --lv8-forest:#15392e; --lv8-emerald:#17694f; --lv8-gold:#c7a16c;
+    --lv8-forest:#182d25; --lv8-emerald:#235641; --lv8-gold:#c6ae84;
     --lv8-chrome:#edf6f0; --lv8-chrome-muted:#b8d5c7; --lv8-chrome-active:#2d5f4d;
   }
   html[data-theme="dark"] :is(.portal-admin,.portal-employee,.lv-client-shell) {
-    --lv8-forest:#102d25; --lv8-chrome-active:#295545;
+    --lv8-forest:#101c16; --lv8-chrome-active:#2c4738;
   }
   :is(.portal-admin .primary-nav,.portal-employee .employee-sidebar,.lv-client-shell .lv-client-side) {
     background:var(--lv8-forest)!important; border-color:rgba(255,255,255,.12)!important; box-shadow:none!important;
@@ -1595,3 +1595,67 @@ owned by admin-mobile-v5.css, without contradictory overflow rules. */
   }
 }
 
+
+/* Executive Edition: approved studio palette and hierarchy; private screen only. */
+@media screen {
+  html:not([data-theme="dark"]) :is(.portal-admin,.portal-employee,.lv-client-shell,.pf-redesign) {
+    --lv-surface-page:#f5f5f1!important;--lv-surface-panel:#ffffff!important;--lv-surface-muted:#edf2ec!important;
+    --lv-surface-elevated:#ffffff!important;--lv-surface-subtle:#e1e5df!important;--lv-surface-hover:#f1f4ef!important;
+    --lv-text-primary:#202d27!important;--lv-text-strong:#202d27!important;--lv-text-secondary:#55635a!important;
+    --lv-text-muted:#58665d!important;--lv-border-default:#dfe5df!important;--lv-border-soft:#e8ebe6!important;
+    --lv-brand-primary:#235641!important;--lv-brand-primary-hover:#194430!important;--lv-brand-text:#235641!important;
+  }
+  html[data-theme="dark"] :is(.portal-admin,.portal-employee,.lv-client-shell,.pf-redesign) {
+    --lv-surface-page:#111a16!important;--lv-surface-panel:#19251f!important;--lv-surface-muted:#24372d!important;
+    --lv-surface-elevated:#1b2a22!important;--lv-surface-subtle:#2c3e34!important;--lv-surface-hover:#2a3c31!important;
+    --lv-text-primary:#e8ede8!important;--lv-text-strong:#f2f5f0!important;--lv-text-secondary:#b4c3b7!important;
+    --lv-text-muted:#a1b0a6!important;--lv-border-default:#3a4c40!important;--lv-border-soft:#2c3e34!important;
+    --lv-brand-primary:#235641!important;--lv-brand-primary-hover:#194430!important;--lv-brand-text:#a1c3ad!important;
+  }
+  .portal-admin .lv-clean-dashboard{padding:24px 26px 32px;gap:20px}
+  .portal-admin .lv-clean-dashboard .lv-clean-head h1{font-family:Georgia,"Times New Roman",serif!important;font-size:clamp(30px,3vw,44px)!important;line-height:1.16;letter-spacing:-.035em;font-weight:400!important}
+  .lv8-kicker{letter-spacing:.13em;font-weight:700;font-size:10px;color:var(--lv-brand-text);margin:8px 0}
+  .portal-admin .lv-clean-dashboard .lv-clean-head p{font-size:13px!important;margin-top:8px}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpis{gap:15px}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi{padding:17px!important;min-height:135px!important;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;box-shadow:none!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi-icon{left:auto!important;right:14px;top:14px;position:absolute!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi>span{padding-right:33px}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi strong{font-size:clamp(19px,2vw,28px)!important;font-weight:600;letter-spacing:-.04em;margin-top:15px}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi.lv8-balance{background:#235641!important;border-color:#235641!important}
+  .portal-admin .lv-clean-dashboard .lv8-balance :is(strong,span,small,b){color:#f1f5ed!important}
+  .portal-admin .lv-clean-dashboard .lv8-balance .lv-clean-kpi-icon{background:rgba(255,255,255,.13)!important;color:#f1f5ed!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-card{box-shadow:none!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-card-head{padding:20px 20px 0}
+  .portal-admin .lv-clean-dashboard .lv-clean-card-head h2{font-size:16px!important;font-weight:650}
+  .portal-admin .lv-clean-dashboard .lv-finance-body{padding:20px}
+  .portal-admin .lv-clean-dashboard .lv-finance-summary strong{font-size:24px!important;font-weight:600;letter-spacing:-.03em}
+  .portal-admin .lv-clean-dashboard .lv-chart{height:180px;background:repeating-linear-gradient(to top,transparent 0,transparent 34px,var(--lv-border-soft) 35px,transparent 36px)}
+  .portal-admin .lv-clean-dashboard .lv-chart-bar{min-height:0!important;width:min(26px,38%)}
+  .portal-admin .lv-clean-dashboard .lv-chart-bar.expense,.portal-admin .lv-clean-dashboard .lv-chart-legend i.exp{background:#c6ae84!important}
+  .portal-admin .lv-clean-dashboard .lv8-management-overview{gap:18px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+  .lv8-portfolio{display:flex;flex-direction:column;align-items:center;gap:18px;padding:20px}
+  .lv8-donut{width:148px;height:148px;border-radius:50%;display:grid;place-items:center;flex:none}
+  .lv8-donut>div{width:112px;height:112px;border-radius:50%;background:var(--lv-surface-panel);display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .lv8-donut strong{font-size:30px;font-weight:600;line-height:1.1}
+  .lv8-donut small{font-size:9px;letter-spacing:.13em;color:var(--lv-text-muted)}
+  .lv8-portfolio .lv8-stage-list{padding:0;width:100%;gap:10px}
+  .lv8-portfolio .lv8-stage-row{display:flex;align-items:center;gap:9px;font-size:12px;text-transform:capitalize}
+  .lv8-stage-color{width:8px;height:8px;border-radius:2px;flex:none}
+  .lv8-portfolio .lv8-stage-row strong{margin-left:auto;font-variant-numeric:tabular-nums}
+  .portal-admin .lv-clean-dashboard .lv-clean-grid-lower{gap:16px}
+  .portal-admin .lv-clean-dashboard .lv-project-row{padding:12px 0}
+  .portal-admin .lv-clean-dashboard .lv-project-avatar{background:var(--lv-surface-muted)!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-btn.primary{background:#235641!important;color:#fff!important;border-color:#235641!important}
+  .portal-admin .primary-nav :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a){font-size:13px!important;font-weight:500!important}
+  .portal-admin .primary-nav :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a).active{background:#2c4738!important;color:#fff!important}
+  .portal-admin .primary-nav :is(.lv-nav-direct,.lv-nav-group-button,.lv-nav-children>a).active .nav-icon{color:#dec294!important}
+  .portal-admin .primary-nav .sidebar-brand small{letter-spacing:0!important;font-size:10px!important}
+  .portal-admin .primary-nav .sidebar-brand img{background:#f5f6f1!important;border-radius:9px}
+  .portal-admin .primary-nav .lv-nav-stack{gap:5px}
+  .portal-admin .utility-bar{background:var(--lv-surface-panel)!important;border-color:var(--lv-border-default)!important}
+  :is(.portal-admin,.portal-employee,.lv-client-shell,.pf-redesign) .lv-ui-card{border-radius:9px!important;box-shadow:none!important}
+  :is(.portal-admin,.portal-employee,.lv-client-shell,.pf-redesign) .lv-ui-heading{letter-spacing:-.025em}
+  :is(.portal-admin,.portal-employee,.lv-client-shell,.pf-redesign) .lv-ui-table th{background:var(--lv-surface-muted)!important}
+  @media(max-width:1100px){.portal-admin .lv-clean-dashboard{padding:18px;gap:16px}.portal-admin .lv-clean-dashboard .lv8-management-overview{grid-template-columns:1fr}.lv8-portfolio{flex-direction:row}}
+  @media(max-width:760px){.portal-admin .lv-clean-dashboard{padding:12px 10px 90px;gap:12px}.portal-admin .lv-clean-dashboard .lv-clean-kpi{min-height:116px!important;padding:12px!important}.portal-admin .lv-clean-dashboard .lv-clean-kpi-icon{width:28px;height:28px;right:10px;top:10px}.portal-admin .lv-clean-dashboard .lv-finance-summary strong{font-size:20px!important}.lv8-portfolio{flex-wrap:wrap}.lv8-donut{margin:auto}}
+}
