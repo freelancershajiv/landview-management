@@ -1,4 +1,3 @@
-import { documentA4 } from "@/lib/document-a4";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 import { certificateContent } from "../lib/certificate-content";
 
@@ -13,79 +12,60 @@ type Certificate = {
 export const certificateStyles = `
 @font-face{font-family:"Certificate Bengali";src:url("/fonts/noto-sans-bengali-400.woff2") format("woff2");font-style:normal;font-weight:400;font-display:block}
 .lv-cert-scroll{overflow-x:auto;width:100%}
-.lv-cert{box-sizing:border-box!important;position:relative;isolation:isolate;width:794px;min-height:1123px;margin:0 auto;background:var(--theme-bg-_fff,#fff)!important;color:#171717!important;border:3px solid var(--theme-line-_d71920,#d71920);padding:172px 48px 100px;font:14px/1.5 Arial,Helvetica,"Certificate Bengali",sans-serif!important;box-shadow:0 18px 60px var(--theme-shadow-_0004,#0004);overflow:hidden;color-scheme:light}
-.lv-cert *{box-sizing:border-box;color:inherit!important;font-family:inherit;letter-spacing:normal;text-shadow:none!important}
-.lv-cert p{font-size:14px!important;line-height:1.53!important;margin:0 0 13px;text-align:justify;text-justify:inter-word;font-weight:400}
-.lv-cert strong{font-weight:700!important}
-.lv-cert .lv-cert-corner{position:absolute;z-index:-1;top:0;right:0;width:330px;height:165px;background:#df1920;clip-path:polygon(0 0,100% 0,100% 100%)}
-.lv-cert .lv-cert-corner:before{content:"";position:absolute;inset:0 0 6px;background:linear-gradient(125deg,var(--theme-bg-_191919e6,#191919e6),var(--theme-bg-_090909ec,#090909ec));clip-path:polygon(0 0,100% 0,100% 100%)}
-.lv-cert .lv-cert-brand{position:absolute;top:28px;left:42px;width:330px}
-.lv-cert .lv-cert-lockup{display:flex;align-items:center;gap:11px}
-.lv-cert .lv-cert-logo{display:block;width:58px;height:58px;object-fit:contain;flex:none}
-.lv-cert .lv-cert-brandwords{display:flex;flex-direction:column;gap:4px}
-.lv-cert .lv-cert-brandwords strong{font-size:30px!important;line-height:1;font-weight:900!important;letter-spacing:-1.1px!important;white-space:nowrap}
-.lv-cert .lv-cert-brandwords strong span{color:#c9141b!important}
-.lv-cert .lv-cert-brandwords small{font-size:8px;font-weight:800;letter-spacing:1.55px;white-space:nowrap}
-.lv-cert .lv-cert-slogan{text-align:center;margin-top:9px;font-size:10.5px;line-height:1.45;max-width:305px}
-.lv-cert .lv-cert-slogan small{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:7.7px;letter-spacing:1.7px;margin-top:2px}
-.lv-cert .lv-cert-slogan small:before,.lv-cert .lv-cert-slogan small:after{content:"";height:2px;background:#d71920;flex:1}
-.lv-cert .lv-cert-manifesto{position:absolute;right:20px;top:22px;border-left:1px solid var(--theme-line-_888,#888);padding-left:8px;color:var(--theme-ink-_eee,#eee)!important;font-size:9px;line-height:1.4;letter-spacing:1.45px}
-.lv-cert .lv-cert-ref{display:flex;justify-content:space-between;gap:20px;position:relative;font-size:13.5px;margin-bottom:22px}
-.lv-cert .lv-cert-ref span{background:var(--theme-bg-_fff,#fff);max-width:58%;overflow-wrap:anywhere}
-.lv-cert .lv-cert-title{font-size:31px!important;font-weight:800!important;text-align:center;line-height:1.08!important;margin:0 0 14px!important;letter-spacing:-.8px;text-transform:uppercase}
-.lv-cert .lv-cert-red{color:#c9141b!important}
-.lv-cert .lv-cert-concern{display:flex;align-items:center;gap:15px;font-size:10.5px;font-weight:800;letter-spacing:3.5px;white-space:nowrap;margin-bottom:22px}
-.lv-cert .lv-cert-concern:before,.lv-cert .lv-cert-concern:after{content:"";flex:1;height:1.5px;background:linear-gradient(90deg,var(--theme-bg-_171717,#171717) 55%,#d71920 55%)}
-.lv-cert .lv-cert-concern:after{transform:rotate(180deg)}
-.lv-cert .lv-cert-body{position:relative;z-index:1;overflow-wrap:anywhere;max-width:100%}
-.lv-cert .lv-cert-body>p:last-child{margin-bottom:0}
-.lv-cert .lv-cert-duty{display:grid;grid-template-columns:14px 1fr;gap:10px;margin:0 0 5px}
-.lv-cert .lv-cert-duty:before{content:"";width:8px;height:8px;border:2px solid var(--theme-line-_df111c,#df111c);border-radius:50%;margin:7px 0 0 2px}
-.lv-cert .lv-cert-duty p{margin:0;text-align:justify;text-justify:inter-word}
-.lv-cert .lv-cert-space{height:0}.lv-cert .lv-cert-duty + .lv-cert-space{height:10px}
-.lv-cert .lv-cert-identity{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--theme-line-_d6d9dc,#d6d9dc);border-radius:5px;overflow:hidden;margin:12px 0 14px;background:#fafafa}
-.lv-cert .lv-cert-identity div{display:grid;grid-template-columns:108px 1fr;gap:8px;padding:7px 10px;border-bottom:1px solid var(--theme-line-_e1e3e5,#e1e3e5);font-size:11.3px;line-height:1.25}
-.lv-cert .lv-cert-identity div:nth-child(odd){border-right:1px solid var(--theme-line-_e1e3e5,#e1e3e5)}
-.lv-cert .lv-cert-identity b{font-weight:800}
-.lv-cert .lv-cert-signatures{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:30px;margin-top:26px;break-inside:avoid;text-align:center}
-.lv-cert .lv-cert-verify{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:10px;min-width:150px}
-.lv-cert .lv-cert-verify img{display:block;width:100px;height:100px;padding:5px;background:var(--theme-bg-_fff,#fff);object-fit:contain;margin:0 auto 6px;image-rendering:auto}
-.lv-cert .lv-cert-verify strong{display:block;font-size:10.5px;font-weight:800}.lv-cert .lv-cert-verify span{display:block;color:var(--theme-ink-_555,#555)!important;line-height:1.25;margin-top:2px;font-size:8.5px}
-.lv-cert .lv-cert-signatory{min-width:205px;padding-top:32px}
-.lv-cert .lv-cert-signatory:before{content:"";display:block;border-top:1px solid #555;margin-bottom:7px}
-.lv-cert .lv-cert-signatory strong{display:block;font-size:11px!important}.lv-cert .lv-cert-signatory span{display:block;font-size:9px;color:#555!important;margin-top:2px}
-.lv-cert .lv-cert-footer{position:absolute;bottom:0;left:0;right:0;height:78px;display:grid;grid-template-columns:1fr 1.15fr 1.15fr 1.25fr;align-items:center;padding:18px 22px 8px;background:var(--theme-bg-_101010,#101010);color:var(--theme-ink-_fff,#fff)!important;border-top:2px solid var(--theme-line-_d71920,#d71920);font-size:9.5px;font-weight:700;overflow:visible}
-.lv-cert .lv-cert-footer:before{content:"";position:absolute;left:-2px;top:-24px;width:190px;height:27px;background:#d71920;clip-path:polygon(0 0,100% 62%,0 100%)}
-.lv-cert .lv-cert-footer div{min-width:0;line-height:1.25;text-align:center;padding:0 8px;border-right:1px solid var(--theme-line-_ffffff2b,#ffffff2b)}
-.lv-cert .lv-cert-footer div:last-child{border-right:0}
-.lv-cert .lv-cert-credit{position:absolute;bottom:2px;left:0;right:0;text-align:center;color:#e4e4e4;font-size:7px;font-weight:500;letter-spacing:0;line-height:1.1}
-.lv-cert .lv-cert-footer strong{display:block;color:var(--theme-ink-_fff,#fff)!important;font-size:9.5px!important;line-height:1.25;white-space:nowrap}
-.lv-cert .lv-cert-footer small{display:block;font-size:6.2px;line-height:1.25;letter-spacing:.3px;color:var(--theme-ink-_d6d6d6,#d6d6d6)!important;margin-top:3px;font-weight:500;white-space:nowrap}
-.lv-cert .lv-cert-footer .lv-cert-phone strong,.lv-cert .lv-cert-footer .lv-cert-phone small{white-space:nowrap}
-@media print{@page{size:A4 portrait;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.lv-cert-scroll{overflow:visible}.lv-cert{width:210mm!important;min-height:297mm!important;margin:0!important;box-shadow:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}.lv-cert .lv-cert-verify img{width:26mm!important;height:26mm!important;padding:1.2mm!important}.lv-cert .lv-cert-footer{height:78px!important;padding:18px 22px 8px!important;font-size:9.5px!important}.lv-cert .lv-cert-footer strong{font-size:9.5px!important}.lv-cert .lv-cert-footer small{font-size:6.2px!important}}
-
-/* Phase 10 certificate letterhead — isolated from portal themes; content and sizing remain authoritative. */
-.lv-cert{background:#fff!important;color:${documentA4.navy}!important;border:0!important;padding:135px 38px 100px!important}
-.lv-cert .lv-cert-corner{display:none!important}
-.lv-cert .lv-cert-brand{top:30px!important;left:38px!important;width:calc(100% - 76px)!important;border-bottom:3px solid ${documentA4.green};padding-bottom:12px}
-.lv-cert .lv-cert-slogan{text-align:left!important;margin-top:6px!important}
-.lv-cert .lv-cert-slogan small{letter-spacing:.8px}
-.lv-cert .lv-cert-slogan small:before,.lv-cert .lv-cert-slogan small:after{background:${documentA4.green}}
-.lv-cert .lv-cert-manifesto{display:none!important}
-.lv-cert .lv-cert-brandwords strong span,.lv-cert .lv-cert-red{color:${documentA4.greenText}!important}
-.lv-cert .lv-cert-concern:before,.lv-cert .lv-cert-concern:after{background:${documentA4.green}!important}
-.lv-cert .lv-cert-duty:before{border-color:${documentA4.green}!important}
-.lv-cert .lv-cert-ref span,.lv-cert .lv-cert-verify img{background:white!important}
-.lv-cert .lv-cert-identity{background:#fafafa!important;border-color:${documentA4.rule}!important}
-.lv-cert .lv-cert-identity div{border-color:${documentA4.rule}!important}
-.lv-cert .lv-cert-footer{left:38px!important;right:38px!important;bottom:20px!important;height:66px!important;grid-template-columns:1fr 1fr!important;background:#fff!important;border-top:2px solid ${documentA4.green}!important;padding:9px 0 12px!important;color:${documentA4.navy}!important}
-.lv-cert .lv-cert-footer:before{display:none!important}
-.lv-cert .lv-cert-footer div{border:0!important;padding:0!important;text-align:left!important}
-.lv-cert .lv-cert-footer div:nth-child(even){text-align:right!important}
-.lv-cert .lv-cert-footer strong{color:${documentA4.navy}!important;font-size:9px!important}
-.lv-cert .lv-cert-footer small,.lv-cert .lv-cert-credit{color:#59636a!important}
-.lv-cert .lv-cert-credit{bottom:0!important;text-align:right!important}
-@media print{.lv-cert .lv-cert-footer{height:66px!important;padding:9px 0 12px!important}.lv-cert{min-height:296.3mm!important}}
+.lv-cert.lv-cert-v2{box-sizing:border-box!important;isolation:isolate;position:relative;display:flex!important;flex-direction:column;width:794px;min-height:1122px;margin:0 auto;background:#fff!important;color:#14243c!important;border:0!important;padding:40px 49px 30px!important;font:13.5px/1.6 Arial,Helvetica,"Certificate Bengali",sans-serif!important;box-shadow:0 12px 40px #243c4922;color-scheme:light;text-align:left;overflow:visible}
+.lv-cert.lv-cert-v2 *{box-sizing:border-box;font-family:inherit;text-shadow:none!important}
+.lv-cert.lv-cert-v2:before{content:"";position:absolute;top:0;left:0;right:0;height:8px;background:linear-gradient(90deg,#14243c 0 72%,#2f753c 72%)}
+.lv-cert-v2 .lv-cert-brand{display:flex;align-items:center;justify-content:space-between;padding-bottom:20px;border-bottom:1px solid #d9e0e3;gap:20px}
+.lv-cert-v2 .lv-cert-lockup{display:flex;align-items:center;gap:12px}
+.lv-cert-v2 .lv-cert-logo{display:block;width:58px;height:54px;object-fit:contain;flex:none}
+.lv-cert-v2 .lv-cert-brandwords{display:flex;flex-direction:column}
+.lv-cert-v2 .lv-cert-brandwords strong{color:#14243c!important;font-size:32px!important;line-height:1!important;letter-spacing:-1.1px!important;font-weight:900!important;white-space:nowrap}
+.lv-cert-v2 .lv-cert-brandwords strong span,.lv-cert-v2 .lv-cert-red{color:#2f753c!important}
+.lv-cert-v2 .lv-cert-brandwords small{font-size:9px!important;letter-spacing:2px!important;font-weight:700!important;margin-top:6px;color:#14243c!important;white-space:nowrap}
+.lv-cert-v2 .lv-cert-slogan{font-size:10px!important;color:#53635d!important;text-align:right;line-height:1.5;letter-spacing:1.1px;text-transform:uppercase;flex:none}
+.lv-cert-v2 .lv-cert-ref{display:grid;grid-template-columns:1.45fr 1.1fr .8fr;gap:18px;margin-top:20px}
+.lv-cert-v2 .lv-cert-ref.lv-cert-ref-short{grid-template-columns:1fr .8fr}
+.lv-cert-v2 .lv-cert-ref div{min-width:0;overflow-wrap:anywhere}
+.lv-cert-v2 .lv-cert-ref div+div{border-left:1px solid #d9e0e3;padding-left:16px}
+.lv-cert-v2 .lv-cert-label{font-size:9px!important;letter-spacing:1.5px!important;font-weight:700!important;text-transform:uppercase;color:#66756e!important;display:block;margin-bottom:6px;line-height:1.4}
+.lv-cert-v2 .lv-cert-value{font-size:12px!important;font-weight:700!important;color:#14243c!important;line-height:1.4}
+.lv-cert-v2 .lv-cert-heading{text-align:center;margin:33px 0 25px}
+.lv-cert-v2 .lv-cert-eyebrow{font-size:9px!important;letter-spacing:3px!important;font-weight:700!important;color:#597367!important;text-transform:uppercase}
+.lv-cert-v2 .lv-cert-title{font-size:33px!important;line-height:1.08!important;letter-spacing:-.7px!important;margin:10px 0 12px!important;font-weight:800!important;text-transform:uppercase;color:#14243c!important;text-align:center;overflow-wrap:anywhere}
+.lv-cert-v2 .lv-cert-concern{display:flex;align-items:center;gap:13px;justify-content:center;font-size:9px!important;letter-spacing:2.4px!important;font-weight:700!important;color:#14243c!important}
+.lv-cert-v2 .lv-cert-concern:before,.lv-cert-v2 .lv-cert-concern:after{content:"";height:1px;width:78px;background:#2f753c}
+.lv-cert-v2 .lv-cert-body{font-size:13.5px!important;line-height:1.6!important;color:#233348!important;overflow-wrap:anywhere}
+.lv-cert-v2 .lv-cert-body p{font-size:13.5px!important;line-height:1.6!important;color:#233348!important;margin:0 0 14px!important;text-align:left!important;font-weight:400!important}
+.lv-cert-v2 .lv-cert-body strong{font-weight:700!important;color:#14243c!important}
+.lv-cert-v2 .lv-cert-identity{display:grid;grid-template-columns:1fr 1fr;background:#f4f7f4!important;border:1px solid #dbe4dc;border-left:3px solid #2f753c;border-radius:3px;margin:16px 0 19px;padding:4px 12px}
+.lv-cert-v2 .lv-cert-identity div{padding:9px 10px;display:grid;grid-template-columns:106px minmax(0,1fr);gap:8px;font-size:12px!important;align-items:baseline;color:#233348!important}
+.lv-cert-v2 .lv-cert-identity div:nth-child(-n+2){border-bottom:1px solid #dbe4dc}
+.lv-cert-v2 .lv-cert-identity div:nth-child(even){border-left:1px solid #dbe4dc}
+.lv-cert-v2 .lv-cert-identity b{color:#5a6c62!important;font-size:10px!important}
+.lv-cert-v2 .lv-cert-identity span{color:#233348!important}
+.lv-cert-v2 .lv-cert-period{padding:10px 0 12px;border-bottom:1px solid #d9e0e3;margin-bottom:16px;display:flex;gap:14px;align-items:baseline}
+.lv-cert-v2 .lv-cert-period .lv-cert-label{margin:0;white-space:nowrap}
+.lv-cert-v2 .lv-cert-period strong{font-size:13px!important}
+.lv-cert-v2 .lv-cert-duty{padding-left:19px;position:relative;margin:0 0 5px}
+.lv-cert-v2 .lv-cert-duty:before{content:"";width:6px;height:6px;border:1.5px solid #367d45;position:absolute;left:2px;top:8px;transform:rotate(45deg)}
+.lv-cert-v2 .lv-cert-duty p{margin:0!important}
+.lv-cert-v2 .lv-cert-space{height:0}
+.lv-cert-v2 .lv-cert-duty+.lv-cert-space{height:11px}
+.lv-cert-v2 .lv-cert-body>p:last-child{margin-bottom:0!important}
+.lv-cert-v2 .lv-cert-signatures{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;padding:26px 0 28px;gap:20px;break-inside:avoid}
+.lv-cert-v2 .lv-cert-verify{display:flex;align-items:center;gap:12px}
+.lv-cert-v2 .lv-cert-verify img{display:block;width:96px;height:96px;object-fit:contain;background:#fff!important;padding:3px;border:1px solid #e1e5e2;border-radius:4px}
+.lv-cert-v2 .lv-cert-verify strong{font-size:12px!important;color:#14243c!important;display:block;margin-bottom:5px}
+.lv-cert-v2 .lv-cert-verify span{font-size:10px!important;color:#66756e!important;line-height:1.5;display:block}
+.lv-cert-v2 .lv-cert-signatory{width:230px;text-align:center;padding-top:40px;flex:none}
+.lv-cert-v2 .lv-cert-signatory:before{content:"";display:block;border-top:1px solid #233348;margin-bottom:8px}
+.lv-cert-v2 .lv-cert-signatory strong{font-size:12px!important;color:#14243c!important;display:block}
+.lv-cert-v2 .lv-cert-signatory span{display:block;font-size:10px!important;color:#66756e!important;margin-top:4px}
+.lv-cert-v2 .lv-cert-footer{border-top:2px solid #2f753c;padding-top:13px;display:grid;grid-template-columns:1fr 1fr;gap:12px;color:#5b6870!important;font-size:9px!important;line-height:1.55;break-inside:avoid}
+.lv-cert-v2 .lv-cert-footer strong{color:#14243c!important;font-size:10px!important}
+.lv-cert-v2 .lv-cert-footer .lv-cert-footer-right{text-align:right}
+.lv-cert-v2 .lv-cert-credit,.lv-cert-v2 .lv-cert-credit a{font-size:8px!important;color:#67766c!important;margin-top:5px}
+@media print{@page{size:A4 portrait;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.lv-cert-scroll{overflow:visible}.lv-cert.lv-cert-v2{width:210mm!important;min-height:296.8mm!important;margin:0!important;box-shadow:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}
 `;
 
 function EmphasizedText({ value, issued }: { value: string; issued: Certificate }) {
@@ -118,18 +98,22 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
   const showEmployeeIdentity = issued.type === "employee" && (issued.fatherName || issued.motherName || issued.nidNo || issued.reference);
   const showInternIdentity = issued.type === "intern" && (issued.institution || issued.department || issued.studentId || issued.serviceFrom || issued.serviceTo);
 
-  return <div className="lv-cert-scroll"><article className="lv-cert" id="landview-certificate-document">
+  return <div className="lv-cert-scroll"><article className="lv-cert lv-cert-v2" id="landview-certificate-document">
     <style>{certificateStyles}</style>
-    <div className="lv-cert-corner"/>
-    <div className="lv-cert-brand">
+    <header className="lv-cert-brand">
       <div className="lv-cert-lockup"><img className="lv-cert-logo" src="/land-view-logo.svg" alt="LAND VIEW logo"/><div className="lv-cert-brandwords"><strong>LAND <span>VIEW</span></strong><small>ENGINEERS AND ARCHITECTS</small></div></div>
-      <div className="lv-cert-slogan">স্থাপত্য নির্মাণ হোক নিরাপদ<small>BUILD A SAFER TOMORROW</small></div>
-    </div>
-    <div className="lv-cert-manifesto">DESIGN<br/>PLAN<br/>SUPERVISE<br/>BUILD<br/>FOR A BETTER<br/>BANGLADESH</div>
-    <div className="lv-cert-ref"><span>Certificate No.: {issued.certificateId}</span><span>Date: {date}</span></div>
-    {issued.reference && <div className="lv-cert-ref" style={{marginTop:-15,marginBottom:17,fontSize:11.5}}><span>Reference: {issued.reference}</span><span/></div>}
-    <h2 className="lv-cert-title">{title} <span className="lv-cert-red">Certificate</span></h2>
-    <div className="lv-cert-concern">TO WHOM IT MAY CONCERN</div>
+      <div className="lv-cert-slogan">Build a safer<br/>tomorrow</div>
+    </header>
+    <section className={issued.reference ? "lv-cert-ref" : "lv-cert-ref lv-cert-ref-short"}>
+      <div><span className="lv-cert-label">Certificate no.</span><span className="lv-cert-value">{issued.certificateId}</span></div>
+      {issued.reference && <div><span className="lv-cert-label">Reference</span><span className="lv-cert-value">{issued.reference}</span></div>}
+      <div><span className="lv-cert-label">Date of issue</span><span className="lv-cert-value">{date}</span></div>
+    </section>
+    <section className="lv-cert-heading">
+      <div className="lv-cert-eyebrow">Official professional credential</div>
+      <h2 className="lv-cert-title">{title} <span className="lv-cert-red">Certificate</span></h2>
+      <div className="lv-cert-concern">TO WHOM IT MAY CONCERN</div>
+    </section>
     <div className="lv-cert-body">
       {content.opening !== "complete" && <p>This is to certify that <strong>{issued.name}</strong>{issued.address && <>, of {issued.address}</>}{content.opening === "continuation" ? <>, <EmphasizedText value={content.continuation} issued={issued}/></> : issued.type === "employee" ? <>, has served in the capacity of <strong>{issued.position}</strong> at <strong>LAND VIEW — Engineering &amp; Architectural Consultancy</strong>.</> : issued.type === "intern" ? <>, has completed practical training / internship with <strong>LAND VIEW — Engineering &amp; Architectural Consultancy</strong>{issued.position ? <> in the role of <strong>{issued.position}</strong></> : null}.</> : <> is the {issued.position.toLowerCase()} associated with the subject stated below.</>}</p>}
       {showEmployeeIdentity && <div className="lv-cert-identity">
@@ -144,13 +128,16 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
         <div><b>Student ID:</b><span>{issued.studentId || issued.reference || "—"}</span></div>
         <div><b>Internship:</b><span>{dateOnly(issued.serviceFrom)} – {dateOnly(issued.serviceTo)}</span></div>
       </div>}
-      {content.lines.map((line, i) => !line ? <div className="lv-cert-space" key={i}/> : /^[•●▪-]\s*/.test(line) ? <div className="lv-cert-duty" key={i}><p><EmphasizedText value={line.replace(/^[•●▪-]\s*/, "")} issued={issued}/></p></div> : <p key={i}><EmphasizedText value={line} issued={issued}/></p>)}
+      {content.lines.map((line, i) => !line ? <div className="lv-cert-space" key={i}/> : /^[•●▪-]\s*/.test(line) ? <div className="lv-cert-duty" key={i}><p><EmphasizedText value={line.replace(/^[•●▪-]\s*/, "")} issued={issued}/></p></div> : /^Service Period:\s*\S/i.test(line) ? <div className="lv-cert-period" key={i}><span className="lv-cert-label">Service period</span><strong>{line.replace(/^Service Period:\s*/i, "")}</strong></div> : <p key={i}><EmphasizedText value={line} issued={issued}/></p>)}
     </div>
-    <div className="lv-cert-signatures">
-      <div className="lv-cert-verify">{issued.qrUrl && <img src={issued.qrUrl} alt="Certificate verification QR"/>}<strong>Verify Certificate</strong><span>Scan to verify authenticity and current status.</span></div>
+    <section className="lv-cert-signatures">
+      <div className="lv-cert-verify">{issued.qrUrl && <img src={issued.qrUrl} alt="Certificate verification QR"/>}<div><strong>{issued.qrUrl ? "Verify Certificate" : "Verification unavailable"}</strong><span>{issued.qrUrl ? <>Scan to check authenticity<br/>and current status.</> : "QR becomes available after issuance."}</span></div></div>
       <div className="lv-cert-signatory"><strong>Authorized Signatory</strong><span>LAND VIEW — Engineers and Architects</span></div>
-    </div>
-    <footer className="lv-cert-footer"><div><strong>LAND VIEW Architects &amp; Engineers</strong><small>Feni Sadar, Feni, Bangladesh</small></div><div><strong>www.landview.com.bd</strong><small>+88 0140 80 80 400 · +88 01902 500 400</small></div><div><small>info@landview.com.bd</small></div><div><small>Building a safer tomorrow</small></div><span className="lv-cert-credit"><DeveloperCreditLink /></span></footer>
+    </section>
+    <footer className="lv-cert-footer">
+      <div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>Feni Sadar, Feni, Bangladesh<br/>info@landview.com.bd</div>
+      <div className="lv-cert-footer-right"><strong>www.landview.com.bd</strong><br/>+88 0140 80 80 400 · +88 01902 500 400<div className="lv-cert-credit"><DeveloperCreditLink /></div></div>
+    </footer>
   </article></div>;
 }
 
