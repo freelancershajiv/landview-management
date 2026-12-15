@@ -1,7 +1,7 @@
 import { billingQrSvg } from "@/lib/billing-qr";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { CertificateType, signCertificate, verifyCertificate } from "@/lib/certificate-verification";
+import { CertificateType, signCertificate, signCertificateReference, verifyCertificate } from "@/lib/certificate-verification";
 import { requireLocalSession, roleOf, userIdOf } from "@/lib/local-session";
 import { insertRows, selectRows, updateRows } from "@/lib/supabase-data";
 import { roleDefaultPermissions } from "@/lib/role-permissions";
@@ -23,14 +23,11 @@ async function requirePermission(user:Row,permission:string){if(!await can(user,
 function certificateUrls(request:NextRequest,token:string){
   if(!token)return{verificationUrl:"",qrUrl:""};
   const origin=`${request.nextUrl.protocol}//${request.nextUrl.host}`;
-  const verificationUrl=`${origin}/certificate/verify/${encodeURIComponent(token)}`;
-  let qrVerificationUrl=verificationUrl;
   const full=verifyCertificate(token);
-  if(full){
-    const compactToken=signCertificate({id:full.id,t:full.t,n:full.n,a:"",p:"",s:"",r:"",d:"",i:full.i,x:full.x||undefined});
-    qrVerificationUrl=`${origin}/certificate/verify/${encodeURIComponent(compactToken)}`;
-  }
-  const qrUrl=`${origin}/api/billing-verification/qr?data=${encodeURIComponent(qrVerificationUrl)}`;
+  // Keep the original signed record in storage; expose only its compact signed reference.
+  const reference=full ? signCertificateReference(full.id) : token;
+  const verificationUrl=`${origin}/certificate/verify/${encodeURIComponent(reference)}`;
+  const qrUrl=`${origin}/api/billing-verification/qr?data=${encodeURIComponent(verificationUrl)}`;
   return{verificationUrl,qrUrl};
 }
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { verifyCertificate } from "@/lib/certificate-verification";
+import { verifyCertificate, verifyCertificateReference } from "@/lib/certificate-verification";
 import { selectRows } from "@/lib/supabase-data";
 import styles from "./verify.module.css";
 
@@ -35,17 +35,29 @@ async function registryStatus(certificateId: string): Promise<{ available: boole
 }
 
 export default async function CertificateVerificationPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params; const decoded = decodeURIComponent(token || "");
-  const shortId = /^LVC-(?:EMP|INT|PRJ|BLD)-/i.test(decoded) ? decoded.toUpperCase() : "";
+  const { token } = await params; const decoded = token || "";
+  const compactId = verifyCertificateReference(decoded);
+  const isCompact = decoded.startsWith("c2.");
+  const shortId = compactId || (/^LVC-(?:EMP|INT|PRJ|BLD)-\d{8}-[A-Z0-9]{6}$/i.test(decoded) ? decoded.toUpperCase() : "");
   const shortRegistry = shortId ? await registryStatus(shortId) : null;
   const row: any = shortRegistry?.certificate || {}; const storedToken = String(row.token || "").trim();
-  let certificate: any = storedToken ? verifyCertificate(storedToken) : verifyCertificate(decoded);
-  if (!certificate && shortRegistry?.found) {
+  let certificate: any = isCompact
+    ? (compactId && shortRegistry?.found && storedToken ? verifyCertificate(storedToken) : null)
+    : (storedToken ? verifyCertificate(storedToken) : verifyCertificate(decoded));
+  if (isCompact && certificate?.id !== compactId) certificate = null;
+  if (!isCompact && !certificate && shortRegistry?.found) {
     certificate = { id: shortId, t: String(row.type || "project").toLowerCase(), n: row.name || "LAND VIEW certificate holder", a: row.address || "", p: row.position || "", s: row.subject || "", r: row.reference || "", d: row.description || "", i: row.issuedAt || "", x: row.expiresAt || "", f: row.fatherName || "", m: row.motherName || "", nid: row.nidNo || "", institution: row.institution || "", department: row.department || "", studentId: row.studentId || "", supervisor: row.supervisor || "", trainingArea: row.trainingArea || "", serviceFrom: row.serviceFrom || "", serviceTo: row.serviceTo || "" };
   }
+  if (compactId && shortRegistry && !shortRegistry.available) return <main className={styles.shell}><section className={styles.card}><div className={styles.brand}>LAND <span>VIEW</span></div><div className={styles.invalidIcon}>!</div><h1>Certificate registry temporarily unavailable</h1><p>Current certificate status could not be confirmed. Please try again later.</p><Link href="https://www.landview.com.bd">Visit LAND VIEW</Link></section></main>;
   if (!certificate) return <main className={styles.shell}><section className={styles.card}><div className={styles.brand}>LAND <span>VIEW</span></div><div className={styles.invalidIcon}>!</div><h1>Certificate verification failed</h1><p>This certificate QR or verification link is invalid, incomplete, or has been altered.</p><Link href="https://www.landview.com.bd">Visit LAND VIEW</Link></section></main>;
 
-  const registry = shortRegistry || await registryStatus(certificate.id); const liveStatus = String(registry.certificate?.status || "").trim().toLowerCase();
+  const registry = shortRegistry || await registryStatus(certificate.id);
+  // Older compact v1 QR codes also benefit from the complete signed registry record.
+  if (!isCompact && !shortId && registry.certificate?.token) {
+    const original = verifyCertificate(registry.certificate.token);
+    if (original?.id === certificate.id) certificate = original;
+  }
+  const liveStatus = String(registry.certificate?.status || "").trim().toLowerCase();
   const expired = certificate.x ? new Date(certificate.x).getTime() < Date.now() : false; const revoked = liveStatus === "revoked"; const withdrawn = liveStatus === "withdrawn" || liveStatus === "deleted"; const superseded = liveStatus === "superseded";
   let badgeClass = styles.verified; let badgeIcon = "✓"; let badgeText = "AUTHENTIC & VERIFIED";
   if (withdrawn) { badgeClass = styles.deleted; badgeIcon = "!"; badgeText = "WITHDRAWN"; }
