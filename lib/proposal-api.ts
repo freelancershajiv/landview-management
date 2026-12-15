@@ -91,11 +91,11 @@ async function parse(response: Response) {
 }
 
 function normalizeItemAmounts(item: ProposalItem): ProposalItem {
-  const quantity = Math.max(0, Number(item.Quantity) || 0);
-  const rate = Math.max(0, Number(item.Rate) || 0);
-  const amount = Math.max(0, Number(item.Amount) || quantity * rate);
-  const discount = Math.min(amount, Math.max(0, Number(item.Discount) || 0));
-  return { ...item, Quantity: quantity, Rate: rate, Amount: amount, Discount: discount, Net_Amount: Math.max(0, amount - discount) };
+  const quantity = Math.round(Math.max(0, Number(item.Quantity) || 0)*100)/100;
+  const rate = Math.round(Math.max(0, Number(item.Rate) || 0)*100)/100;
+  const amount = Math.round(Math.round(quantity*100)*Math.round(rate*100)/100)/100;
+  const discount = Math.min(amount, Math.round(Math.max(0, Number(item.Discount) || 0)*100)/100);
+  return { ...item, Quantity: quantity, Rate: rate, Amount: amount, Discount: discount, Net_Amount: Math.round((amount-discount)*100)/100 };
 }
 
 function mergeDiscounts(bundle: ProposalBundle, discounts: ProposalItemDiscount[]): ProposalBundle {
@@ -119,15 +119,6 @@ async function loadItemDiscounts(proposalId: string): Promise<ProposalItemDiscou
   return (await parse(await fetch(url.toString(), { credentials: "same-origin", cache: "no-store" }))) || [];
 }
 
-async function saveItemDiscounts(proposalId: string, items: ProposalItem[]): Promise<ProposalItemDiscount[]> {
-  return (await parse(await fetch("/api/proposal-item-discounts", {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ proposalId, items: items.map((item) => ({ Item_ID: item.Item_ID, Discount: Number(item.Discount) || 0, Net_Amount: Number(item.Net_Amount) || 0 })) }),
-  }))) || [];
-}
 
 export async function getProposalPermissions() {
   const url = new URL("/api/landview", window.location.origin);
@@ -154,27 +145,21 @@ export async function getProposal(id: string): Promise<ProposalBundle> {
   return mergeDiscounts(bundle, await loadItemDiscounts(id));
 }
 
-export async function saveProposal(record: ProposalRecord, items: ProposalItem[]): Promise<ProposalBundle> {
+export async function saveProposal(record: ProposalRecord, items: ProposalItem[], submissionKey: string = crypto.randomUUID()): Promise<ProposalBundle> {
   const normalizedItems = items.map(normalizeItemAmounts);
+  const gross=Math.round(normalizedItems.reduce((s,x)=>s+x.Amount,0)*100)/100;
+  const discount=Math.round(Number(record.Discount||0)*100)/100;
+  const savedRecord={...record,Gross_Amount:gross,Discount:discount,Net_Amount:Math.round((gross-discount)*100)/100};
   const action = record.Proposal_ID ? "updateErpRecord" : "createErpRecord";
   const response = await fetch("/api/landview", {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, module: "proposalsV2", id: record.Proposal_ID || "", op: "save", record: { ...record, items: normalizedItems }, items: normalizedItems }),
+    body: JSON.stringify({ action, module: "proposalsV2", id: record.Proposal_ID || "", op: "save", submissionKey, record: { ...savedRecord, items: normalizedItems }, items: normalizedItems }),
   });
   const bundle = await parse(response) as ProposalBundle;
-  const proposalId = String(bundle.proposal?.Proposal_ID || record.Proposal_ID || "");
-  if (!proposalId) return bundle;
-
-  const submittedById = new Map(normalizedItems.filter((item) => item.Item_ID).map((item) => [String(item.Item_ID), item]));
-  const persisted = (bundle.items || []).map((item, index) => {
-    const source = (item.Item_ID ? submittedById.get(String(item.Item_ID)) : undefined) || normalizedItems[index] || item;
-    return normalizeItemAmounts({ ...item, Discount: source.Discount ?? 0, Net_Amount: source.Net_Amount });
-  });
-  const discounts = await saveItemDiscounts(proposalId, persisted);
-  return mergeDiscounts({ ...bundle, items: persisted }, discounts);
+  return bundle;
 }
 
 export async function updateProposalAction(id: string, op: "print" | "status" | "convert", data: Record<string, unknown> = {}): Promise<ProposalBundle> {
@@ -195,12 +180,12 @@ export async function getProposalConversionPreview(id: string): Promise<Proposal
   return parse(await fetch(url.toString(), { credentials: "same-origin", cache: "no-store" }));
 }
 
-export async function convertAcceptedProposal(id: string): Promise<ProposalConversionResult> {
+export async function convertAcceptedProposal(id: string, expectedUpdatedAt?: string): Promise<ProposalConversionResult> {
   return parse(await fetch("/api/proposal-conversion", {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ proposalId: id }),
+    body: JSON.stringify({ proposalId: id, expectedUpdatedAt }),
   }));
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import ProposalFinanceBillingDocument, { toFinanceInvoice } from "@/components/proposal-finance-billing-document";
 import { printBillingPdf } from "@/components/project-billing-document";
 import { downloadBillingJpgV4 } from "@/lib/billing-pdf-v4";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getProposal, getProposalPermissions, saveProposal, updateProposalAction, type ProposalBundle, type ProposalItem, type ProposalRecord } from "@/lib/proposal-api";
 import { sortServicesByStandardOrder, standardServiceLabel } from "@/lib/service-order";
 
@@ -31,6 +31,7 @@ function emptyProposal():ProposalRecord{return{Client_Name:"",Phone:"",Email:"",
 
 export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
   const [record,setRecord]=useState<ProposalRecord>(emptyProposal());
+  const submissionKey=useRef<string|null>(null);
   const [items,setItems]=useState<ProposalItem[]>(()=>defaultProposalItems());
   const [bundle,setBundle]=useState<ProposalBundle|null>(null);
   const [permissions,setPermissions]=useState<Record<string,boolean>>({});
@@ -75,7 +76,9 @@ export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
       const usableGross=usable.reduce((sum,item)=>sum+lineAmount(item),0);
       const usableSubtotal=Math.max(0,usableGross-usableServiceDiscount);
       const usableAdditional=Math.min(usableSubtotal,Math.max(0,Number(record.Discount)||0));
-      const data=await saveProposal({...record,Gross_Amount:usableGross,Discount:usableServiceDiscount+usableAdditional,Net_Amount:Math.max(0,usableSubtotal-usableAdditional)},usable);
+      submissionKey.current ||= crypto.randomUUID();
+      const data=await saveProposal({...record,Gross_Amount:usableGross,Discount:usableServiceDiscount+usableAdditional,Net_Amount:Math.max(0,usableSubtotal-usableAdditional)},usable,submissionKey.current);
+      submissionKey.current=null;
       const normalizedItems=normalizeAndOrderItems(data.items||[]);
       const normalizedBundle={...data,items:normalizedItems};
       setBundle(normalizedBundle);setRecord({...data.proposal,Discount:additionalDiscountFromBundle(normalizedBundle)});setItems(normalizedItems);setEditing(false);setStage(2);
@@ -91,7 +94,7 @@ export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
     if(editing)return setError("Save your changes before printing.");
     if(!canPrint)return setError("Your account does not have Print / Save PDF permission.");
     setError("");setPrinting(true);
-    try{const printed=await printBillingPdf(toFinanceInvoice(bundle,record.Proposal_ID));if(!printed)return;setStage(3);void updateProposalAction(record.Proposal_ID,"print").catch(()=>setMessage("Print activity could not be recorded. The saved proposal is unchanged."))}
+    try{const printed=await printBillingPdf(toFinanceInvoice(bundle,record.Proposal_ID));if(!printed)return;setStage(3);void updateProposalAction(record.Proposal_ID,"print").then(data=>{setBundle(data);setRecord({...data.proposal,Discount:additionalDiscountFromBundle(data)})}).catch(()=>setMessage("Print activity could not be recorded. The saved proposal is unchanged."))}
     catch(e){setError(e instanceof Error?e.message:"Could not print proposal.")}finally{setPrinting(false)}
   }
 

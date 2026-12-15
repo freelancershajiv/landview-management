@@ -57,7 +57,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
     return () => { live = false; };
   }, [proposalId]);
 
-  const full = role === "admin" || role === "manager";
+  const full = role === "admin";
   const canEdit = full || Boolean(permissions["proposals.edit"]);
   const canConvert = full || Boolean(permissions["proposals.convert"]);
   const status = String(bundle?.proposal?.Status || "Draft");
@@ -68,7 +68,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
     setBusy(next);
     setError("");
     try {
-      const data = await updateProposalAction(proposalId, "status", { status: next });
+      const data = await updateProposalAction(proposalId, "status", { status: next, expectedUpdatedAt: bundle?.proposal?.Updated_At });
       setBundle(data);
       await loadPreview(proposalId, String(data?.proposal?.Status || next));
     } catch (e) {
@@ -86,8 +86,8 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
     setBusy("Converted");
     setError("");
     try {
-      const result = await convertAcceptedProposal(proposalId);
-      window.location.assign(`/admin/projects/${encodeURIComponent(result.projectId)}/lifecycle`);
+      const result = await convertAcceptedProposal(proposalId,bundle?.proposal?.Updated_At);
+      window.location.assign(`/admin/projects/${encodeURIComponent(result.projectId)}?tab=workflow`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not convert proposal.");
       await loadPreview(proposalId, status);

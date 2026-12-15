@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { managementData } from "@/lib/d1-management";
 import { requireLocalSession } from "@/lib/local-session";
-import { roleOf, selectRows, updateRows } from "@/lib/supabase-data";
+import { roleOf, selectRows } from "@/lib/supabase-data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,35 +91,12 @@ export async function POST(request: NextRequest) {
       items,
     };
 
-    const innerResponse = await fetch(new URL("/api/landview", request.url), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        cookie: request.headers.get("cookie") || "",
-        origin: request.nextUrl.origin,
-      },
-      cache: "no-store",
-      body: JSON.stringify({ action: "createErpRecord", module: "proposalsV2", id: "", op: "save", record, items }),
-    });
-    const json = await innerResponse.json().catch(() => null);
-    if (!innerResponse.ok || !json?.success) {
-      throw new Error(String(json?.error || json?.message || "Could not create proposal from this lead."));
-    }
+    const result=await managementData("proposalSave",{input:{record,items,submissionKey:id,sourceLeadId:id}});
+    const proposalId=String(result.proposalId||"");
+    if(!proposalId)throw new Error("Proposal ID was not returned.");
+    createdCode=proposalId;
 
-    const proposalId = text(json?.data?.proposal?.Proposal_ID || json?.data?.Proposal_ID || json?.data?.proposal_id, 80).toUpperCase();
-    createdCode = proposalId;
-    if (!proposalId) throw new Error("Proposal was created but its ID was not returned.");
-
-    const nextStatus = ["New", "Contacted"].includes(text(lead.status, 40)) ? "Qualified" : text(lead.status, 40) || "Qualified";
-    await updateRows("website_leads", { id }, {
-      converted_proposal_code: proposalId,
-      status: nextStatus,
-      contacted_at: lead.contacted_at || new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      next_action: "Review pricing and issue the draft proposal.",
-    });
-
-    return NextResponse.json({ success: true, data: { proposalId, existing: false } }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ success: true, data: { proposalId, existing: Boolean(result.replayed) } }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (createdCode) return NextResponse.json({success:false,error:"Created "+createdCode+" but could not confirm every enquiry link. Do not create it again. Review the existing record."},{status:409});
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not convert lead to proposal." }, { status: 502, headers: { "Cache-Control": "no-store" } });

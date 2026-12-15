@@ -287,3 +287,132 @@ test("New supervision subcategories survive draft issuance and existing invoice 
  const disabled=bill(s);disabled.next.service="3D Exterior Design";
  await assert.rejects(transact(s.q,"billSubmit",disabled,actor),/disabled service/);
 });
+
+
+test("Phase 4 proposal planner preserves exact accepted totals, categories and legacy discount rounding",async()=>{
+ const {planAcceptedProposal}=await import("../cloudflare/production/proposal-transaction.mjs");
+ const p={proposal_code:"PROP-FIXTURE",status:"Accepted",gross_amount:"3.00",discount:"1.00",net_amount:"2.00"};
+ const items=["A","B","C"].map((item_code,i)=>({item_code,proposal_code:p.proposal_code,service:["Architectural Design","Municipality Approval","Site Supervision"][i],category:["Engineering","Others","Supervision"][i],quantity:"1",rate:"1",amount:"1.00",discount:"0",net_amount:"1.00",status:"Active"}));
+ const r=planAcceptedProposal(p,items);
+ assert.equal(r.net,"2.00");assert.deepEqual(r.lines.map(x=>x.discount),["0.34","0.33","0.33"]);
+ assert.deepEqual(r.lines.map(x=>x.category),["Engineering Bill","Other Services Bill","Supervision Bill"]);
+ assert.throws(()=>planAcceptedProposal({...p,net_amount:"2.01"},items),/accepted net/);
+ assert.throws(()=>planAcceptedProposal(p,[items[0],items[0],items[2]]),/duplicate/);
+ assert.throws(()=>planAcceptedProposal(p,[{...items[0],service:"3D Design"},...items.slice(1)]),/Disabled 3D/);
+ const partial=[{...items[0],discount:"0.50",net_amount:"0.50"},...items.slice(1)];
+ assert.equal(planAcceptedProposal(p,partial).net,"2.00");
+ assert.throws(()=>planAcceptedProposal({...p,discount:"0.25",net_amount:"2.75"},partial),/discounts do not reconcile/);
+ assert.throws(()=>planAcceptedProposal({...p,status:"Converted"},items),/unconverted Accepted/);
+ assert.throws(()=>planAcceptedProposal({...p,approval_status:"Pending"},items),/approval is required/);
+ assert.equal(planAcceptedProposal({...p,discount:"3.00",net_amount:"0.00"},items).lines[0].invoiceStatus,"ADJUSTED");
+});
+test("Phase 4 proposal discount transaction is admin-only, revision guarded and atomic",async()=>{
+ const {updateProposalDiscounts}=await import("../cloudflare/production/proposal-transaction.mjs");
+ const db=memory();
+ db.db.exec("CREATE TABLE proposals(proposal_code TEXT PRIMARY KEY,prospect_code TEXT,status TEXT,converted_project_code TEXT,gross_amount TEXT,discount TEXT,net_amount TEXT,updated_at TEXT);CREATE TABLE proposal_items(item_code TEXT PRIMARY KEY,proposal_code TEXT,service TEXT,category TEXT,quantity TEXT,rate TEXT,amount TEXT,discount TEXT,net_amount TEXT,status TEXT,updated_at TEXT);CREATE TABLE proposal_activity(activity_code TEXT PRIMARY KEY,proposal_code TEXT,prospect_code TEXT,action TEXT,from_status TEXT,to_status TEXT,performed_by TEXT,performed_at TEXT,details TEXT,user_key TEXT,role TEXT,reference TEXT);INSERT INTO proposals VALUES('PROP-FIXTURE',NULL,'Draft',NULL,'150.00','0.00','150.00','v1');INSERT INTO proposal_items VALUES('A','PROP-FIXTURE','Architectural Design','Engineering','1','100','100.00','0.00','100.00','Active','v1'),('B','PROP-FIXTURE','Soil Test','Others','1','50','50.00','0.00','50.00','Active','v1')");
+ const input={proposalCode:"PROP-FIXTURE",expectedUpdatedAt:"v1",items:[{itemCode:"A",expectedUpdatedAt:"v1",discount:"25.11"},{itemCode:"B",expectedUpdatedAt:"v1",discount:"5.01"}]};
+ await assert.rejects(updateProposalDiscounts(db,input,{role:"manager",userId:"manager"}),/Administrator/);
+ await assert.rejects(updateProposalDiscounts(db,{...input,items:[input.items[0],{...input.items[1],discount:"51"}]},actor),/exceeds/);
+ assert.equal(db.prepare("SELECT discount FROM proposals").first().discount,"0.00");
+ db.db.exec("CREATE TRIGGER proposal_fixture_failure BEFORE UPDATE ON proposals BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+ await assert.rejects(updateProposalDiscounts(db,input,actor),/fixture failure/);
+ assert.equal(db.prepare("SELECT discount FROM proposal_items WHERE item_code='A'").first().discount,"0.00");
+ assert.equal(db.prepare("SELECT count(*) n FROM proposal_activity").first().n,0);
+ db.db.exec("DROP TRIGGER proposal_fixture_failure");
+ const saved=await updateProposalDiscounts(db,input,actor);
+ assert.equal(saved.discount,"30.12");assert.equal(saved.net,"119.88");
+ assert.equal(db.prepare("SELECT net_amount FROM proposal_items WHERE item_code='A'").first().net_amount,"74.89");
+ assert.equal(db.prepare("SELECT net_amount FROM proposals").first().net_amount,"119.88");
+ assert.equal(db.prepare("SELECT count(*) n FROM proposal_activity").first().n,1);
+ await assert.rejects(updateProposalDiscounts(db,input,actor),/changed/);
+ assert.equal(db.prepare("SELECT count(*) n FROM migration_rehearsal_guard").first().n,0);
+});
+
+async function proposalFixture(){
+ const s=await setup(),db=s.env.DB;db.db.exec(readFileSync("tests/fixtures/d1-proposal.sql","utf8"));
+ const input={submissionKey:randomUUID(),record:{Client_Name:"Fixture client",Phone:"01700000000",Project_Title:"Fixture proposal",Gross_Amount:400,Discount:40,Net_Amount:360,Validity_Days:30},items:[
+ {Service:"Architectural Design",Category:"Engineering",Rate:100,Quantity:1,Discount:10},
+ {Service:"Architectural Design",Category:"Engineering",Rate:50,Quantity:2,Discount:5},
+ {Service:"Municipality Approval",Category:"Others",Rate:100,Quantity:1,Discount:0},
+ {Service:"Site Supervision",Category:"Supervision",Rate:100,Quantity:1,Discount:0}]};
+ const tx=await import("../cloudflare/production/proposal-transaction.mjs");
+ return {...s,tx,input,db};
+}
+test("Phase 4 atomic save, acceptance, conversion, invoice, contract, workflow, rollback and replay",async()=>{
+ const {tx,input,db,q,revision}=await proposalFixture();
+ const count=t=>db.db.prepare("SELECT count(*) AS n FROM "+t).get().n;
+ const baseline={projects:count("projects"),clients:count("clients")};
+ const saved=await tx.saveProposalTransaction(db,input,actor);
+ assert.equal((await tx.saveProposalTransaction(db,input,actor)).replayed,true);
+ assert.equal(count("proposals"),1);assert.equal(count("prospective_clients"),1);assert.equal(count("proposal_items"),4);
+ await assert.rejects(tx.saveProposalTransaction(db,{...input,record:{...input.record,Project_Title:"changed"}},actor),/already used/);
+ const getProposal=()=>db.db.prepare("SELECT * FROM proposals WHERE proposal_code=?").get(saved.proposalId);
+ assert.equal(getProposal().net_amount,"360.00");
+ assert.equal(getProposal().lifecycle_phase,"Proposal Draft");
+ await tx.proposalStatusTransaction(db,{proposalCode:saved.proposalId,op:"status",status:"Prepared"},actor);
+ assert.equal(getProposal().lifecycle_phase,"Proposal Draft");
+ await tx.proposalStatusTransaction(db,{proposalCode:saved.proposalId,op:"status",status:"Negotiating"},actor);
+ assert.equal(getProposal().lifecycle_phase,"Proposal Sent");
+ const p=getProposal();
+ const edit={...input,submissionKey:randomUUID(),record:{...input.record,Proposal_ID:p.proposal_code,Updated_At:p.updated_at,Discount:50,Net_Amount:350}};
+ db.db.exec("CREATE TRIGGER phase4_save_failure BEFORE INSERT ON proposal_items BEGIN SELECT RAISE(ABORT,'save fixture failure'); END");
+ await assert.rejects(tx.saveProposalTransaction(db,edit,actor),/save fixture failure/);
+ assert.equal(getProposal().net_amount,"360.00");assert.equal(count("proposal_items"),4);
+ db.db.exec("DROP TRIGGER phase4_save_failure");
+ await tx.saveProposalTransaction(db,edit,actor);
+ assert.equal(getProposal().net_amount,"350.00");
+ await assert.rejects(tx.saveProposalTransaction(db,{...edit,submissionKey:randomUUID()},actor),/changed/);
+ await assert.rejects(tx.convertProposal(db,{proposalCode:p.proposal_code},actor),/Accepted/);
+ await tx.proposalStatusTransaction(db,{proposalCode:p.proposal_code,op:"status",status:"Accepted",expectedUpdatedAt:getProposal().updated_at},actor);
+ assert.equal(getProposal().lifecycle_phase,"Proposal Accepted");
+ const request={proposalCode:p.proposal_code,expectedUpdatedAt:getProposal().updated_at};
+ const preview=await tx.previewProposalConversion(db,request,actor);
+ assert.equal(preview.nextProjectId,"LV-901");
+ assert.equal(preview.netAmount,350);
+ await assert.rejects(tx.convertProposal(db,request,{role:"employee",userId:"bad"}),/permission/);
+ db.db.exec("INSERT INTO app_permissions VALUES('manager','proposals.convert','Inactive','2026')");
+ await assert.rejects(tx.convertProposal(db,request,{role:"manager",userId:"manager"}),/permission/);
+ db.db.exec("CREATE TRIGGER phase4_invoice_failure BEFORE INSERT ON invoice_items BEGIN SELECT RAISE(ABORT,'conversion fixture failure'); END");
+ await assert.rejects(tx.convertProposal(db,request,actor),/conversion fixture failure/);
+ assert.equal(count("projects"),baseline.projects);assert.equal(count("clients"),baseline.clients);
+ for(const table of ["bills","invoices","invoice_items","project_contracts","project_contract_services","billing_milestones","project_service_workflows","tasks","drawing_submissions","approvals","project_lifecycle_transitions","billing_events"])assert.equal(count(table),0,table);
+ assert.equal(getProposal().status,"Accepted");
+ db.db.exec("DROP TRIGGER phase4_invoice_failure");
+ const result=await tx.convertProposal(db,request,actor);
+ assert.equal(result.projectId,"LV-901");assert.equal(result.billedNet,350);assert.equal(result.billingLines,4);
+ assert.equal(getProposal().status,"Converted");
+ assert.equal(count("projects"),baseline.projects+1);assert.equal(count("clients"),baseline.clients+1);
+ for(const table of ["bills","invoices","invoice_items","billing_milestones","billing_events"])assert.equal(count(table),4,table);
+ for(const table of ["project_contract_services","project_service_workflows"])assert.equal(count(table),3,table);
+ assert.equal(count("project_contracts"),1);assert.ok(count("tasks")>=9);
+ assert.equal(count("drawing_submissions"),1);assert.equal(count("approvals"),1);assert.equal(count("project_lifecycle_transitions"),1);
+ assert.equal(db.db.prepare("SELECT sum(CAST(amount AS REAL)) n FROM invoices").get().n,350);
+ assert.equal(db.db.prepare("SELECT contract_net FROM project_contracts").get().contract_net,"350.00");
+ assert.equal(db.db.prepare("SELECT count(*) n FROM billing_milestones WHERE status='invoiced' AND bill_id IS NOT NULL").get().n,4);
+ assert.equal(db.db.prepare("SELECT count(*) n FROM invoice_items WHERE contract_service_id IS NOT NULL AND milestone_id IS NOT NULL").get().n,4);
+ assert.equal((await tx.convertProposal(db,request,actor)).alreadyConverted,true);
+ assert.equal(count("invoices"),4);assert.equal(count("payments"),0);assert.equal(count("payment_receipts"),0);
+ assert.equal(count("migration_rehearsal_guard"),0);
+ await assert.rejects(tx.proposalStatusTransaction(db,{proposalCode:p.proposal_code,op:"status",status:"Draft"},actor),/cannot be reopened/);
+ const projectId=db.db.prepare("SELECT id FROM projects WHERE project_code=?").get(result.projectId).id;
+ const {transact}=await ledger;
+ const payment=await transact(q,"billingSubmit",{...pay({projectId,revision}),amount:"20"},actor);
+ assert.equal(payment.allocated,"20.00");
+ assert.equal(count("payment_receipts"),1);
+ const replay=await tx.convertProposal(db,request,actor);assert.equal(replay.alreadyConverted,true);assert.equal(count("payments"),1);
+});
+test("Phase 4 website lead conversion is atomic and idempotent",async()=>{
+ const {tx,input,db}=await proposalFixture();
+ const id=randomUUID();
+ db.db.prepare("INSERT INTO website_leads(id,lead_code,name,status,priority,services,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run(id,"LEAD-FIXTURE","Lead fixture","New","Normal","[]","v1","v1");
+ const command={...input,submissionKey:id,sourceLeadId:id};
+ db.db.exec("CREATE TRIGGER phase4_lead_failure BEFORE UPDATE ON website_leads BEGIN SELECT RAISE(ABORT,'lead fixture failure'); END");
+ await assert.rejects(tx.saveProposalTransaction(db,command,actor),/lead fixture failure/);
+ assert.equal(db.db.prepare("SELECT count(*) n FROM proposals").get().n,0);
+ db.db.exec("DROP TRIGGER phase4_lead_failure");
+ const saved=await tx.saveProposalTransaction(db,command,actor);
+ assert.equal(db.db.prepare("SELECT converted_proposal_code FROM website_leads").get().converted_proposal_code,saved.proposalId);
+ assert.equal(db.db.prepare("SELECT source_lead_id FROM proposals").get().source_lead_id,id);
+ assert.equal((await tx.saveProposalTransaction(db,command,actor)).proposalId,saved.proposalId);
+ assert.equal(db.db.prepare("SELECT count(*) n FROM proposals").get().n,1);
+});
