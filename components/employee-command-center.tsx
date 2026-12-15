@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardBrand from "@/components/dashboard-brand";
+
 import { useEffect, useMemo, useState } from "react";
 import { landViewApi, type SessionUser } from "@/lib/api";
 import styles from "@/app/admin/dashboard.module.css";
@@ -133,7 +135,7 @@ export default function EmployeeCommandCenter({view="dashboard"}:{view?:Employee
     `}</style>
 
     <header className={styles.header+" employee-command-header"}>
-      <div><span className={styles.eyebrow}>LAND VIEW TEAM</span><h1>{title}<span>.</span></h1><span className={styles.timestamp}>{refreshing?"Updating your assignments…":updated?`Updated ${updated.toLocaleTimeString("en-BD",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Dhaka"})} · ${name} · ${employeeId||"—"}`:"Employee workspace"}</span></div>
+      <div>{view==="dashboard" ? <DashboardBrand workspace="Employee workspace" /> : <span className={styles.eyebrow}>LAND VIEW TEAM</span>}<h1>{title}<span>.</span></h1><span className={styles.timestamp}>{refreshing?"Updating your assignments…":updated?`Updated ${updated.toLocaleTimeString("en-BD",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Dhaka"})} · ${name} · ${employeeId||"—"}`:"Employee workspace"}</span></div>
       <div className={styles.actions}><button type="button" className={styles.refresh} onClick={()=>void load(true)} disabled={refreshing}><span>↻</span>{refreshing?"Updating…":"Refresh"}</button></div>
     </header>
 

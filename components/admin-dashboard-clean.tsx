@@ -1,5 +1,8 @@
 "use client";
 
+import DashboardBrand from "@/components/dashboard-brand";
+import { ExecutiveIcon } from "@/components/executive-identity";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -210,6 +213,11 @@ export default function AdminDashboardClean() {
   }, [balance?.recentTransactions, dashboard?.recentProjects]);
 
   const progressProjects = projects.slice(0, 5);
+  const stageEntries = Object.entries(counts).filter(([,value])=>num(value)>0);
+  const stageTotal = stageEntries.reduce((sum,[,value])=>sum+num(value),0);
+  const stageColors = ["#36684f","#c6ae84","#7895a0","#8c8c77","#a6a9a4"];
+  let stageOffset = 0;
+  const stageStops = stageEntries.map(([,value],i)=>{const from=stageOffset;stageOffset+=num(value)/Math.max(1,stageTotal)*100;return stageColors[i%stageColors.length]+" "+from+"% "+stageOffset+"%";});
   const calendarDate = now || new Date(2026, 0, 1);
   const calendarCells = buildCalendar(calendarDate);
   const monthLabel = new Intl.DateTimeFormat("en-BD", { month: "long", year: "numeric" }).format(calendarDate);
@@ -237,7 +245,7 @@ export default function AdminDashboardClean() {
     `}</style>
 
     <div className="lv-clean-head">
-      <div><h1>Dashboard</h1><p>Welcome back, {userName}. Here&apos;s what is happening across LAND VIEW today. · Updated {refreshTime}</p></div>
+      <div><DashboardBrand workspace="Management workspace" /><div className="lv8-kicker">BUSINESS INTELLIGENCE / 08</div><h1>Business overview</h1><p>Welcome back, {userName}. Here&apos;s what is happening across LAND VIEW today. · Updated {refreshTime}</p></div>
       <div className="lv-clean-head-actions"><button type="button" className="lv-clean-btn" data-lv-button="secondary" disabled={loading} aria-busy={loading} onClick={() => void load()}>{loading ? "Refreshing..." : "Refresh"}</button><Link className="lv-clean-btn primary" data-lv-button="primary" href="/admin/projects/new">+ New Project</Link></div>
     </div>
 
@@ -251,19 +259,28 @@ export default function AdminDashboardClean() {
     {error && <div className="lv-dashboard-error">{error}</div>}
     {loading && !dashboard ? <div className="lv-dashboard-loading"><span/><span/><span/><span/></div> : <>
       <section className="lv-clean-kpis">
-        <article className="lv-clean-kpi"><div className="lv-clean-kpi-icon">▣</div><span>Active Projects</span><strong>{active}</strong><small><b>{num(operations.projectStageChanges)} updates</b> today</small></article>
-        <article className="lv-clean-kpi"><div className="lv-clean-kpi-icon">৳</div><span>Current Balance</span><strong>{balance?.currentBalance != null ? money(balance.currentBalance) : "—"}</strong><small><b>{money(brief?.finance?.netMovement)}</b> today</small></article>
-        <article className="lv-clean-kpi"><div className="lv-clean-kpi-icon">↗</div><span>This Month Income</span><strong>{series.length ? money(latestMonth.income) : "—"}</strong><small><b>{money(brief?.finance?.received)}</b> received today</small></article>
-        <article className="lv-clean-kpi expense"><div className="lv-clean-kpi-icon">▤</div><span>This Month Expenses</span><strong>{series.length ? money(latestMonth.expenses) : "—"}</strong><small><b>{money(brief?.finance?.spent)}</b> spent today</small></article>
+        <article className="lv-clean-kpi lv8-balance"><div className="lv-clean-kpi-icon"><ExecutiveIcon name="wallet"/></div><span>Current Balance</span><strong>{balance?.currentBalance != null ? money(balance.currentBalance) : "—"}</strong><small><b>{brief?.finance?.netMovement != null ? money(brief.finance.netMovement) : "—"}</b> today</small></article>
+        <article className="lv-clean-kpi"><div className="lv-clean-kpi-icon"><ExecutiveIcon name="building"/></div><span>Active Projects</span><strong>{active}</strong><small><b>{num(operations.projectStageChanges)} updates</b> today</small></article>
+        <article className="lv-clean-kpi"><div className="lv-clean-kpi-icon"><ExecutiveIcon name="chart"/></div><span>This Month Income</span><strong>{series.length ? money(latestMonth.income) : "—"}</strong><small><b>{brief?.finance?.received != null ? money(brief.finance.received) : "—"}</b> received today</small></article>
+        <article className="lv-clean-kpi expense"><div className="lv-clean-kpi-icon"><ExecutiveIcon name="wallet"/></div><span>This Month Expenses</span><strong>{series.length ? money(latestMonth.expenses) : "—"}</strong><small><b>{brief?.finance?.spent != null ? money(brief.finance.spent) : "—"}</b> spent today</small></article>
       </section>
 
-      <section>
+      <section className="lv8-management-overview">
         <article className="lv-clean-card">
-          <div className="lv-clean-card-head"><div className="lv-clean-title"><i>▥</i><h2>Finance Summary</h2></div><Link className="lv-clean-link" href="/admin/accounts">View Report</Link></div>
+          <div className="lv-clean-card-head"><div className="lv-clean-title"><i><ExecutiveIcon name="chart" size={18}/></i><h2>Financial performance</h2></div><Link className="lv-clean-link" href="/admin/accounts">View Report</Link></div>
           <div className="lv-finance-body">
             <div className="lv-finance-summary"><div><strong>{balance?.totalIncome != null ? money(balance.totalIncome) : "—"}</strong><span>Total Income</span></div><div><strong>{balance?.totalExpenses != null ? money(balance.totalExpenses) : "—"}</strong><span>Total Expenses</span></div></div>
-            <div className="lv-chart">{series.slice(-6).map((item, index) => <div className="lv-chart-group" key={item.key || index}><div className="lv-chart-bar" style={{height:`${Math.max(3,(num(item.income)/chartMax)*100)}%`}}/><div className="lv-chart-bar expense" style={{height:`${Math.max(3,(num(item.expenses)/chartMax)*100)}%`}}/><span className="lv-chart-label">{item.label || item.key}</span></div>)}</div>
+            <div className="lv-chart" aria-label="Monthly income and expense amounts">{series.slice(-6).map((item, index) => <div className="lv-chart-group" key={item.key || index}><div className="lv-chart-bar" title={money(item.income)} style={{height:`${Math.max(0,(num(item.income)/chartMax)*100)}%`}}/><div className="lv-chart-bar expense" title={money(item.expenses)} style={{height:`${Math.max(0,(num(item.expenses)/chartMax)*100)}%`}}/><span className="lv-chart-label">{item.label || item.key}</span></div>)}</div>
             <div className="lv-chart-legend"><span><i/>Income</span><span><i className="exp"/>Expenses</span></div>
+          </div>
+        </article>
+        <article className="lv-clean-card">
+          <div className="lv-clean-card-head"><div className="lv-clean-title"><i><ExecutiveIcon name="building" size={18}/></i><h2>Project portfolio</h2></div><Link className="lv-clean-link" href="/admin/projects">View projects</Link></div>
+          <div className="lv8-portfolio">
+            {stageTotal>0&&<div className="lv8-donut" style={{background:"conic-gradient("+stageStops.join(",")+")"}} aria-label="Total projects in returned stages"><div><strong>{stageTotal.toLocaleString("en-BD")}</strong><small>IN STAGES</small></div></div>}
+            <div className="lv8-stage-list">
+              {stageEntries.length ? stageEntries.map(([label,value],i)=><div key={label} className="lv8-stage-row"><span className="lv8-stage-color" style={{background:stageColors[i%stageColors.length]}}/><span>{label.replace(/[_-]/g," ")}</span><strong>{num(value).toLocaleString("en-BD")}</strong></div>) : <p className="lv-empty">Project stage counts unavailable.</p>}
+            </div>
           </div>
         </article>
       </section>
@@ -271,7 +288,7 @@ export default function AdminDashboardClean() {
       <section className="lv-clean-grid-lower">
         <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>◷</i><h2>Recent Activity</h2></div><Link className="lv-clean-link" href="/admin/audit-log">View All</Link></div><div className="lv-list">{recentActivity.length ? recentActivity.map((item) => <div className="lv-activity-row" key={item.id}><div className={`lv-activity-icon ${item.tone}`}>{item.icon}</div><div className="lv-activity-copy"><strong>{item.title}</strong><small>{item.meta}</small></div><span className="lv-activity-date">{item.date || "Recent"}</span></div>) : <div className="lv-empty">No recent activity available.</div>}</div></article>
 
-        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>◎</i><h2>Project Progress</h2></div><Link className="lv-clean-link" href="/admin/projects">View All</Link></div><div className="lv-list">{progressProjects.length ? progressProjects.map((project) => {const progress=stageProgress(project.lifecyclePhase);return <Link href={`/admin/projects/${encodeURIComponent(project.projectId || "")}`} className="lv-project-row" key={project.projectId || project.projectName}><div className="lv-project-avatar">{txt(project.projectId).replace(/^LV-/i, "") || "LV"}</div><div className="lv-project-copy"><strong>{project.projectId || "Project"} · {project.projectName || project.clientName || "LAND VIEW Project"}</strong><small>{project.clientName || project.lifecyclePhase || "Project"} · {progress}%</small><div className="lv-progress-track"><span style={{width:`${progress}%`}}/></div></div><span className={`lv-project-status ${stageTone(project.lifecyclePhase)}`}>{project.lifecyclePhase || "Active"}</span></Link>}) : <div className="lv-empty">No lifecycle project data available.</div>}</div></article>
+        <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i><ExecutiveIcon name="folder" size={18}/></i><h2>Project stages &amp; progress</h2></div><Link className="lv-clean-link" href="/admin/projects">View All</Link></div><div className="lv-list">{progressProjects.length ? progressProjects.map((project) => {const progress=stageProgress(project.lifecyclePhase);return <Link href={`/admin/projects/${encodeURIComponent(project.projectId || "")}`} className="lv-project-row" key={project.projectId || project.projectName}><div className="lv-project-avatar">{txt(project.projectId).replace(/^LV-/i, "") || "LV"}</div><div className="lv-project-copy"><strong>{project.projectId || "Project"} · {project.projectName || project.clientName || "LAND VIEW Project"}</strong><small>{project.clientName || project.lifecyclePhase || "Project"} · Stage estimate: {progress}%</small><div className="lv-progress-track"><span style={{width:`${progress}%`}}/></div></div><span className={`lv-project-status ${stageTone(project.lifecyclePhase)}`}>{project.lifecyclePhase || "Active"}</span></Link>}) : <div className="lv-empty">No lifecycle project data available.</div>}</div></article>
 
         <article className="lv-clean-card"><div className="lv-clean-card-head"><div className="lv-clean-title"><i>□</i><h2>Schedule & Calendar</h2></div><Link className="lv-clean-link" href="/admin/site-visits">View All</Link></div><div className="lv-calendar"><div className="lv-calendar-head"><strong>{monthLabel}</strong><span className="lv-clean-link">Today</span></div><div className="lv-calendar-week">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><span key={day}>{day}</span>)}</div><div className="lv-calendar-grid">{calendarCells.map((day,index)=><span key={`${day}-${index}`} className={`lv-calendar-day ${day && now && day===now.getDate()?"today":""}`}>{day || ""}</span>)}</div><div className="lv-today-summary"><div className="lv-today-item"><span>Site Visits Today</span><strong>{num(operations.siteVisits)}</strong></div><div className="lv-today-item"><span>Tasks Due</span><strong>{num(operations.tasksDue)}</strong></div><div className="lv-today-item"><span>Proposals</span><strong>{num(operations.proposals)}</strong></div></div></div></article>
       </section>

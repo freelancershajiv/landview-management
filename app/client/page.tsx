@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardBrand from "@/components/dashboard-brand";
+
 import { useEffect, useState } from "react";
 import ClientCertificateCenter from "@/components/client-certificate-center";
 import styles from "@/app/client/client.module.css";
@@ -95,9 +97,9 @@ export default function ClientPortalPage(){
   return <div className={styles.root} id="dashboard">
     <section className={styles.hero}>
       <div className={styles.heroContent}>
-        <span className={styles.eyebrow}>WELCOME TO LAND VIEW</span>
+        <DashboardBrand workspace="Client portal" />
         <h1>Your Project, Our Commitment<span>.</span></h1>
-        <p>Track progress, manage payments, request certificates and stay connected with your project — all in one place.</p>
+        <p>Track progress, view payments, access issued certificates and stay connected with your project.</p>
         <div className={styles.heroMeta}>
           <span>{project?.projectId||"Project"}</span>
           <span>{project?.location||"LAND VIEW project"}</span>
@@ -119,7 +121,7 @@ export default function ClientPortalPage(){
 
     <section id="project" className={`${styles.overviewGrid} cp-section`}>
       <div className={`${styles.card} ${styles.projectCard}`}>
-        <div className={styles.projectVisual}/>
+        <div className={styles.projectVisual} aria-hidden="true"><img src="/land-view-logo.svg" alt="" width={72} height={72} /></div>
         <div>
           <span className={styles.label}>Current project</span>
           <h2>{project?.projectId||"—"}</h2>
@@ -132,6 +134,24 @@ export default function ClientPortalPage(){
       <div className={`${styles.card} ${styles.metricCard}`}><div className={styles.metricIcon}>▤</div><span>Consultancy fees</span><strong>{financeValue(finance?.billed)}</strong><small>Net fees billed for this project</small></div>
       <div className={`${styles.card} ${styles.metricCard}`}><div className={styles.metricIcon}>▣</div><span>Fee payments received</span><strong>{financeValue(finance?.paid)}</strong><small>Consultancy payments for this project</small></div>
       <div className={`${styles.card} ${styles.metricCard}`}><div className={styles.metricIcon}>◔</div><span>Consultancy amount payable</span><strong>{financeValue(finance?.due)}</strong><small>{finance ? (finance.due > 0 ? "Current outstanding balance" : "No outstanding balance") : readiness === undefined ? "Loading balance…" : "Balance unavailable"}</small></div>
+    </section>
+
+    <section className={styles.middleGrid}>
+      <div className={`${styles.card} ${styles.progressCard}`}>
+        <div className={styles.sectionTitle}><h2>Project Progress</h2><strong>{progress}%</strong></div>
+        <div className={styles.progressTrack}><span style={{width:`${progress}%`}}/></div>
+        <p>{project?.completedServices||0} of {project?.totalServices||workflow.length||0} services completed</p>
+      </div>
+      <div className={`${styles.card} ${styles.quickCard}`}>
+        <div className={styles.sectionTitle}><h2>Quick Actions</h2></div>
+        <div className={styles.quickActions}>
+          <button className={`${styles.action} ${styles.actionPrimary}`} onClick={()=>project&&(window.location.href=`/client/billing/${encodeURIComponent(project.projectId)}`)}><span className={styles.actionIcon}>▤</span><span><strong>Generate Invoice</strong><small>View detailed bill</small></span></button>
+          {project&&<button className={styles.action} onClick={()=>{window.location.href=`/projectmanagement?projectId=${encodeURIComponent(project.projectId)}`;}}><span className={styles.actionIcon}>▤</span><span><strong>Project Finance</strong><small>Open full project ledger</small></span></button>}
+          <a className={styles.action} href="#certificates"><span className={styles.actionIcon}>◫</span><span><strong>View Certificates</strong><small>Issued project certificates</small></span></a>
+          <a className={styles.action} href="#documents"><span className={styles.actionIcon}>□</span><span><strong>View Documents</strong><small>Project files & drawings</small></span></a>
+          <a className={styles.action} href="mailto:landviewcivil@gmail.com"><span className={styles.actionIcon}>◌</span><span><strong>Message Us</strong><small>Send a message</small></span></a>
+        </div>
+      </div>
     </section>
 
     <section className={styles.projects} aria-labelledby="client-next-actions">
@@ -160,24 +180,6 @@ export default function ClientPortalPage(){
       </div>
       <div className={styles.financeUpdateFooter}><span>{projectFinance ? (projectFinance.entries?.length||0)+" project ledger entries" : projectFinance === null ? "Construction finance unavailable" : "Loading construction finance…"}</span><span>View-only financial summary</span></div>
     </section>
-    <section className={styles.middleGrid}>
-      <div className={`${styles.card} ${styles.progressCard}`}>
-        <div className={styles.sectionTitle}><h2>Project Progress</h2><strong>{progress}%</strong></div>
-        <div className={styles.progressTrack}><span style={{width:`${progress}%`}}/></div>
-        <p>{project?.completedServices||0} of {project?.totalServices||workflow.length||0} services completed</p>
-      </div>
-      <div className={`${styles.card} ${styles.quickCard}`}>
-        <div className={styles.sectionTitle}><h2>Quick Actions</h2></div>
-        <div className={styles.quickActions}>
-          <button className={`${styles.action} ${styles.actionPrimary}`} onClick={()=>project&&(window.location.href=`/client/billing/${encodeURIComponent(project.projectId)}`)}><span className={styles.actionIcon}>▤</span><span><strong>Generate Invoice</strong><small>View detailed bill</small></span></button>
-          {project&&<button className={styles.action} onClick={()=>{window.location.href=`/projectmanagement?projectId=${encodeURIComponent(project.projectId)}`;}}><span className={styles.actionIcon}>▤</span><span><strong>Project Finance</strong><small>Open full project ledger</small></span></button>}
-          <a className={styles.action} href="#certificates"><span className={styles.actionIcon}>◫</span><span><strong>View Certificates</strong><small>Issued project certificates</small></span></a>
-          <a className={styles.action} href="#documents"><span className={styles.actionIcon}>□</span><span><strong>View Documents</strong><small>Project files & drawings</small></span></a>
-          <a className={styles.action} href="mailto:landviewcivil@gmail.com"><span className={styles.actionIcon}>◌</span><span><strong>Message Us</strong><small>Send a message</small></span></a>
-        </div>
-      </div>
-    </section>
-
     <section className={styles.bottomGrid}>
       <div id="workflow" className={`${styles.card} ${styles.updatesCard} cp-section`}>
         <div className={styles.sectionTitle}><h2>Recent Updates</h2><a href="#workflow-detail" style={{color:"#ff4148",fontSize:11}}>View All →</a></div>
@@ -213,7 +215,7 @@ export default function ClientPortalPage(){
 
     <section id="workflow-detail" className={`${styles.projects} cp-section`}><div className={styles.projectHeader}><div><small className={styles.panelKicker}>PROJECT DELIVERY</small><h2>Service progress <span style={{color:"var(--theme-ink-_91a0aa, #91a0aa)"}}>({workflow.length})</span></h2></div></div><p className={styles.tableHint}>Swipe the table sideways to see all columns.</p><div className={styles.tableWrap} role="region" aria-label="Service progress" tabIndex={0}><table><thead><tr><th>#</th><th>Service</th><th>Status</th><th>Progress</th><th>Due date</th></tr></thead><tbody>{workflow.map((task,index)=>{const s=text(pick(task,["Status"]))||"Pending";const taskProgress=s.toLowerCase()==="completed"?100:Number(pick(task,["Progress"])||0);return <tr key={text(pick(task,["Task_ID"]))||index}><td><strong>{String(index+1).padStart(2,"0")}</strong></td><td><span className={styles.projectName}>{pick(task,["Task_Title","Title"])||"Project service"}</span><small>{pick(task,["Description"])||"LAND VIEW project service"}</small></td><td><span className={`${styles.status} ${statusClass(s)}`}>{s}</span></td><td><strong>{taskProgress}%</strong></td><td>{dateText(pick(task,["Due_Date","Due Date"]))}</td></tr>})}</tbody></table>{!workflow.length&&<div className={styles.empty}><h3>No services yet</h3><p>Progress will appear here once services have been billed.</p></div>}</div></section>
 
-    <section id="site-visits" className={`\${styles.projects} cp-section`}><div className={styles.projectHeader}><div><small className={styles.panelKicker}>SITE SUPERVISION</small><h2>Site Visits <span style={{color:"var(--theme-ink-_91a0aa, #91a0aa)"}}>({siteVisits.length})</span></h2></div><span style={{color:"var(--theme-ink-_8e9aa4, #8e9aa4)",fontSize:10}}>Read-only project updates</span></div><p className={styles.tableHint}>Swipe the table sideways to see all columns.</p><div className={styles.tableWrap} role="region" aria-label="Site Visit history" tabIndex={0}><table><thead><tr><th>Date</th><th>Visit</th><th>Employee</th><th>Problem / Observation</th><th>Photos</th></tr></thead><tbody>{siteVisits.slice(0,30).map((visit:any,index:number)=>{const vurl="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=visit";const purl="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=problem";return <tr key={visit.Visit_ID||index}><td>{dateText(visit.Visit_Date)}</td><td><span className={styles.projectName}>{visit.Project_ID} · {visit.Purpose||"Site Visit"}</span><small>{visit.Location||visit.Project_Name||""}</small></td><td>{visit.Employee_Name||visit.Employee_ID||"Employee"}</td><td>{visit.Problem_Details||visit.Action_Required||"No problem recorded."}</td><td>{(visit.Visit_Photo_Available||visit.Problem_Photo_Available)?<div style={{display:"flex",gap:6}}>{visit.Visit_Photo_Available&&<a href={vurl} target="_blank" rel="noreferrer" style={{color:"#ff5960",fontSize:9}}>Visit photo</a>}{visit.Problem_Photo_Available&&<a href={purl} target="_blank" rel="noreferrer" style={{color:"#ff5960",fontSize:9}}>Problem photo</a>}</div>:"—"}</td></tr>})}</tbody></table>{!siteVisits.length&&<div className={styles.empty}><h3>{selectedDetails?.visits === undefined ? "Loading site visits…" : selectedDetails.visits === null ? "Site visits unavailable" : "No Site Visits yet"}</h3></div>}</div></section>
+    <section id="site-visits" className={`${styles.projects} cp-section`}><div className={styles.projectHeader}><div><small className={styles.panelKicker}>SITE SUPERVISION</small><h2>Site Visits <span style={{color:"var(--theme-ink-_91a0aa, #91a0aa)"}}>({siteVisits.length})</span></h2></div><span style={{color:"var(--theme-ink-_8e9aa4, #8e9aa4)",fontSize:10}}>Read-only project updates</span></div><p className={styles.tableHint}>Swipe the table sideways to see all columns.</p><div className={styles.tableWrap} role="region" aria-label="Site Visit history" tabIndex={0}><table><thead><tr><th>Date</th><th>Visit</th><th>Employee</th><th>Problem / Observation</th><th>Photos</th></tr></thead><tbody>{siteVisits.slice(0,30).map((visit:any,index:number)=>{const vurl="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=visit";const purl="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=problem";return <tr key={visit.Visit_ID||index}><td>{dateText(visit.Visit_Date)}</td><td><span className={styles.projectName}>{visit.Project_ID} · {visit.Purpose||"Site Visit"}</span><small>{visit.Location||visit.Project_Name||""}</small></td><td>{visit.Employee_Name||visit.Employee_ID||"Employee"}</td><td>{visit.Problem_Details||visit.Action_Required||"No problem recorded."}</td><td>{(visit.Visit_Photo_Available||visit.Problem_Photo_Available)?<div style={{display:"flex",gap:6}}>{visit.Visit_Photo_Available&&<a href={vurl} target="_blank" rel="noreferrer" style={{color:"#ff5960",fontSize:9}}>Visit photo</a>}{visit.Problem_Photo_Available&&<a href={purl} target="_blank" rel="noreferrer" style={{color:"#ff5960",fontSize:9}}>Problem photo</a>}</div>:"—"}</td></tr>})}</tbody></table>{!siteVisits.length&&<div className={styles.empty}><h3>{selectedDetails?.visits === undefined ? "Loading site visits…" : selectedDetails.visits === null ? "Site visits unavailable" : "No Site Visits yet"}</h3></div>}</div></section>
 
     <ClientCertificateCenter key={project.projectId} projectId={project.projectId} refreshKey={updated?.getTime() ?? 0} />
     </>}
