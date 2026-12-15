@@ -31,8 +31,8 @@ async function asPhoto(file:File){
  }finally{bitmap.close();}
 }
 
-export default function Notifications(){
- const [info,setInfo]=useState<Status|null>(null),[busy,setBusy]=useState(false),[code,setCode]=useState("");
+export default function Notifications({initialCode=""}:{initialCode?:string}){
+ const [info,setInfo]=useState<Status|null>(null),[busy,setBusy]=useState(false),[code,setCode]=useState(initialCode);
  const [error,setError]=useState(""),[message,setMessage]=useState("");
  const project=info?.projects.find(p=>p.code===code);
  async function refresh(){

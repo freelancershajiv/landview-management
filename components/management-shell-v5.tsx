@@ -31,10 +31,6 @@ const SIDEBAR: SidebarEntry[] = [
     item: { href: "/admin", label: "Dashboard", icon: "⌂", permission: "dashboard.view" },
   },
   {
-    kind: "link",
-    item: { href: "/admin/todo", label: "To Do", icon: "✓", permission: "dashboard.view" },
-  },
-  {
     kind: "group",
     label: "Projects",
     icon: "▣",
@@ -57,6 +53,8 @@ const SIDEBAR: SidebarEntry[] = [
       { href: "/admin/billing", label: "Billing", icon: "৳", permission: "finance.view" },
       { href: "/admin/accounts", label: "Ledger", icon: "≡", permission: "ledger.view" },
       { href: "/admin/billing/invoice-center", label: "Invoice Center", icon: "▤", permission: "finance.view" },
+      { href: "/admin/billing/invoices", label: "Classic Invoices", icon: "▤", permission: "finance.view" },
+      { href: "/admin/billing/writeoffs", label: "Discounts & Write-offs", icon: "৳", permission: "finance.edit" },
       { href: "/admin/billing/bills", label: "Bills", icon: "▧", permission: "finance.edit" },
       { href: "/admin/billing/service-payments", label: "Receive Payment", icon: "৳", permission: "finance.edit" },
       { href: "/admin/billing/due-bills", label: "Due Bills", icon: "▤", permission: "finance.view" },
@@ -73,7 +71,6 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Registers",
     icon: "▧",
     items: [
-      { href: "/admin/registers", label: "Document Registry", icon: "▧", permission: "documents.view" },
       { href: "/admin/certificates", label: "Certificates", icon: "⌑", permission: "certificates.view" },
       { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", permission: "municipality.view" },
     ],
@@ -186,7 +183,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   const [trustedDevice, setTrustedDevice] = useState(false);
   const [trustedUntil, setTrustedUntil] = useState<number | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
-  const [roleSwitchBusy, setRoleSwitchBusy] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
@@ -397,27 +393,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     router.replace("/login");
   }
 
-  async function switchToEmployeeMode() {
-    if (!isAdmin || roleSwitchBusy) return;
-    setRoleSwitchBusy(true);
-    try {
-      const response = await fetch("/api/admin/role-switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ action: "employee" }),
-      });
-      const json = await response.json().catch(() => null);
-      if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not switch to EMP-0002."));
-      clearStoredSession();
-      window.location.assign("/employee");
-    } catch (err: any) {
-      window.alert(err?.message || "Could not switch to EMP-0002.");
-      setRoleSwitchBusy(false);
-    }
-  }
-
   async function setupOrLockQuickPin() {
     if (quickBusy || (!isAdmin && !isManager)) return;
     if (quickConfigured) {
@@ -516,9 +491,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
         </div>
         <button type="button" ref={mobileFindButtonRef} className="lv-mobile-find-toggle" aria-label={mobileFindOpen ? "Close page search" : "Find a page"} aria-expanded={mobileFindOpen} aria-controls="lv-mobile-page-finder" onClick={() => { setMobileOpen(false); setMobileFindOpen((open) => !open); }}>{mobileFindOpen ? "×" : "⌕"}</button>
         <div className="utility-items">
-          {(all || permissions["dashboard.view"]) && <Link href="/admin/todo" className="notification-button" aria-label="Open To Do" title="Open To Do" onClick={() => { setMobileOpen(false); setMobileFindOpen(false); }}><span aria-hidden="true">✓</span></Link>}
           <Link href="/admin/account" className="utility-item user-utility" style={{ textDecoration: "none", color: "inherit" }}><div className="utility-avatar">{String(name).slice(0, 1).toUpperCase()}</div><span><small>{roleLabel(role)}</small>{name}</span></Link>
-          {isAdmin && <button className="utility-logout" onClick={switchToEmployeeMode} disabled={roleSwitchBusy}>{roleSwitchBusy ? "SWITCHING..." : "EMP-0002 MODE"}</button>}
           {(isAdmin || isManager) && quickConfigured && <button className="utility-logout" onClick={toggleTrustedDevice} disabled={quickBusy}>{trustedDevice ? `TRUSTED ${daysLeft}D` : "TRUST DEVICE"}</button>}
           {(isAdmin || isManager) && <button className="utility-logout" onClick={setupOrLockQuickPin} disabled={quickBusy}>{quickConfigured ? "PIN LOCK" : "SET PIN"}</button>}
           <button className="utility-logout" onClick={logout}>Sign out</button>
@@ -574,7 +547,6 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
               <summary><span>Account & security</span><span aria-hidden="true">⌄</span></summary>
               <div className="lv-mobile-drawer-account-actions">
                 {(isAdmin || isManager) && <Link href="/admin/account" onClick={() => setMobileOpen(false)}>My Account</Link>}
-                {isAdmin && <button type="button" onClick={switchToEmployeeMode} disabled={roleSwitchBusy}>{roleSwitchBusy ? "Switching..." : "Switch to EMP-0002 workspace"}</button>}
                 {(isAdmin || isManager) && quickConfigured && <button type="button" onClick={toggleTrustedDevice} disabled={quickBusy}>{trustedDevice ? `Trusted device · ${daysLeft} days` : "Trust this device"}</button>}
                 {(isAdmin || isManager) && <button type="button" onClick={setupOrLockQuickPin} disabled={quickBusy}>{quickConfigured ? "PIN lock" : "Set PIN"}</button>}
                 <button type="button" onClick={logout}>Sign out</button>

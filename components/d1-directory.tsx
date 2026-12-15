@@ -17,8 +17,8 @@ async function request(action:string,payment?:Row){
  if(!r.ok||!j.success)throw Error(j.error||"The directory is unavailable.");
  return j.data;
 }
-export default function Directory({onSave}:{onSave:()=>void}){
- const [type,setType]=useState("project"),[data,setData]=useState<Record<string,Row[]>>({}),[id,setId]=useState(""),[busy,setBusy]=useState(true),[err,setErr]=useState(""),[notice,setNotice]=useState("");
+export default function Directory({onSave,initialType="project"}:{onSave:()=>void;initialType?:string}){
+ const [type,setType]=useState(initialType),[data,setData]=useState<Record<string,Row[]>>({}),[id,setId]=useState(""),[busy,setBusy]=useState(true),[err,setErr]=useState(""),[notice,setNotice]=useState("");
  useEffect(()=>{request("directory").then(setData).catch(e=>setErr(e.message)).finally(()=>setBusy(false));},[]);
  const rows=data[type]||[],row=type==="content"?rows[0]:rows.find(r=>r.id===id);
  const creating=id==="new"&&["project","testimonial"].includes(type);
