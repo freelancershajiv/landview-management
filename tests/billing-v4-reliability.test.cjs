@@ -19,7 +19,10 @@ test("billing V4 has a canonical /admin/billing route with legacy redirects and 
   assert.match(config, /source: "\/admin\/billing\/:path\*", destination: "\/admin\/finance\/:path\*"/);
   assert.match(config, /source: "\/admin\/finance\/:path\*", destination: "\/admin\/billing\/:path\*"/);
   assert.match(layout, /<BillingNavigation \/>/);
-  assert.match(project, /import\("\.\.\/service-payments\/receive-payment"\)/);
+  assert.match(project, /ManagePayment as ReceivePayment/);
+  assert.match(project, /<ReceivePayment key=\{data.project.code\} fixedProjectId=\{data.project.code\}/);
+  assert.match(read("components/management-billing.tsx"), /ManagePayment\(props:Scope\).*embedded="payment"/);
+  assert.match(read("components/d1-payment.tsx"), /disabled=\{!!fixedProjectId\}/);
   assert.match(dock, /href: "\/admin\/billing"/);
   assert.match(home, /<BillingProjectJump \/>/);
   assert.match(jump, /\/admin\/billing\/project\?fileId=/);
