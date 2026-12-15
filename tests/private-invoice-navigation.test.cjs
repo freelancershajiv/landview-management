@@ -13,7 +13,7 @@ test("separate invoice tools and D1 document links",()=>{
   assert.match(classic,/r.projectCode===code/);
   assert.match(classic,/project.collectibleDue>0.009/);
   assert.match(classic,/r.status==="review"/);
-  for(const url of ["/api/d1/statement?project=","&due=1","/api/d1/document?kind=invoice&id=","/api/d1/document?kind=receipt&id="])assert.ok(classic.includes(url));
+  for(const url of ["/api/d1/statement?project=","&due=1","/api/d1/document?kind=","invoice&id=","receipt&id="])assert.ok(classic.includes(url));
   assert.doesNotMatch(classic,/billing-verification|localStorage|fetch\(/);
   assert.doesNotMatch(shell,/role-switch|quickPinStatus|\/admin\/todo|Document Registry/);
 });

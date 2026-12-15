@@ -10,9 +10,9 @@ type Project = {
 const money = (n:number) => "৳" + n.toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
 const open = {target:"_blank",rel:"noopener noreferrer"} as const;
 
-export default function ClassicInvoices({report,projects,file,onRefresh,busy,receipts}:{
+export default function ClassicInvoices({report,projects,file,onRefresh,busy,receipts,demo=false}:{
   receipts:{projectCode:string;receiptId:string;receiptCode:string;paymentDate:string;amount:number}[];
-  report:InvoiceCenterReport; projects:Project[]; file?:string; onRefresh:()=>void; busy:boolean;
+  demo?:boolean; report:Pick<InvoiceCenterReport,"rows">; projects:Project[]; file?:string; onRefresh:()=>void; busy:boolean;
 }) {
   const [query,setQuery]=useState("");
   const [code,setCode]=useState(file||"");
@@ -30,10 +30,11 @@ export default function ClassicInvoices({report,projects,file,onRefresh,busy,rec
   const payments=receipts.filter(r=>r.projectCode===code);
   const rows=report.rows.filter(r=>r.projectCode===code);
   const selected=rows.find(r=>r.invoiceCode===wanted.get("invoice")&&r.billCode===wanted.get("bill"));
-  const statement="/api/d1/statement?project="+encodeURIComponent(code);
+  const statement=(demo?"/invoice-preview?kind=statement&project=":"/api/d1/statement?project=")+encodeURIComponent(code);
+  const documentUrl=demo?"/invoice-preview?kind=":"/api/d1/document?kind=";
   return <section className="lvb-card">
     <div className="lvb-bar"><h1>Classic Invoice Generator</h1>
-      <Link href="/admin/billing/invoice-center">Invoice Center</Link>
+      {!demo&&<Link href="/admin/billing/invoice-center">Invoice Center</Link>}
       <button type="button" disabled={busy} onClick={onRefresh}>Refresh</button>
     </div>
     {!file&&<div className="lvb-bar">
@@ -53,7 +54,7 @@ export default function ClassicInvoices({report,projects,file,onRefresh,busy,rec
       <nav>
         {project.collectibleDue>0.009?<a {...open} href={statement+"&due=1"}>Generate Due Bill</a>:<span>No outstanding balance</span>}
         <a {...open} href={statement}>Full Project Statement</a>
-        <Link href={"/admin/billing/project?fileId="+encodeURIComponent(code)}>Project billing</Link>
+        {!demo&&<Link href={"/admin/billing/project?fileId="+encodeURIComponent(code)}>Project billing</Link>}
       </nav>
       <h3>Single invoices</h3>
       {wanted.has("invoice")&&!selected&&<p role="alert">The requested invoice and bill reference do not match this project.</p>}
@@ -63,11 +64,11 @@ export default function ClassicInvoices({report,projects,file,onRefresh,busy,rec
           <td>{r===selected&&<strong>Requested · </strong>}{r.invoiceCode}<br/>{r.issueDate}</td>
           <td>{r.service}<br/>{r.billCode}</td><td>{r.rate??"—"}</td><td>{r.quantity??"—"}</td>
           <td>{money(r.amount)}</td><td>{money(r.allocated)}</td><td>{money(r.invoiceUnallocatedBalance)}</td>
-          <td>{r.status==="review"||!r.invoiceId?"Review required":<a {...open} href={"/api/d1/document?kind=invoice&id="+encodeURIComponent(r.invoiceId)}>Print invoice</a>}</td>
+          <td>{r.status==="review"||!r.invoiceId?"Review required":<a {...open} href={documentUrl+"invoice&id="+encodeURIComponent(r.invoiceId)}>Print invoice</a>}</td>
         </tr>)}</tbody>
       </table></div>}
       {payments.length>0&&<details><summary>Payment receipts ({payments.length})</summary>
-        {payments.map(r=><p key={r.receiptId}><a {...open} href={"/api/d1/document?kind=receipt&id="+encodeURIComponent(r.receiptId)}>{r.receiptCode}</a> · {r.paymentDate} · {money(r.amount)}</p>)}
+        {payments.map(r=><p key={r.receiptId}><a {...open} href={documentUrl+"receipt&id="+encodeURIComponent(r.receiptId)}>{r.receiptCode}</a> · {r.paymentDate} · {money(r.amount)}</p>)}
       </details>}
     </>}
   </section>;
