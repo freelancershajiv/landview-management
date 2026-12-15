@@ -6,7 +6,7 @@ import {loadReceiptDocument,loadInvoiceDocument} from "../migration-staging/bill
 import {buildBillEdit} from "../migration-staging/bill-editor.mjs";
 import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
-import {decimal} from "../migration-staging/financial-planner.mjs";
+import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
@@ -80,9 +80,34 @@ async function portal(actor,db){
 }
 function detail(ctx){
  const s=ctx.authority.projects.get(ctx.project.id);
- return {revision:ctx.revision,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
+ const recentServices=[],seen=new Set();
+ for(const b of [...ctx.data.bills].sort((a,b)=>String(b.bill_date||"").localeCompare(String(a.bill_date||""))||String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
+  if(b.project_id!==ctx.project.id||String(b.status).toLowerCase()!=="issued")continue;
+  const category=b.billing_category,service=String(b.description||"").replace(/^\[[^\]]+\]\s*/,"").trim();
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||!service||/^3d\b/i.test(service)||seen.has(category+"|"+service))continue;
+  try{if(paisa(b.unit_price)<=0n||paisa(b.quantity)<=0n)continue;}catch{continue;}
+  seen.add(category+"|"+service);recentServices.push({category,service,rate:decimal(paisa(b.unit_price)),quantity:decimal(paisa(b.quantity))});if(recentServices.length>=36)break;
+ }
+ return {revision:ctx.revision,recentServices,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
  drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes}))};
+}
+// A batch issues separate service bills/invoices in one D1 transaction. The original
+// per-service guards and audit records are preserved, with one outer replay key.
+export async function buildServiceBatch(p,ctx,actor){
+ if(p.kind!=="create"||!Array.isArray(p.nextItems)||p.nextItems.length<2||p.nextItems.length>12||p.next!==undefined)throw Error("Invalid bill batch.");
+ const entries=p.nextItems;
+ const category=entries[0]?.category,status=entries[0]?.status,date=entries[0]?.date;
+ if(entries.some(n=>!n||n.category!==category||n.status!==status||n.date!==date))throw Error("Invalid bill batch: use one category, date and status.");
+ if(entries.some(n=>typeof n.service!=="string"||/^3d\b/i.test(n.service.trim())))throw Error("Invalid or disabled service.");
+ const plans=[];
+ for(const next of entries)plans.push(await buildBillEdit({...p,next,submissionKey:crypto.randomUUID()},ctx,actor));
+ // The initial revision guard must run once, before any write. Each child guard
+ // also checks its own event key; generated keys are unique and enforced by SQL.
+ const starts=plans.map(x=>x.statements[0]);
+ const statements=[...starts,...plans.flatMap(x=>x.statements.slice(1))];
+ const results=plans.map(x=>x.result);
+ return {statements,result:{kind:"create",status:results.some(x=>x.status==="ISSUED")?"ISSUED":results.every(x=>x.status==="DRAFT")?"DRAFT":"ADJUSTED",net:decimal(results.reduce((sum,x)=>sum+paisa(x.net),0n)),bills:results,count:results.length}};
 }
 export async function transact(q,kind,p,actor,rollback=false){
  if(actor.role!=="admin"||!actor.userId||!uuid(p.submissionKey))throw Error("Invalid request.");
@@ -101,7 +126,7 @@ export async function transact(q,kind,p,actor,rollback=false){
   const {statements:batch,key,fingerprint,...data}=await buildPaymentTransaction(p,ctx,actor);
   result=data;statements=batch;
  }else if(kind==="reliefSubmit"||kind==="billSubmit"){
-  ({statements,result}=await (kind==="billSubmit"?buildBillEdit:buildRelief)(p,ctx,actor));
+  ({statements,result}=await (kind==="billSubmit"?(p.nextItems!==undefined?buildServiceBatch:buildBillEdit):buildRelief)(p,ctx,actor));
  }else throw Error("Unknown transaction.");
  result={...result,saved:true};
  statements.push({sql:"INSERT INTO billing_commands VALUES(?,?,?,?,?)",params:[p.submissionKey,actor.userId,digest,JSON.stringify(result),new Date().toISOString()]});
@@ -185,10 +210,18 @@ export async function dispatch(env,input,preview,now){
  if(action==="directory")return ok(await readDirectory(db));
  if(env.MODE!=="live")return fail(503,"Editing is paused for migration.");
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
+ if(action==="serviceLibrarySave"){
+  const {category,name,unit,default_rate,active,sort_order}=p||{};
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||typeof name!=="string"||!name.trim()||name!==name.trim()||name.length>250||/^3d\b/i.test(name)||typeof unit!=="string"||!unit.trim()||unit.length>80||typeof default_rate!=="string"||default_rate.length>18||default_rate!==""&&(!/^\d{1,12}(?:\.\d{1,2})?$/.test(default_rate)||paisa(default_rate)<=0n)||![0,1].includes(active)||!Number.isInteger(sort_order)||sort_order<0||sort_order>10000)throw Error("Invalid service library entry.");
+  await q({batch:[{sql:"INSERT INTO billing_service_library(category,name,unit,default_rate,active,sort_order,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(category,name) DO UPDATE SET unit=excluded.unit,default_rate=excluded.default_rate,active=excluded.active,sort_order=excluded.sort_order,updated_at=excluded.updated_at,updated_by=excluded.updated_by",params:[category,name,unit.trim(),default_rate===""?"":decimal(paisa(default_rate)),active,sort_order,new Date().toISOString(),actor.userId]}]});
+  const [library]=await q({sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"});
+  if(library.results.length>500)throw Error("Service library too large.");
+  return ok({library:library.results});
+ }
  if(action==="billingOptions"){
-  const [projects,accounts]=await q({batch:[{sql:"SELECT id,project_code,project_name FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"}]});
-  if(projects.results.length>5000||accounts.results.length>100)throw Error("Oversized list.");
-  return ok({projects:projects.results,accounts:accounts.results,mode:"live"});
+  const [projects,accounts,library]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"},{sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"}]});
+  if(projects.results.length>5000||accounts.results.length>100||library.results.length>500)throw Error("Oversized list.");
+  return ok({projects:projects.results,accounts:accounts.results,mode:"live",serviceBatch:true,library:library.results});
  }
  if(["billingQuote","reliefQuote","reliefOptions"].includes(action)){
   const ctx=await readPaymentContext(q,p.projectId,p.accountId);
@@ -214,7 +247,7 @@ async function serve(req,env,ctx){
  const input=JSON.parse(body);
  try{return await dispatch(env,input,preview,now);}
  catch(e){
-  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote"].includes(input?.action)){
+  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave"].includes(input?.action)){
    const msg=String(e?.message??"");
    const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
    return fail(409,safe?msg.slice(0,175):"Unable to confirm this change. Check the current balances and details before retrying.");
