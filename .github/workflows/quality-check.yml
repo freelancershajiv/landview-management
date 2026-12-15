@@ -102,7 +102,7 @@ jobs:
         run: node --test .github/scripts/erp-phase-release.test.mjs .github/scripts/erp-production-smoke.test.mjs
 
       - name: WhatsApp ERP read-only and theme regression gate
-        run: node --test tests/whatsapp-dashboard.test.cjs
+        run: node --test tests/whatsapp-dashboard.test.cjs tests/staff-session-release.test.cjs
 
       - name: WhatsApp service syntax
         run: node --check whatsapp-service/server.mjs
