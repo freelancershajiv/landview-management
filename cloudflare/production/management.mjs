@@ -36,6 +36,21 @@ const defaults = (meta,row) => {
     result[k]=v==="$uuid"?crypto.randomUUID():v==="$day"?now.slice(0,10):v==="$now"?now:v;
   return result;
 };
+// The income editor writes the cheque selector as the first line of memo.
+// Persist the structured status in the same statement, including on safe edits.
+// A free-text note or partial update must never release a held cheque.
+function syncChequeSelection(row){
+  if(String(row.category??"").trim().toLowerCase()!=="cheque" ||
+     !(Number(row.debit)>0) || Number(row.credit??0)!==0) return;
+  const marker=String(row.memo??"").split(/\r?\n/,1)[0].trim();
+  const match=/^CHEQUE_STATUS:(ON_HOLD|CASHED)$/i.exec(marker);
+  if(!match)return;
+  const status=match[1].toLowerCase();
+  requireValid(row.cheque_status==null || row.cheque_status===status);
+  row.cheque_status=status;
+  row.payment_method="cheque";
+}
+
 export function compile(q,role){
   const {table,action}=q;
   requireValid(["admin","manager"].includes(role)&&typeof table==="string"&&Object.hasOwn(schema,table));
@@ -76,6 +91,7 @@ export function compile(q,role){
       return [{sql:"DELETE FROM "+name+where+" RETURNING *",args}];
     }
     const changes={...q.changes};
+    if(table==="project_management_ledger")syncChequeSelection(changes);
     if(keys.has("updated_at"))changes.updated_at=new Date().toISOString();
     const entries=Object.entries(changes);
     requireValid(entries.length>0&&!Object.hasOwn(changes,meta.key));
@@ -89,6 +105,7 @@ export function compile(q,role){
     if(ledger){
       requireValid(action==="insertRows"&&Number(row.debit)>=0&&Number(row.credit)>=0&&
         ((Number(row.debit)>0)!==(Number(row.credit)>0))&&String(row.details||"").trim());
+      syncChequeSelection(row);
       delete row.serial_no;
     }
     const fields=Object.keys(row),cols=fields.map(field),vals=fields.map(()=>"?"),params=fields.map(k=>bind(meta,k,row[k]));
