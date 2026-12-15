@@ -12,7 +12,7 @@ type Certificate = {
 export const certificateStyles = `
 @font-face{font-family:"Certificate Bengali";src:url("/fonts/noto-sans-bengali-400.woff2") format("woff2");font-style:normal;font-weight:400;font-display:block}
 .lv-cert-scroll{overflow-x:auto;width:100%}
-.lv-cert.lv-cert-v2{box-sizing:border-box!important;isolation:isolate;position:relative;display:flex!important;flex-direction:column;width:794px;min-height:1122px;margin:0 auto;background:#fff!important;color:#14243c!important;border:0!important;padding:40px 49px 30px!important;font:15px/1.65 Arial,Helvetica,"Certificate Bengali",sans-serif!important;box-shadow:0 12px 40px #243c4922;color-scheme:light;text-align:left;overflow:visible}
+.lv-cert.lv-cert-v2{box-sizing:border-box!important;isolation:isolate;position:relative;display:flex!important;flex-direction:column;width:794px;min-height:1122px;margin:0 auto;background:#fff!important;color:#14243c!important;border:0!important;padding:40px 49px 30px!important;font:13.5px/1.6 Arial,Helvetica,"Certificate Bengali",sans-serif!important;box-shadow:0 12px 40px #243c4922;color-scheme:light;text-align:left;overflow:visible}
 .lv-cert.lv-cert-v2 *{box-sizing:border-box;font-family:inherit;text-shadow:none!important}
 .lv-cert-v2 .lv-cert-accent{position:absolute;top:2px;left:0;width:100%;height:8px;display:block;pointer-events:none}
 .lv-cert-v2 .lv-cert-brand{display:flex;align-items:center;justify-content:space-between;padding-bottom:20px;border-bottom:1px solid #d9e0e3;gap:20px}
@@ -27,29 +27,27 @@ export const certificateStyles = `
 .lv-cert-v2 .lv-cert-ref.lv-cert-ref-short{grid-template-columns:1fr .8fr}
 .lv-cert-v2 .lv-cert-ref div{min-width:0;overflow-wrap:anywhere}
 .lv-cert-v2 .lv-cert-ref div+div{border-left:1px solid #d9e0e3;padding-left:16px}
-.lv-cert-v2 .lv-cert-label{font-size:9.5px!important;letter-spacing:1.5px!important;font-weight:700!important;text-transform:uppercase;color:#66756e!important;display:block;margin-bottom:6px;line-height:1.4}
-.lv-cert-v2 .lv-cert-value{font-size:12.6px!important;font-weight:700!important;color:#14243c!important;line-height:1.4}
+.lv-cert-v2 .lv-cert-label{font-size:9px!important;letter-spacing:1.5px!important;font-weight:700!important;text-transform:uppercase;color:#66756e!important;display:block;margin-bottom:6px;line-height:1.4}
+.lv-cert-v2 .lv-cert-value{font-size:12px!important;font-weight:700!important;color:#14243c!important;line-height:1.4}
 .lv-cert-v2 .lv-cert-heading{text-align:center;margin:33px 0 25px}
 .lv-cert-v2 .lv-cert-eyebrow{font-size:9px!important;letter-spacing:3px!important;font-weight:700!important;color:#597367!important;text-transform:uppercase}
-.lv-cert-v2 .lv-cert-title{font-size:35px!important;line-height:1.08!important;letter-spacing:-.7px!important;margin:10px 0 12px!important;font-weight:800!important;text-transform:uppercase;color:#14243c!important;text-align:center;overflow-wrap:anywhere}
+.lv-cert-v2 .lv-cert-title{font-size:33px!important;line-height:1.08!important;letter-spacing:-.7px!important;margin:10px 0 12px!important;font-weight:800!important;text-transform:uppercase;color:#14243c!important;text-align:center;overflow-wrap:anywhere}
 .lv-cert-v2 .lv-cert-concern{display:flex;align-items:center;gap:13px;justify-content:center;font-size:9px!important;letter-spacing:2.4px!important;font-weight:700!important;color:#14243c!important}
 .lv-cert-v2 .lv-cert-concern:before,.lv-cert-v2 .lv-cert-concern:after{content:"";height:1px;width:78px;background:#2f753c}
-.lv-cert-v2 .lv-cert-body{font-size:15px!important;line-height:1.65!important;color:#233348!important;overflow-wrap:anywhere}
-.lv-cert-v2 .lv-cert-body p{font-size:15px!important;line-height:1.65!important;color:#233348!important;margin:0 0 14px!important;text-align:left!important;font-weight:400!important}
+.lv-cert-v2 .lv-cert-body{font-size:13.5px!important;line-height:1.6!important;color:#233348!important;overflow-wrap:anywhere}
+.lv-cert-v2 .lv-cert-body p{font-size:13.5px!important;line-height:1.6!important;color:#233348!important;margin:0 0 14px!important;text-align:left!important;font-weight:400!important}
 .lv-cert-v2 .lv-cert-body strong{font-weight:700!important;color:#14243c!important}
-.lv-cert-v2 .lv-cert-body .lv-cert-person{font-size:16.5px!important}
-.lv-cert-v2 .lv-cert-body .lv-cert-designation{font-size:16.2px!important}
 .lv-cert-v2 .lv-cert-identity{display:grid;grid-template-columns:1fr 1fr;background:#f4f7f4!important;border:1px solid #dbe4dc;border-left:3px solid #2f753c;border-radius:3px;margin:16px 0 19px;padding:4px 12px}
-.lv-cert-v2 .lv-cert-identity div{padding:9px 10px;display:grid;grid-template-columns:106px minmax(0,1fr);gap:8px;font-size:13px!important;align-items:baseline;color:#233348!important}
+.lv-cert-v2 .lv-cert-identity div{padding:9px 10px;display:grid;grid-template-columns:106px minmax(0,1fr);gap:8px;font-size:12px!important;align-items:baseline;color:#233348!important}
 .lv-cert-v2 .lv-cert-identity div:nth-child(-n+2){border-bottom:1px solid #dbe4dc}
 .lv-cert-v2 .lv-cert-identity div:nth-child(even){border-left:1px solid #dbe4dc}
-.lv-cert-v2 .lv-cert-identity b{color:#5a6c62!important;font-size:11px!important}
+.lv-cert-v2 .lv-cert-identity b{color:#5a6c62!important;font-size:10px!important}
 .lv-cert-v2 .lv-cert-identity span{color:#233348!important}
 .lv-cert-v2 .lv-cert-period{padding:10px 0 12px;border-bottom:1px solid #d9e0e3;margin-bottom:16px;display:flex;gap:14px;align-items:baseline}
 .lv-cert-v2 .lv-cert-period .lv-cert-label{margin:0;white-space:nowrap}
-.lv-cert-v2 .lv-cert-period strong{font-size:14px!important}
+.lv-cert-v2 .lv-cert-period strong{font-size:13px!important}
 .lv-cert-v2 .lv-cert-duty{padding-left:19px;position:relative;margin:0 0 5px}
-.lv-cert-v2 .lv-cert-duty:before{content:"";width:6px;height:6px;border:1.5px solid #367d45;position:absolute;left:2px;top:9px;transform:rotate(45deg)}
+.lv-cert-v2 .lv-cert-duty:before{content:"";width:6px;height:6px;border:1.5px solid #367d45;position:absolute;left:2px;top:8px;transform:rotate(45deg)}
 .lv-cert-v2 .lv-cert-duty p{margin:0!important}
 .lv-cert-v2 .lv-cert-space{height:0}
 .lv-cert-v2 .lv-cert-duty+.lv-cert-space{height:11px}
@@ -61,8 +59,8 @@ export const certificateStyles = `
 .lv-cert-v2 .lv-cert-verify span{font-size:10px!important;color:#66756e!important;line-height:1.5;display:block}
 .lv-cert-v2 .lv-cert-signatory{width:230px;text-align:center;padding-top:40px;flex:none}
 .lv-cert-v2 .lv-cert-signatory:before{content:"";display:block;border-top:1px solid #233348;margin-bottom:8px}
-.lv-cert-v2 .lv-cert-signatory strong{font-size:13px!important;color:#14243c!important;display:block}
-.lv-cert-v2 .lv-cert-signatory span{display:block;font-size:11px!important;color:#66756e!important;margin-top:4px}
+.lv-cert-v2 .lv-cert-signatory strong{font-size:12px!important;color:#14243c!important;display:block}
+.lv-cert-v2 .lv-cert-signatory span{display:block;font-size:10px!important;color:#66756e!important;margin-top:4px}
 .lv-cert-v2 .lv-cert-footer{border-top:2px solid #2f753c;padding-top:13px;display:grid;grid-template-columns:1fr 1fr;gap:12px;color:#5b6870!important;font-size:9px!important;line-height:1.55;break-inside:avoid}
 .lv-cert-v2 .lv-cert-footer strong{color:#14243c!important;font-size:10px!important}
 .lv-cert-v2 .lv-cert-footer .lv-cert-footer-right{text-align:right}
@@ -74,7 +72,7 @@ function EmphasizedText({ value, issued }: { value: string; issued: Certificate 
   const terms = [issued.name, issued.position, issued.institution || "", certificateCompanyName, "Land View Engineer & Architects", "LAND VIEW — Engineering & Architectural Consultancy"].filter(Boolean);
   const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp(`(${escaped.join("|")}|\\b\\d{1,2}(?:st|nd|rd|th)? [A-Z][a-z]+ \\d{4}\\b)`, "gi");
-  return <>{value.split(pattern).map((part, index) => index % 2 ? <strong key={index} className={part.toLowerCase() === issued.name.toLowerCase() ? "lv-cert-person" : part.toLowerCase() === issued.position.toLowerCase() ? "lv-cert-designation" : undefined}>{part}</strong> : part)}</>;
+  return <>{value.split(pattern).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part)}</>;
 }
 
 function certificateTitle(issued: Certificate) {
@@ -118,7 +116,7 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
       <div className="lv-cert-concern">TO WHOM IT MAY CONCERN</div>
     </section>
     <div className="lv-cert-body">
-      {content.opening !== "complete" && <p>This is to certify that <strong className="lv-cert-person">{issued.name}</strong>{issued.address && <>, of {issued.address}</>}{content.opening === "continuation" ? <>, <EmphasizedText value={content.continuation} issued={issued}/></> : issued.type === "employee" ? <>, has served in the capacity of <strong className="lv-cert-designation">{issued.position}</strong> at <strong>{certificateCompanyName}</strong>.</> : issued.type === "intern" ? <>, has completed practical training / internship with <strong>{certificateCompanyName}</strong>{issued.position ? <> in the role of <strong className="lv-cert-designation">{issued.position}</strong></> : null}.</> : <> is the {issued.position.toLowerCase()} associated with the subject stated below.</>}</p>}
+      {content.opening !== "complete" && <p>This is to certify that <strong>{issued.name}</strong>{issued.address && <>, of {issued.address}</>}{content.opening === "continuation" ? <>, <EmphasizedText value={content.continuation} issued={issued}/></> : issued.type === "employee" ? <>, has served in the capacity of <strong>{issued.position}</strong> at <strong>{certificateCompanyName}</strong>.</> : issued.type === "intern" ? <>, has completed practical training / internship with <strong>{certificateCompanyName}</strong>{issued.position ? <> in the role of <strong>{issued.position}</strong></> : null}.</> : <> is the {issued.position.toLowerCase()} associated with the subject stated below.</>}</p>}
       {showEmployeeIdentity && <div className="lv-cert-identity">
         <div><b>Father's Name:</b><span>{issued.fatherName || "—"}</span></div>
         <div><b>Mother's Name:</b><span>{issued.motherName || "—"}</span></div>
