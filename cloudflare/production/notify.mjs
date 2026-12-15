@@ -84,7 +84,7 @@ async function erp(db,input){
   const row=await first(db,"SELECT * FROM wa_outbox WHERE id=?",input.id);
   if(!row)return {error:"Message not found."};
   const archive=await first(db,"SELECT body,target,created FROM wa_message_archive WHERE id=?",row.id);
-  // Archived text is exact submitted content; do not reconstruct historical messages.
+  // Archive contains the text authorized for submission, not proof of delivery. Do not reconstruct historical messages.
   const live=!archive&&row.status==="pending"?await build(db,row):null;
   return {id:row.id,status:row.status,body:archive?.body||live?.message||null,target:archive?.target||(live?cleanTarget(live):null),exact:!!archive,provider:row.provider,note:row.note,reference:row.reference,attempts:row.attempts};
  }
