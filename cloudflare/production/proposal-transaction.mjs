@@ -29,6 +29,7 @@ function assertHeader(proposal,items){
 }
 export function planAcceptedProposal(proposal,items){
  if(String(proposal.status).toLowerCase()!=="accepted"||proposal.converted_project_code)fail("Only an unconverted Accepted proposal may be converted.");
+ if(proposal.approval_status!=null&&String(proposal.approval_status).toLowerCase()!=="approved")fail("Proposal approval is required before conversion.");
  const rows=lines(proposal,items),header=assertHeader(proposal,rows);
  if(!rows.length||header.gross===0n)fail("No billable proposal lines.");
  if(rows.some(x=>x.gross>0n&&/^3d\b/i.test(x.service)))fail("Disabled 3D service requires proposal review.");
@@ -279,7 +280,8 @@ export async function proposalStatusTransaction(db,input,actor){
  if(!printing&&!statuses.has(next))fail("Invalid proposal status.");
  if(next==="Accepted")planAcceptedProposal({...p,status:"Accepted"},items);
  const at=stamp(p.updated_at),batch=snapshot(db,p,items);
- const phase=next==="Converted"?p.lifecycle_phase:"Proposal "+next;
+ const phase=next==="Converted"?p.lifecycle_phase:next==="Accepted"?"Proposal Accepted":next==="Expired"||next==="Rejected"?"Proposal Expired":next==="Sent"||next==="Negotiating"?"Proposal Sent":"Proposal Draft";
+ if(!printing&&String(p.approval_status??"approved").toLowerCase()!=="approved")fail("Proposal approval is required before changing status.");
  batch.push(printing?db.prepare("UPDATE proposals SET status=?,last_printed_at=?,lifecycle_phase=?,lifecycle_changed_at=?,lifecycle_changed_by=?,updated_at=? WHERE proposal_code=?").bind(next,at,phase,at,actor.userId,at,p.proposal_code):db.prepare("UPDATE proposals SET status=?,lifecycle_phase=?,lifecycle_changed_at=?,lifecycle_changed_by=?,updated_at=? WHERE proposal_code=?").bind(next,phase,at,actor.userId,at,p.proposal_code));
  batch.push(activity(db,p,actor,at,printing?"Printed / PDF":"Status",next,{status:next}),clearGuard(db));
  await db.batch(batch);return {proposalId:p.proposal_code};

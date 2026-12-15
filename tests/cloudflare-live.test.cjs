@@ -303,6 +303,7 @@ test("Phase 4 proposal planner preserves exact accepted totals, categories and l
  assert.equal(planAcceptedProposal(p,partial).net,"2.00");
  assert.throws(()=>planAcceptedProposal({...p,discount:"0.25",net_amount:"2.75"},partial),/discounts do not reconcile/);
  assert.throws(()=>planAcceptedProposal({...p,status:"Converted"},items),/unconverted Accepted/);
+ assert.throws(()=>planAcceptedProposal({...p,approval_status:"Pending"},items),/approval is required/);
  assert.equal(planAcceptedProposal({...p,discount:"3.00",net_amount:"0.00"},items).lines[0].invoiceStatus,"ADJUSTED");
 });
 test("Phase 4 proposal discount transaction is admin-only, revision guarded and atomic",async()=>{
@@ -348,6 +349,10 @@ test("Phase 4 atomic save, acceptance, conversion, invoice, contract, workflow, 
  const getProposal=()=>db.db.prepare("SELECT * FROM proposals WHERE proposal_code=?").get(saved.proposalId);
  assert.equal(getProposal().net_amount,"360.00");
  assert.equal(getProposal().lifecycle_phase,"Proposal Draft");
+ await tx.proposalStatusTransaction(db,{proposalCode:saved.proposalId,op:"status",status:"Prepared"},actor);
+ assert.equal(getProposal().lifecycle_phase,"Proposal Draft");
+ await tx.proposalStatusTransaction(db,{proposalCode:saved.proposalId,op:"status",status:"Negotiating"},actor);
+ assert.equal(getProposal().lifecycle_phase,"Proposal Sent");
  const p=getProposal();
  const edit={...input,submissionKey:randomUUID(),record:{...input.record,Proposal_ID:p.proposal_code,Updated_At:p.updated_at,Discount:50,Net_Amount:350}};
  db.db.exec("CREATE TRIGGER phase4_save_failure BEFORE INSERT ON proposal_items BEGIN SELECT RAISE(ABORT,'save fixture failure'); END");
