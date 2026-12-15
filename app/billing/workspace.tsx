@@ -75,6 +75,9 @@ export default function Workspace({live}:{live:boolean}){
    }
    const j=await r.json();
    if(!r.ok||!j?.success||!j.data||!j.user)throw Error(j?.error||"Workspace unavailable.");
+   if(["admin","manager"].includes(j.user.role)&&!new URLSearchParams(location.search).has("tab")&&location.pathname==="/billing"){
+    window.location.replace("/admin");return;
+   }
    setUser(j.user);setData(j.data);
   }catch(e){setError(e instanceof Error?e.message:"Workspace unavailable.");}finally{setBusy(false);}
  },[]);
@@ -91,7 +94,7 @@ export default function Workspace({live}:{live:boolean}){
  const docs=["admin","manager"].includes(user.role);
  const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
  const selected=tabs.some(([id])=>id===tab)?tab:"invoices";
- return <main className="lvb lvb-work"><header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a><span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
+ return <main className="lvb lvb-work"><header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a>{docs&&<a href="/admin">Management dashboard</a>}<span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
  {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>
  {error&&<p role="alert">{error}</p>}
  {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load}/>:<InvoiceCenter preview={{live:true,documents:docs,report:data.invoiceCenter,loading:busy,onRefresh:load}}/>}

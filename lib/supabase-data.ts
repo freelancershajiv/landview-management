@@ -1,4 +1,4 @@
-import {d1Read} from "@/lib/d1-server";
+import {managementData} from "@/lib/d1-management";
 
 import { projectBillIncomeCategory } from "@/lib/billing-payment-policy";
 import { mergeRolePermissions } from "@/lib/role-permissions";
@@ -40,7 +40,7 @@ function currentProjectStage(row: Row) {
 
 export async function supabaseGateway(action: string, input: Row = {}, timeoutMs = 15000) {
   void timeoutMs;
-  return d1Read(action,input);
+  return managementData(action,input);
 }
 
 export async function selectRows(table: string, options: Row = {}) {

@@ -1,0 +1,138 @@
+import {schema} from "./management-schema.mjs";
+
+// Only signed, same-service calls with a current management session reach these queries.
+// Payments, invoices, allocations and receipts remain exclusive to the transactional ledger.
+const pm = new Set([
+  "project_management_ledger","project_management_summary","project_supplier_accounts",
+  "project_contractor_contracts","project_contractor_bills","project_contractor_progress_updates",
+  "project_supplier_delivery_archive"
+]);
+const editable = new Set([...pm,"projects","project_employees","project_lifecycle_transitions",
+  "project_service_workflows","project_service_documents","project_reference_images","clients",
+  "prospective_clients","proposals","proposal_items","proposal_activity","quotations","drawing_submissions",
+  "employees","design_book_register","client_document_register","documents","app_permissions",
+  "tasks","leave_requests","attendance","approvals","website_leads","organization_alerts"]);
+const requireValid = test => { if (!test) throw Error("Invalid operation"); };
+const sqlName = key => '"' + key + '"';
+const bind = (meta,k,v) => {
+  if(v===null)return null;
+  if(meta.bool.includes(k)){
+    requireValid([0,1,"0","1",true,false,"true","false"].includes(v));
+    return [1,"1",true,"true"].includes(v)?1:0;
+  }
+  if(meta.json.includes(k))return typeof v==="string"?v:JSON.stringify(v);
+  requireValid(typeof v==="string"||typeof v==="number"&&Number.isFinite(v));
+  return v;
+};
+const project = (meta,rows) => rows.map(row=>{
+  for(const k of meta.bool)if(row[k]!=null)row[k]=Number(row[k])===1;
+  for(const k of meta.json)if(typeof row[k]==="string")row[k]=JSON.parse(row[k]);
+  return row;
+});
+const defaults = (meta,row) => {
+  const now=new Date().toISOString();
+  const result={...row};
+  for(const [k,v] of Object.entries(meta.defaults))if(result[k]===undefined)
+    result[k]=v==="$uuid"?crypto.randomUUID():v==="$day"?now.slice(0,10):v==="$now"?now:v;
+  return result;
+};
+export function compile(q,role){
+  const {table,action}=q;
+  requireValid(["admin","manager"].includes(role)&&typeof table==="string"&&Object.hasOwn(schema,table));
+  const meta=schema[table],keys=new Set(meta.cols.split(","));
+  const field=k=>{requireValid(typeof k==="string"&&keys.has(k));return sqlName(k);};
+  const name=sqlName(table==="transactions"?"management_transactions":table);
+  const args=[],conditions=[];
+  for(const [k,v] of Object.entries(q.filters||{})){
+    if(v===null)conditions.push(field(k)+" IS NULL");
+    else {conditions.push(field(k)+" = ?");args.push(bind(meta,k,v));}
+  }
+  for(const [k,values] of Object.entries(q.inFilters||{})){
+    requireValid(Array.isArray(values)&&values.length<=10000);
+    conditions.push(field(k)+" IN (SELECT value FROM json_each(?))");
+    args.push(JSON.stringify(values.map(v=>bind(meta,k,v))));
+  }
+  const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
+  if(action==="countRows")return [{sql:"SELECT COUNT(*) AS count FROM "+name+where,args}];
+  if(action==="selectRows"){
+    const fields=!q.select||q.select==="*"?meta.cols:q.select;
+    const columns=fields.split(",").map(k=>field(k.trim())).join(",");
+    const order=String(q.order||meta.key).split(",").map(piece=>{
+      const [k,dir="asc",...tail]=piece.trim().split(":");
+      requireValid(!tail.length&&/^(asc|desc)$/i.test(dir));
+      const col=meta.num.includes(k)?"CAST("+field(k)+" AS NUMERIC)":field(k);
+      return col+(dir.toLowerCase()==="desc"?" DESC NULLS FIRST":" ASC NULLS LAST");
+    });
+    const limit=Number(q.limit??1000),offset=Number(q.offset??0);
+    requireValid(Number.isSafeInteger(limit)&&limit>0&&limit<=100000&&Number.isSafeInteger(offset)&&offset>=0);
+    return [{sql:"SELECT "+columns+" FROM "+name+where+" ORDER BY "+order.join(",")+","+field(meta.key)+" LIMIT ? OFFSET ?",args:[...args,limit,offset]}];
+  }
+  requireValid(editable.has(table)&&(role==="admin"||pm.has(table)));
+  if(action==="updateRows"||action==="deleteRows"){
+    requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key")));
+    if(action==="deleteRows"){
+      requireValid(!["projects","employees","clients"].includes(table));
+      return [{sql:"DELETE FROM "+name+where+" RETURNING *",args}];
+    }
+    const changes={...q.changes};
+    if(keys.has("updated_at"))changes.updated_at=new Date().toISOString();
+    const entries=Object.entries(changes);
+    requireValid(entries.length>0&&!Object.hasOwn(changes,meta.key));
+    return [{sql:"UPDATE "+name+" SET "+entries.map(([k])=>field(k)+"=?").join(",")+where+" RETURNING *",
+      args:[...entries.map(([k,v])=>bind(meta,k,v)),...args]}];
+  }
+  requireValid(["insertRows","upsertRows"].includes(action)&&Array.isArray(q.rows)&&q.rows.length>0&&q.rows.length<=100);
+  return q.rows.map(input=>{
+    const row=defaults(meta,input);
+    const ledger=table==="project_management_ledger";
+    if(ledger){
+      requireValid(action==="insertRows"&&Number(row.debit)>=0&&Number(row.credit)>=0&&
+        ((Number(row.debit)>0)!==(Number(row.credit)>0))&&String(row.details||"").trim());
+      delete row.serial_no;
+    }
+    const fields=Object.keys(row),cols=fields.map(field),vals=fields.map(()=>"?"),params=fields.map(k=>bind(meta,k,row[k]));
+    if(ledger){
+      cols.push(field("serial_no"));
+      vals.push("(SELECT COALESCE(MAX(CAST(serial_no AS INTEGER)),0)+1 FROM project_management_ledger WHERE project_id=?)");
+      params.push(row.project_id);
+    }
+    let suffix="";
+    if(action==="upsertRows"){
+      const conflict=String(q.onConflict||meta.key).split(",").map(k=>k.trim());
+      const changes=Object.keys(input).filter(k=>!conflict.includes(k)&&k!==meta.key&&k!=="created_at");
+      suffix=" ON CONFLICT("+conflict.map(field).join(",")+") DO "+(changes.length?"UPDATE SET "+changes.map(k=>field(k)+"=excluded."+field(k)).join(","):"NOTHING");
+    }
+    return {sql:"INSERT INTO "+name+" ("+cols.join(",")+") VALUES ("+vals.join(",")+")"+suffix+" RETURNING *",args:params};
+  });
+}
+
+export async function execute(db,q,role){
+  const stmts=compile(q,role).map(({sql,args})=>db.prepare(sql).bind(...args));
+  const result=stmts.length===1?[await stmts[0].all()]:await db.batch(stmts);
+  const rows=result.flatMap(x=>x.results);
+  return q.action==="countRows"?rows[0]:project(schema[q.table],rows);
+}
+
+const encode=s=>new TextEncoder().encode(s);
+const bytes=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
+const reply=(status,data)=>Response.json({success:status===200,data},{status,headers:{"Cache-Control":"private, no-store"}});
+export default {async fetch(req,env){
+  try{
+    if(req.method!=="POST"||new URL(req.url).pathname!=="/management")return reply(404);
+    const now=Math.floor(Date.now()/1000),stamp=req.headers.get("x-lv-time"),id=req.headers.get("x-lv-id"),sig=req.headers.get("x-lv-signature");
+    if(!/^\d{10}$/.test(stamp)||Math.abs(now-Number(stamp))>60||!/^[0-9a-f]{32}$/.test(id)||!/^[0-9a-f]{64}$/.test(sig))return reply(401);
+    const body=await req.text();
+    if(body.length>512000)return reply(413);
+    const key=await crypto.subtle.importKey("raw",bytes(env.MANAGEMENT_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    if(!await crypto.subtle.verify("HMAC",key,bytes(sig),encode(["landview-management/v1",stamp,id,body].join("\n"))))return reply(401);
+    const {token,query}=JSON.parse(body);
+    if(!/^lvca_[0-9a-f]{64}$/.test(token))return reply(401);
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
+    const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
+    if(!actor||!["admin","manager"].includes(actor.role))return reply(403);
+    if(!["selectRows","countRows"].includes(query.action)){
+      if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
+    }
+    return reply(200,await execute(env.DB,query,actor.role));
+  }catch{return reply(422);}
+}};

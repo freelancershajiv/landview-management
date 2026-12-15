@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import {managementRoute} from "@/lib/management-routing.mjs";
 import {liveRoute} from "@/lib/d1-routing.mjs";
 
 const PUBLIC_PATHS = ["/services", "/projects", "/team", "/contact", "/accreditations", "/bn", "/feni", "/guides", "/case-studies"];
@@ -90,6 +91,29 @@ export function proxy(request: NextRequest) {
   const limited=rateLimitResponse(request,path);
   if(limited)return limited;
   const appHost=isAppHost(host)&&(host==="app.landview.com.bd"||process.env.VERCEL_ENV!=="production");
+  const management=managementRoute(path,request.method,appHost);
+  const access=request.cookies.get("__Host-landview_access")?.value;
+  const read=request.method==="GET"||request.method==="HEAD";
+  if(management==="entry"&&path==="/")return privateRedirect(new URL(access?"/admin":"/login",request.url));
+  if(management==="page"&&!access){
+    const login=new URL("/login",request.url);
+    login.searchParams.set("next",path+request.nextUrl.search);
+    return privateRedirect(login);
+  }
+  if(management==="controller"){
+    if(!access)return NextResponse.json({success:false,error:"Session expired."},{status:401,headers:{"Cache-Control":"no-store"}});
+    if(!read&&(host!=="app.landview.com.bd"||request.headers.get("origin")!=="https://app.landview.com.bd"))
+      return NextResponse.json({success:false,error:"Invalid request origin."},{status:403});
+  }
+  if(management){
+    const headers=new Headers(request.headers);
+    headers.set("x-landview-management","1");
+    const response=NextResponse.next({request:{headers}});
+    response.headers.set("X-Robots-Tag","noindex, nofollow, noarchive");
+    response.headers.set("Cache-Control","private, no-store");
+    response.headers.set("X-Landview-Data","cloudflare-d1");
+    return response;
+  }
   const route=liveRoute(path,request.method,appHost);
   if(route==="ignore")return new NextResponse(null,{status:204,headers:{"Cache-Control":"no-store"}});
   if(route==="block")return NextResponse.json({success:false,error:"This endpoint is retired. Reopen LAND VIEW to continue."},{status:410,headers:{"Cache-Control":"no-store"}});
@@ -135,11 +159,14 @@ export function proxy(request: NextRequest) {
     const target = request.nextUrl.clone();
     target.pathname = localizedPath;
     const headers = new Headers(request.headers);
+    headers.delete("x-landview-management");
     headers.set("x-public-language", "bn");
     return NextResponse.rewrite(target, { request: { headers } });
   }
 
-  const response = NextResponse.next();
+  const publicHeaders=new Headers(request.headers);
+  publicHeaders.delete("x-landview-management");
+  const response = NextResponse.next({request:{headers:publicHeaders}});
   if (host === "app.landview.com.bd" || path === "/login" || path.startsWith("/verify/") || path.startsWith("/certificate/verify/")) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
