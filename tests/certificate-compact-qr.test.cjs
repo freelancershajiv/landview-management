@@ -52,3 +52,23 @@ test("short links require the matching original signed registry record",()=>{
   assert.match(page,/!isCompact && !certificate && shortRegistry\?\.found/);
   assert.match(page,/shortRegistry && !shortRegistry\.available/);
 });
+
+test("legacy bullets and new plain responsibility lines render identically",()=>{
+  const {certificateContent,normalizeCertificateCompanyName}=load("lib/certificate-content.ts");
+  const prefix="Major duties and responsibilities included:\n";
+  const tasks=["Managing daily site activities.","Supervising concrete work.","Coordinating with contractors.","Maintaining daily records."];
+  const closing="\n\nThroughout the service period, the employee performed well.";
+  const old=prefix+tasks.map(x=>"• "+x).join("\n")+closing;
+  const newer=prefix+"\n"+tasks.join("\n\n")+closing;
+  assert.deepEqual(certificateContent({description:old}),certificateContent({description:newer}));
+  assert.equal(certificateContent({description:newer}).lines.filter(x=>x.startsWith("• ")).length,4);
+  assert.ok(certificateContent({description:newer}).lines.includes(closing.trim()));
+  assert.equal(certificateContent({description:"Managing projects is a professional duty."}).lines[0],"Managing projects is a professional duty.");
+  for(const name of ["LAND VIEW — Engineering & Architectural Consultancy","LAND VIEW — Engineers and Architects","Land View Engineer & Architects","LAND VIEW Architects & Engineers"]){
+    assert.equal(normalizeCertificateCompanyName(name),"LAND VIEW Architects & Engineers");
+  }
+  const renderer=fs.readFileSync(path.join(__dirname,"../components/certificate-document.tsx"),"utf8");
+  assert.match(renderer,/ARCHITECTS &amp; ENGINEERS/);
+  assert.match(renderer,/<svg className="lv-cert-accent"/);
+  assert.match(renderer,/src=\{issued.qrUrl\}/);
+});

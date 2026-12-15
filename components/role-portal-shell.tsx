@@ -17,7 +17,6 @@ function routeForRole(role: string) {
 
 const employeeNav = [
   { href: "/employee#dashboard", label: "Dashboard", icon: "⌂" },
-  { href: "/employee#todo", label: "To Do", icon: "✓" },
   { href: "/employee#projects", label: "My Projects", icon: "▣" },
   { href: "/employee#workflow", label: "Workflow", icon: "↗" },
   { href: "/employee#visits", label: "Site Visits", icon: "⌖" },
@@ -58,7 +57,6 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
   const [passwordMessage, setPasswordMessage] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [roleSwitchBusy, setRoleSwitchBusy] = useState(false);
 
   useEffect(() => {
     const update = () => setActiveHash(window.location.hash || "#dashboard");
@@ -149,27 +147,6 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
     router.replace("/login");
   }
 
-  async function returnToAdmin() {
-    if (roleSwitchBusy) return;
-    setRoleSwitchBusy(true);
-    try {
-      const response = await fetch("/api/admin/role-switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ action: "admin" }),
-      });
-      const json = await response.json().catch(() => null);
-      if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not return to Admin."));
-      clearStoredSession();
-      window.location.assign("/admin");
-    } catch (err: any) {
-      window.alert(err?.message || "Could not return to Admin.");
-      setRoleSwitchBusy(false);
-    }
-  }
-
   async function changePassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (newPassword.length < 8) { setPasswordMessage("New password must be at least 8 characters."); return; }
@@ -187,7 +164,6 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
 
   const name = user?.name || user?.Name || user?.username || user?.Username || "LAND VIEW User";
   const employeeId = user?.employeeId || user?.Employee_ID || user?.userId || user?.User_ID || "Employee";
-  const actingFromAdmin = user?.actingFromAdmin === true;
   const initials = String(name).split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase() || "LV";
 
   if (portal === "client") {
@@ -447,13 +423,12 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
           </div>}
         </div>
         <div className="employee-tools">
-          <div className="employee-user"><div className="employee-avatar">{initials}</div><div className="employee-user-copy"><strong>{String(name)}</strong><small>{actingFromAdmin ? "Admin acting as" : "Employee"} · {String(employeeId)}</small></div></div>
-          {actingFromAdmin && <button className="employee-action admin-mode-action" onClick={returnToAdmin} disabled={roleSwitchBusy}>{roleSwitchBusy ? "Switching..." : "Return to Admin"}</button>}
-          {!actingFromAdmin && <button className="employee-action password-action" onClick={()=>{setPasswordOpen(true);setPasswordMessage("")}}>Password</button>}
+          <div className="employee-user"><div className="employee-avatar">{initials}</div><div className="employee-user-copy"><strong>{String(name)}</strong><small>Employee · {String(employeeId)}</small></div></div>
+          {<button className="employee-action password-action" onClick={()=>{setPasswordOpen(true);setPasswordMessage("")}}>Password</button>}
           <button className="employee-action signout-action" onClick={logout}>Sign out</button>
           <button type="button" className="employee-account" aria-label="Account menu" aria-expanded={accountOpen} onClick={()=>setAccountOpen(v=>!v)}>{initials}</button>
           {accountOpen && <div className="employee-account-menu">
-            {actingFromAdmin ? <button type="button" onClick={()=>{setAccountOpen(false);void returnToAdmin()}}>↩ Return to Admin</button> : <button type="button" onClick={()=>{setAccountOpen(false);setPasswordOpen(true);setPasswordMessage("")}}>🔒 Change password</button>}
+            {<button type="button" onClick={()=>{setAccountOpen(false);setPasswordOpen(true);setPasswordMessage("")}}>🔒 Change password</button>}
             <button type="button" className="account-danger" onClick={()=>{setAccountOpen(false);void logout()}}>↪ Sign out</button>
           </div>}
         </div>
@@ -461,7 +436,6 @@ export default function RolePortalShell({ portal, children }: { portal: PortalTy
     </header>
     <div className="employee-main">
       <main id="workspace-content" className="employee-content">
-        {actingFromAdmin && <div className="acting-admin-banner">ADMIN SESSION · You are working in the EMP-0002 employee workspace. Your Main Admin account remains signed in.</div>}
         {children}
       </main>
     </div>

@@ -76,6 +76,7 @@ export default function ProjectBilling(){
         <details><summary>More actions</summary><div className="lvb5-menu">
           <Link href={`/admin/projects/${encodeURIComponent(data.project.code)}`}>Project dashboard & workflow</Link><Link href={link("/workspace")}>Contract & milestones</Link><Link href={link("/bills")}>Bill manager</Link>
           <Link href={link("/payment-lifecycle")}>Payment history & advances</Link>
+          <Link href={root+"/allocation-corrections?projectId="+encodeURIComponent(data.project.code)}>Review payment allocations</Link>
           <Link href={link("/writeoffs")}>Write-offs & recoveries</Link> 
           <Link href={root+"/invoice-center?q="+encodeURIComponent(data.project.code)}>Invoice register</Link>
         </div></details>

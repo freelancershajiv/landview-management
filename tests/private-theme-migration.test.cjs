@@ -5,8 +5,12 @@ const read = path => fs.readFileSync(path, "utf8");
 const theme = read("app/private-theme.css");
 
 test("high-traffic Admin screens use scoped CSS files instead of inline style injection", () => {
+  const register=read("app/admin/projects/page.tsx"), shared=read("app/admin/projects/register-ui.tsx"), styles=read("app/admin/projects/register-v6.css");
+  assert.match(register,/from "\.\/register-ui"/);
+  assert.match(shared,/import "\.\/register-v6\.css"/);
+  assert.match(styles,/\.pr6\{/);
+  assert.doesNotMatch(register,/<style\b|projects-register\.css/);
   for (const [page, stylesheet, root] of [
-    ["app/admin/projects/page.tsx","app/admin/projects/projects-register.css",".projects-register"],
     ["app/admin/projects/layout.tsx","app/admin/projects/projects-navigation.css",".projects-section-nav"],
     ["app/admin/finance/due-bills/page.tsx","app/admin/finance/due-bills/due-bills.css",".due-page"],
     ["app/admin/finance/workspace/page.tsx","app/admin/finance/workspace/billing-workspace.css",".b2-shell"],

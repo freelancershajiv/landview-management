@@ -71,7 +71,7 @@ export default async function CertificateVerificationPage({ params }: { params: 
   const institution=data.institution||certificate.institution||""; const department=data.department||certificate.department||""; const studentId=data.studentId||certificate.studentId||""; const supervisor=data.supervisor||certificate.supervisor||""; const trainingArea=data.trainingArea||certificate.trainingArea||""; const serviceFrom=data.serviceFrom||certificate.serviceFrom||""; const serviceTo=data.serviceTo||certificate.serviceTo||"";
 
   return <main className={styles.shell}><section className={styles.card}>
-    <header className={styles.header}><div><div className={styles.brand}>LAND <span>VIEW</span></div><small>Engineers and Architects</small></div><div className={badgeClass}><b>{badgeIcon}</b><span>{badgeText}</span></div></header>
+    <header className={styles.header}><div><div className={styles.brand}>LAND <span>VIEW</span></div><small>Architects &amp; Engineers</small></div><div className={badgeClass}><b>{badgeIcon}</b><span>{badgeText}</span></div></header>
     <div className={styles.rule}/><section className={styles.hero}><span>OFFICIAL LAND VIEW CERTIFICATE</span><h1>{exactTitle}</h1><p>The digital signature confirms the issued certificate data. The live registry status above shows its current standing in the LAND VIEW management system.</p></section>
 
     {(revoked || withdrawn || superseded || (!registry.available || !registry.found)) && <section className={`${styles.statusNotice} ${revoked || withdrawn ? styles.statusDanger : ""}`}>
@@ -99,6 +99,6 @@ export default async function CertificateVerificationPage({ params }: { params: 
     </section>
     {certificate.d&&<section className={styles.statement}><span>Certificate Statement</span><p>{certificate.d}</p></section>}
     <p className={styles.notice}>The signed QR protects the issued certificate data from alteration. Revocation, withdrawal and reissue status is checked against the live LAND VIEW certificate registry. Sensitive identification numbers are masked on this public page.</p>
-    <footer><strong>LAND VIEW — Engineers and Architects</strong><span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span></footer>
+    <footer><strong>LAND VIEW Architects &amp; Engineers</strong><span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span></footer>
   </section></main>;
 }

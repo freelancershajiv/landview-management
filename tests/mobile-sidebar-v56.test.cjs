@@ -25,8 +25,8 @@ test("Management navigation and account controls share one scroll container", ()
   assert.match(admin, /className="lv-mobile-drawer-account-actions"/);
   assert.match(adminMobile, /\.primary-nav \.primary-nav-inner,[\s\S]*?overflow-y:auto !important/);
   assert.match(adminMobile, /\.primary-nav \.admin-mobile-account \{[\s\S]*?max-height:none !important;overflow:visible !important/);
-  // All privileged controls must still exist behind the expandable section.
-  for (const value of ["My Account", "Switch to EMP-0002 workspace", "Trust this device", "PIN lock", "Sign out"])
+  // Keep supported security controls; obsolete device access must not return.
+  for (const value of ["My Account", "Sign out"])
     assert.ok(admin.includes(value), "Security action missing: " + value);
 });
 
@@ -84,9 +84,12 @@ test("Mobile Employee/Client drawer design is compact without changing desktop n
 });
 
 test("No payments, project permissions, or account security handlers are replaced", () => {
-  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout", "setupOrLockQuickPin", "toggleTrustedDevice", "switchToEmployeeMode"])
+  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout"])
     assert.ok(admin.includes(name), "Admin handler missing: " + name);
-  for (const name of ["goEmployeeSection", "returnToAdmin", "changePassword", "clientNav", "employeeNav"])
+  for (const name of ["goEmployeeSection", "changePassword", "clientNav", "employeeNav"])
     assert.ok(role.includes(name), "Role handler missing: " + name);
+  assert.doesNotMatch(admin, /setupOrLockQuickPin|toggleTrustedDevice|switchToEmployeeMode|PIN lock|Trust this device/);
+  assert.doesNotMatch(role, /returnToAdmin|actingFromAdmin|roleSwitchBusy|\/employee#todo/);
+  assert.match(admin, /action:"logout"/);
   assert.doesNotMatch(adminMobile, /@media print/);
 });
