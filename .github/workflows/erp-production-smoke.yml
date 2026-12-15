@@ -1,0 +1,29 @@
+name: ERP production release verification
+on:
+  push:
+    branches: [main]
+  deployment_status:
+permissions:
+  contents: read
+concurrency:
+  group: erp-production-smoke-${{ github.event.deployment.sha || github.sha }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.repository == 'freelancershajiv/landview-management' &&
+      (github.event_name == 'push' ||
+       (github.event.deployment_status.state == 'success' &&
+        github.event.deployment.production_environment == true &&
+        github.event.deployment.ref == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify production without mutating records
+        env:
+          EXPECTED_SHA: ${{ github.event.deployment.sha || github.sha }}
+        run: node .github/scripts/erp-production-smoke.mjs "$EXPECTED_SHA"

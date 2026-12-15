@@ -1,6 +1,7 @@
 // Runs only from trusted main on GitHub events. Never executes PR code with a write token.
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
+import {verifyProduction} from "./erp-production-smoke.mjs";
 
 export const OWNER = 49995006;
 export const REPO = "freelancershajiv/landview-management";
@@ -89,7 +90,7 @@ async function main(){
    const files=await all("/pulls/"+n+"/files");
    const paths=files.flatMap(f=>[f.filename,...(f.previous_filename?[f.previous_filename]:[])]);
    // A reviewed release gate may not approve a modification to its own privileged code.
-   if(paths.some(p=>p===".github/workflows/erp-phase-release.yml"||p.startsWith(".github/scripts/erp-phase-release")))throw Error("Release gate changes require a separate trusted release");
+   if(paths.some(p=>p===".github/workflows/erp-phase-release.yml"||p===".github/workflows/erp-production-smoke.yml"||p.startsWith(".github/scripts/erp-phase-release")||p.startsWith(".github/scripts/erp-production-smoke")))throw Error("Release gate changes require a separate trusted release");
    const required=requiredGates(paths,approved);
    const runs=await api("/actions/runs?event=pull_request&head_sha="+pr.head.sha+"&per_page=100");
    if(runs.total_count>100||!checksPass(runs.workflow_runs,required,pr.head.sha)){console.log("PR #"+n+": checks not ready");continue;}
@@ -99,7 +100,9 @@ async function main(){
    // A non-force fast-forward is atomic with respect to a divergent main update.
    // Existing Vercel Git integration deploys main; do not issue a second deployment.
    await api("/git/refs/heads/main","PATCH",{sha:pr.head.sha,force:false});
-   console.log("Released PR #"+n+" commit "+pr.head.sha+" to main; verify Vercel production before the next phase.");
+   console.log("Released PR #"+n+" commit "+pr.head.sha+" to main; checking Vercel production.");
+   await verifyProduction(pr.head.sha);
+   console.log("Production health, commit and unauthenticated access gate verified for PR #"+n);
    return;
  }
 }
