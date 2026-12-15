@@ -90,6 +90,11 @@ test("No payments, project permissions, or account security handlers are replace
     assert.ok(role.includes(name), "Role handler missing: " + name);
   assert.doesNotMatch(admin, /setupOrLockQuickPin|toggleTrustedDevice|switchToEmployeeMode|PIN lock|Trust this device/);
   assert.doesNotMatch(role, /returnToAdmin|actingFromAdmin|roleSwitchBusy|\/employee#todo/);
-  assert.match(admin, /action:"logout"/);
+  assert.match(admin, /await signOutBrowserSession\(\);\s*clearStoredSession\(\);\s*window.location.replace\("\/login"\)/);
+  const sessionClient=read("lib/staff-session-client.ts");
+  assert.match(sessionClient, /withStaffSessionLock\(async\(\)=>/);
+  assert.match(sessionClient, /fetch\("\/api\/d1"/);
+  assert.match(sessionClient, /action:"logout"/);
+  assert.match(sessionClient, /if\(!response.ok\|\|!json\?\.success\)throw Error/);
   assert.doesNotMatch(adminMobile, /@media print/);
 });

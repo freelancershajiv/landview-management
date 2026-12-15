@@ -1,6 +1,7 @@
 import {notifyAdmin,wakeBot} from "@/lib/d1-notifications";
 import {NextRequest,NextResponse,after} from "next/server";
 import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
+import {staffRefreshCookieAge,staffRenewAfter,staffRenewCookie} from "@/lib/staff-session-policy";
 import {liveWorkspace} from "@/lib/d1-workspace";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -8,12 +9,15 @@ const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofo
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers});
 const fail=(error:string,status:number)=>reply({success:false,error},status);
 const cookie=(maxAge:number)=>({httpOnly:true,secure:true,sameSite:"strict" as const,path:"/",maxAge});
-function clear(r:NextResponse){r.cookies.set(access,"",cookie(0));r.cookies.set(refresh,"",cookie(0));return r;}
-function session(r:{user:unknown;accessToken:string;refreshToken?:string;expiresIn:number}){
+function clear(r:NextResponse){r.cookies.set(access,"",cookie(0));r.cookies.set(refresh,"",cookie(0));r.cookies.set(staffRenewCookie,"",cookie(0));return r;}
+function session(r:{user:unknown;accessToken:string;refreshToken?:string;expiresIn:number;refreshExpiresIn?:number}){
  if(!r.user||!/^lvc[ac]_[a-f0-9]{64}$/.test(r.accessToken)||!Number.isFinite(r.expiresIn))throw Error("Session unavailable.");
  const res=reply({success:true,user:r.user});
  res.cookies.set(access,r.accessToken,cookie(Math.min(1800,r.expiresIn)));
- if(r.refreshToken&&/^lvcr_[a-f0-9]{64}$/.test(r.refreshToken))res.cookies.set(refresh,r.refreshToken,cookie(604800));else res.cookies.set(refresh,"",cookie(0));
+ if(r.refreshToken&&/^lvcr_[a-f0-9]{64}$/.test(r.refreshToken)){
+  res.cookies.set(refresh,r.refreshToken,cookie(staffRefreshCookieAge(r.refreshExpiresIn)));
+  res.cookies.set(staffRenewCookie,"1",cookie(staffRenewAfter));
+ }else{res.cookies.set(refresh,"",cookie(0));res.cookies.set(staffRenewCookie,"",cookie(0));}
  return res;
 }
 function handle(e:unknown){

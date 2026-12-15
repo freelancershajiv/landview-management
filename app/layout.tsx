@@ -1,3 +1,4 @@
+import SessionKeepAlive from "@/components/session-keepalive";
 import ThemeSwitch from "@/components/theme-switch";
 import DeveloperCreditFooter from "@/components/developer-credit-footer";
 import "./landview-design-tokens.css";
@@ -111,6 +112,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head><script dangerouslySetInnerHTML={{ __html: `(function(){try{document.documentElement.dataset.theme=localStorage.getItem("landview-theme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}})();` }} /></head>
       <body>
         <ThemeSwitch />
+        <SessionKeepAlive />
         {children}
         <DeveloperCreditFooter />
 

@@ -10,7 +10,7 @@ export async function supabaseAuthGateway<T = any>(action: string, input: Record
 
 // Refresh tokens rotate. Share only concurrent refreshes for the same token
 // within this process; never persist a refresh token or cache completed results.
-type RefreshResult={accessToken:string;refreshToken:string;user:Record<string,unknown>};
+type RefreshResult={accessToken:string;refreshToken:string;expiresIn?:number;refreshExpiresIn?:number;user:Record<string,unknown>};
 const pendingRefreshes=new Map<string,Promise<RefreshResult>>();
 export async function refreshAuthSession(refreshToken:string):Promise<RefreshResult>{
   const key=createHash("sha256").update(refreshToken).digest("hex");

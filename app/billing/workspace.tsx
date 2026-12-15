@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useState,useEffect} from "react";
+import {refreshBrowserSession,signOutBrowserSession} from "@/lib/staff-session-client";
 import InvoiceCenter from "@/components/billing-invoice-center";
 import Reports from "@/components/billing-financial-reports";
 import Notifications from "@/components/d1-notifications";
@@ -71,7 +72,10 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
    const read=()=>fetch(api+"?view=workspace",{cache:"no-store"});
    let r=await read();
    if(r.status===401){
-    try{await send("refresh");r=await read();}catch{setData(null);setUser(null);return;}
+    const refreshed=await refreshBrowserSession();
+    if(refreshed.status===401){setData(null);setUser(null);return;}
+    if(!refreshed.ok)throw Error("Session validation temporarily unavailable. Retry.");
+    r=await read();
    }
    const j=await r.json();
    if(!r.ok||!j?.success||!j.data||!j.user)throw Error(j?.error||"Workspace unavailable.");
@@ -83,13 +87,14 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
  },[]);
  useEffect(()=>{setTab(new URLSearchParams(location.search).get("tab")||"invoices");if(live)void load();else setBusy(false);},[load,live]);
  useEffect(()=>{
-  if(!user)return;
-  const timer=window.setInterval(async()=>{if(document.hidden)return;try{
-   const r=await fetch(api,{cache:"no-store"});if(r.status===401)await send("refresh");
-  }catch{setData(null);setUser(null);}},240000);
-  return ()=>window.clearInterval(timer);
- },[user]);
- async function logout(){setBusy(true);try{await send("logout");setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
+  if(!user||embedded)return;
+  const ping=async()=>{if(document.hidden)return;try{const r=await refreshBrowserSession();if(r.status===401){setData(null);setUser(null);}}catch{/* Network failure must not erase a valid session. */}};
+  const timer=window.setInterval(()=>void ping(),240000);
+  const visible=()=>{if(!document.hidden)void ping();};
+  document.addEventListener("visibilitychange",visible);window.addEventListener("online",visible);
+  return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",visible);window.removeEventListener("online",visible);};
+ },[user,embedded]);
+ async function logout(){setBusy(true);try{await signOutBrowserSession();setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
  if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
  const docs=["admin","manager"].includes(user.role);
  const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
