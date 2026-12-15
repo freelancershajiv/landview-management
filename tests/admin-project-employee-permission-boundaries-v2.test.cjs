@@ -14,10 +14,11 @@ test("project creation and reclassification protect writes with a session, manag
   }
 });
 
-test("employee location and workspace endpoints reject other roles", () => {
-  const workspace = read("app/api/employee-workspace/route.ts");
-  assert.match(workspace,/requireLocalSession\(request\)/);
-  assert.match(workspace,/roleOf\(user\)!=="employee"/);
+test("employee location endpoints reject other roles and old workflow data is unavailable", async () => {
+  const { managementRoute } = await import("../lib/management-routing.mjs");
+  const { liveRoute } = await import("../lib/d1-routing.mjs");
+  assert.equal(managementRoute("/api/employee-workspace","GET",true),"");
+  assert.equal(liveRoute("/api/employee-workspace","GET",true),"block");
   const location = read("app/api/employee/location-check/route.ts");
   assert.match(location,/roleOf\(user\) !== "employee"/);
   assert.match(location,/if \(!sameOrigin\(request\)\)/);

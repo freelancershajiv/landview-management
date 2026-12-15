@@ -10,7 +10,6 @@ type ResetResult={userId:string;username:string;temporaryPassword:string}|null;
 const permissions:PermissionDef[]=[
   {key:"dashboard.view",label:"Dashboard",group:"Workspace tabs",description:"See the shared LAND VIEW command center."},
   {key:"projects.view",label:"Projects · View",group:"Workspace tabs"},{key:"projects.edit",label:"Projects · Edit",group:"Projects"},
-  {key:"workflow.view",label:"Workflow · View",group:"Workspace tabs"},{key:"workflow.edit",label:"Workflow · Edit",group:"Workflow"},{key:"workflow.assign",label:"Workflow · Assign team",group:"Workflow"},
   {key:"employees.view",label:"Employees · View",group:"Workspace tabs"},{key:"employees.manage",label:"Employees · Manage",group:"Employees"},
   {key:"requests.view",label:"Requests",group:"Workspace tabs"},
   {key:"certificates.view",label:"Certificates · View",group:"Workspace tabs"},{key:"certificates.process",label:"Certificates · Process",group:"Certificates"},{key:"certificates.issue",label:"Certificates · Issue",group:"Certificates"},
@@ -24,7 +23,7 @@ const permissions:PermissionDef[]=[
   {key:"expenses.submit",label:"Expenses · Submit",group:"Accounts"},{key:"expenses.view_all",label:"Expenses · View all",group:"Accounts"},{key:"expenses.approve",label:"Expenses · Approve / Reject",group:"Accounts"},
   {key:"public.view",label:"Public Website · View",group:"Website"},{key:"public.edit",label:"Public Website · Edit",group:"Website"},{key:"reports.view",label:"Reports · View / Export",group:"Reports"},
 ];
-const groupOrder=["Workspace tabs","Proposals","Projects","Workflow","Employees","Certificates","Finance","Accounts","Project records","People operations","Website","Reports"];
+const groupOrder=["Workspace tabs","Proposals","Projects","Employees","Certificates","Finance","Accounts","Project records","People operations","Website","Reports"];
 function text(v:any){return String(v??"").trim()}
 function latestPermission(rows:Row[],userId:string,key:string){const matches=rows.filter(r=>text(r.User_ID||r["User ID"])===userId&&text(r.Permission)===key).sort((a,b)=>new Date(text(a.Created_At||a["Created At"])||0).getTime()-new Date(text(b.Created_At||b["Created At"])||0).getTime());const last=matches[matches.length-1];return !!last&&text(last.Status).toLowerCase()==="active"}
 function role(row:Row){return text(row.Role||row.role).toLowerCase()}

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import ProjectNextAction from "@/app/admin/projects/[projectId]/project-next-action";
 import { useParams } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
@@ -164,7 +163,6 @@ export default function ProjectLifecycleWorkspace() {
 
     {tab === "overview" && <>
       <div className="lwx-panel">
-        <ProjectNextAction key={projectId} projectId={projectId} openDocuments={() => setTab("documents")} />
       </div>
       <section className="lwx-next"><div><small>NEXT ACTION</small><h3>{next.title}</h3><p>{next.detail}</p></div><button className="lwx-btn primary" onClick={() => setTab(next.tab as Tab)}>Open {String(next.tab).replace(/^./, (m: string) => m.toUpperCase())}</button></section>
       <section className="lwx-grid">

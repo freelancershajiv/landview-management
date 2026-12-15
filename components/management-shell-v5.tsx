@@ -38,7 +38,6 @@ const SIDEBAR: SidebarEntry[] = [
     items: [
       { href: "/admin/projects", label: "Project List", icon: "▣", permission: "projects.view" },
       { href: "/projectmanagement", label: "Project Management", icon: "◈", permission: "project_management.view" },
-      { href: "/admin/workflow", label: "Workflow", icon: "↗", permission: "workflow.view" },
       { href: "/admin/projects/new", label: "New Project", icon: "+", permission: "projects.edit" },
     ],
   },

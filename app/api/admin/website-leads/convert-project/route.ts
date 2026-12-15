@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
           converted_project_code: projectId,
           status: "Converted",
           follow_up_at: null,
-          next_action: `Project ${projectId} already exists. Continue project setup and delivery workflow.`,
+          next_action: `Project ${projectId} already exists. Continue project setup.`,
           updated_at: new Date().toISOString(),
         });
         return NextResponse.json({ success: true, data: { projectId, existing: true, proposalId: proposalCode } });
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
       status: "Converted",
       contacted_at: lead.contacted_at || now,
       follow_up_at: null,
-      next_action: `Project ${projectId} created. Complete project setup, structured address and service workflow.`,
+      next_action: `Project ${projectId} created. Complete project setup and structured address.`,
       updated_at: now,
     });
 

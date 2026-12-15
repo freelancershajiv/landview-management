@@ -28,15 +28,15 @@ test("Mobile due actions navigate to unified project billing and retain follow-u
   assert.match(card, /encodeURIComponent\(row\.projectId\)/);
   assert.match(card, /LinkedWorkAction/);
   const followup=read("components/linked-work-action.tsx");
-  assert.match(followup,/\?tab=workflow/);
-  assert.doesNotMatch(followup,/\/admin\/todo|workTaskHref/);
+  assert.match(followup,/\/admin\/projects\/.*encodeURIComponent\(scope\.code\)/);
+  assert.doesNotMatch(followup,/\/admin\/todo|workTaskHref|tab=workflow/);
   assert.doesNotMatch(card, /Service Discount|Write Off|\/admin\/finance\/service-payments/);
   assert.doesNotMatch(card, /\bfetch\(|\bpost\(|\bput\(/i);
 });
 
 test("Responsive project register preserves scoped access to lifecycle and WhatsApp controls", () => {
   const detail = read("app/admin/projects/[projectId]/page.tsx");
-  const workflow = read("app/admin/projects/[projectId]/workflow-panel.tsx");
+  const controls = read("app/admin/projects/[projectId]/project-controls.tsx");
   assert.match(projects, /className="pr-grid pr-head"/);
   assert.match(projects, /filtered\.slice\(start,start\+pageSize\)\.map/);
   assert.match(projects, /href="\/admin\/projects\/"\+encodeURIComponent\(code\)/);
@@ -44,15 +44,15 @@ test("Responsive project register preserves scoped access to lifecycle and Whats
   assert.match(projects, /aria-label=\{"Actions for "\+code\}/);
   assert.match(projects, /dialog\.current\?\.showModal\(\)/);
   assert.match(projects, /rights\?\.admin&&<><Link href=\{base\+"\?tab=settings"\}/);
-  assert.match(projects, /base\+"\?tab=workflow"/);
+  assert.match(projects, /base\+"\?tab=settings#project-stage"/);
   assert.match(projects, /rights\?\.admin&&<Link href=\{"\/admin\/whatsapp\?fileId="\+encodeURIComponent\(id\)/);
   assert.match(detail, /rights\.admin\?<><div className="pr-tools">/);
   assert.match(detail, /"\/admin\/whatsapp\?fileId="\+code/);
-  assert.match(workflow, /rights\.admin&&<form/);
-  assert.match(workflow, /action:"setProjectPhase".*expectedVersion:p\.updated_at/);
-  assert.match(workflow, /rights\.admin\?<form/);
-  assert.match(workflow, /action:"task",task:t\.task_code,version:t\.updated_at/);
-  assert.match(workflow, /action:"member",employee:r\.id/);
+  assert.match(controls, /rights\.admin&&<form/);
+  assert.match(controls, /action:"setProjectPhase".*expectedVersion:p\.updated_at/);
+  assert.match(controls, /rights\.admin\?<form/);
+  assert.match(controls, /action:"task",task:t\.task_code,version:t\.updated_at/);
+  assert.match(controls, /action:"member",employee:r\.id/);
 });
 
 test("Project register adapts to narrow screens and retains accessible controls", () => {

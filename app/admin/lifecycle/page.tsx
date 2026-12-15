@@ -138,7 +138,7 @@ export default function LifecycleCenterPage() {
 
     <header className="lc-head">
       <div>
-        <small>LAND VIEW · END-TO-END WORKFLOW</small>
+        <small>LAND VIEW · PROJECTS</small>
         <h1>Project Lifecycle Center</h1>
         <p>One connected lifecycle from new site and proposal through registration, design, authority approval, supervision, handover and completion. Billing and accounts continue across every phase instead of acting as a separate stage.</p>
       </div>

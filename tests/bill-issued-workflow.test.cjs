@@ -7,8 +7,6 @@ const root = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const migration = read("supabase/migrations/20261104124500_bill_issued_workflow_delivery_gate.sql");
 const service = read("lib/service-workflow.ts");
-const api = read("app/api/service-workflow/route.ts");
-const ui = read("app/admin/project-operations/overview/page.tsx");
 
 test("issued bill activates work at zero payment without reset of existing status", () => {
   assert.match(service, /if \(service\.net <= 0\) continue;/);
@@ -44,10 +42,12 @@ test("creating future contracts no longer demands advance payment to start", () 
   assert.match(migration, /alter column release_gate set default 'Fully Paid'/);
 });
 
-test("project completion never forcibly delivers outstanding services", () => {
-  assert.match(api, /if \(outstanding\.length\) throw new Error/);
-  assert.match(api, /const servicesClosed = 0/);
-  assert.match(ui, /Delivery locked/);
-  assert.match(read("app/admin/project-operations/by-project/page.tsx"), /Delivery locked/);
-  assert.match(read("app/admin/project-operations/by-service/page.tsx"), /Delivery locked/);
+test("project completion still enforces settlement and cannot force service delivery", () => {
+  const lifecycle = read("app/api/lifecycle/route.ts");
+  assert.match(lifecycle, /key: "finance".*commercial\.due <= 0/);
+  assert.match(lifecycle, /key: "tasks".*openTasks\.length === 0/);
+  assert.match(lifecycle, /key: "documents".*documents\.length > 0/);
+  assert.match(lifecycle, /if \(phase === "Completed"\)[\s\S]*?detail\.handover\.checks\.filter[\s\S]*?if \(pending\.length\) throw/);
+  assert.doesNotMatch(lifecycle, /updateRows\("project_service_workflows"/);
+  assert.equal(fs.existsSync(path.join(root,"app/api/service-workflow/route.ts")),false);
 });

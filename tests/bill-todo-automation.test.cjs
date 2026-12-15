@@ -6,7 +6,6 @@ const root = path.resolve(__dirname, "..");
 const read = (name) => fs.readFileSync(path.join(root,name),"utf8");
 
 const sql = read("supabase/migrations/20261104185500_auto_bill_service_todos.sql");
-const workflow = read("app/api/admin/workflow/overview/route.ts");
 const board = read("components/admin-todo-board.tsx");
 const edge = read("supabase/functions/landview-data/index.ts");
 
@@ -53,8 +52,7 @@ test("default owner rules do not override manually assigned or completed tasks",
   assert.match(sql,/create table if not exists public\.service_todo_assignment_rules/);
   assert.match(sql,/where t\.automation_source='Bill Issued' and t\.service_key=new\.service_key/);
   assert.match(sql,/t\.assigned_employee_id is null and t\.status<>'Done'/);
-  assert.match(workflow,/setServiceTodoDefault/);
-  assert.match(workflow,/Choose an active employee/);
+  assert.equal(fs.existsSync(path.join(root,"app/api/admin/workflow/overview/route.ts")), false);
   assert.match(board,/Automatic from issued bill/);
   assert.match(edge,/"service_todo_assignment_rules"/);
 });

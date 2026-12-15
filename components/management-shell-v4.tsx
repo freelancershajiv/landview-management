@@ -73,7 +73,6 @@ const nav: NavItem[] = [
 
   { href: "/admin/projects", label: "Project List", icon: "▣", module: "Projects", permission: "projects.view" },
   { href: "/projectmanagement", label: "Project Management", icon: "◈", module: "Projects", permission: "project_management.view" },
-  { href: "/admin/workflow", label: "Workflow", icon: "↗", module: "Projects", permission: "workflow.view" },
   { href: "/admin/lifecycle", label: "Lifecycle Center", icon: "◎", module: "Projects", permission: "workflow.view" },
   { href: "/admin/projects/new", label: "New Project", icon: "+", module: "Projects", adminOnly: true },
   { href: "/admin/projects/legacy", label: "Legacy Registration", icon: "◷", module: "Projects", adminOnly: true },

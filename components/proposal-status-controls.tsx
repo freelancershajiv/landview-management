@@ -53,7 +53,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
         setRole(String(access?.role || "").toLowerCase());
         void loadPreview(proposalId, String(proposal?.proposal?.Status || "Draft"));
       })
-      .catch((e) => live && setError(e instanceof Error ? e.message : "Could not load proposal workflow."));
+      .catch((e) => live && setError(e instanceof Error ? e.message : "Could not load proposal status."));
     return () => { live = false; };
   }, [proposalId]);
 
@@ -81,13 +81,13 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
   async function convert() {
     if (!canConvert || status !== "Accepted" || busy) return;
     const expected = preview?.nextProjectId || "the next LAND VIEW File ID";
-    const accepted = window.confirm(`Create ${expected} from ${proposalId}?\n\nThis will register the project, create billing lines, and prepare its design / approval workflow automatically.`);
+    const accepted = window.confirm(`Create ${expected} from ${proposalId}?\n\nThis will register the project, create billing lines, and record its design and approval requirements.`);
     if (!accepted) return;
     setBusy("Converted");
     setError("");
     try {
       const result = await convertAcceptedProposal(proposalId,bundle?.proposal?.Updated_At);
-      window.location.assign(`/admin/projects/${encodeURIComponent(result.projectId)}?tab=workflow`);
+      window.location.assign(`/admin/projects/${encodeURIComponent(result.projectId)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not convert proposal.");
       await loadPreview(proposalId, status);
@@ -109,7 +109,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
     `}</style>
 
     <div className="psf-head">
-      <div><h3>Proposal workflow</h3><p>Review → send → client decision → automatic project registration.</p></div>
+      <div><h3>Proposal status</h3><p>Review → send → client decision → automatic project registration.</p></div>
       <span className="psf-status">{status}</span>
     </div>
 
@@ -133,7 +133,7 @@ export default function ProposalStatusControls({ proposalId }: { proposalId: str
       <div className="psf-convert-list">
         {!!preview?.designDeliverables.length && <p><strong>Design:</strong> {preview.designDeliverables.join(" · ")}</p>}
         {!!preview?.approvalRequirements.length && <p><strong>Approval:</strong> {preview.approvalRequirements.join(" · ")}</p>}
-        {!!preview?.workflowTasks.length && <p><strong>Other workflow:</strong> {preview.workflowTasks.join(" · ")}</p>}
+        {!!preview?.workflowTasks.length && <p><strong>Project services:</strong> {preview.workflowTasks.join(" · ")}</p>}
         {Number(preview?.discount || 0) > 0 && <p><strong>Proposal discount:</strong> {money(preview?.discount)} will be distributed across generated billing lines so the project billed total matches the accepted proposal.</p>}
       </div>
       <div className="psf-convert-foot">

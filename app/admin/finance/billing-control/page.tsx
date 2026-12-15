@@ -265,7 +265,7 @@ export default function BillingControlPage() {
 
       <section className="bc-section">
         <div className="bc-section-head">
-          <div><h2>Ready to Bill Queue</h2><p>Workflow milestones waiting for Accounts to review and issue a normal LAND VIEW bill.</p></div>
+          <div><h2>Ready to Bill Queue</h2><p>Billing milestones ready for review by Accounts.</p></div>
           <span className="bc-tag">{ready.length} shown</span>
         </div>
         {ready.length ? ready.map((row) => (

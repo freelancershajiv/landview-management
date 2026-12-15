@@ -153,38 +153,6 @@ test("audited Admin red-filled routes consistently inherit white text in both th
     ".fbe-btn.primary"
   ],
   [
-    "app/admin/project-operations/overview/page.tsx",
-    ".wov-btn.primary"
-  ],
-  [
-    "app/admin/project-operations/overview/page.tsx",
-    ".wov-button.primary"
-  ],
-  [
-    "app/admin/project-operations/overview/page.tsx",
-    ".wov-filter.active"
-  ],
-  [
-    "app/admin/project-operations/document-register/page.tsx",
-    ".wdr-btn.primary"
-  ],
-  [
-    "app/admin/project-operations/by-project/page.tsx",
-    ".byp-btn.primary"
-  ],
-  [
-    "app/admin/project-operations/by-project/page.tsx",
-    ".byp-small.primary"
-  ],
-  [
-    "app/admin/project-operations/by-service/page.tsx",
-    ".bys-btn.primary"
-  ],
-  [
-    "app/admin/project-operations/by-service/page.tsx",
-    ".bys-tab.active"
-  ],
-  [
     "app/admin/projects/reclassify/page.tsx",
     ".reclass-btn.primary"
   ],

@@ -18,10 +18,9 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "estimates.view", label: "Estimates · View", group: "Projects" },
   { key: "estimates.edit", label: "Estimates · Create / Edit", group: "Projects" },
 
-  { key: "workflow.view", label: "Workflow · View", group: "Workflow" },
-  { key: "workflow.edit", label: "Workflow · Edit / Progress", group: "Workflow" },
-  { key: "workflow.assign", label: "Workflow · Assign Team", group: "Workflow" },
-
+  // Keep persisted permission keys so existing team restrictions remain effective.
+  { key: "workflow.view", label: "Project team and handover · View", group: "Project records", description: "View project team and handover details" },
+  { key: "workflow.assign", label: "Project team · Assign", group: "Project records", description: "Assign team members to a project" },
   { key: "site.view", label: "Site Visits · View", group: "Project records" },
   { key: "site.edit", label: "Site Visits · Add / Edit", group: "Project records" },
   { key: "documents.view", label: "Documents · View", group: "Project records" },
@@ -70,7 +69,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
 export const PERMISSION_GROUP_ORDER = [
   "Workspace",
   "Projects",
-  "Workflow",
   "Project records",
   "Proposals",
   "Certificates",
@@ -87,7 +85,7 @@ const MANAGER_DEFAULTS = new Set([
   "projects.view", "projects.edit",
   "project_management.view", "project_management.edit",
   "estimates.view", "estimates.edit",
-  "workflow.view", "workflow.edit", "workflow.assign",
+  "workflow.view", "workflow.assign",
   "site.view", "site.edit",
   "documents.view", "documents.edit",
   "proposals.view", "proposals.create", "proposals.edit", "proposals.print", "proposals.view_all", "proposals.convert",
@@ -104,7 +102,6 @@ const MANAGER_DEFAULTS = new Set([
 const EMPLOYEE_DEFAULTS = new Set([
   "dashboard.view",
   "projects.view",
-  "workflow.view", "workflow.edit",
   "site.view", "site.edit",
   "documents.view",
   "attendance.view",
@@ -118,8 +115,8 @@ export const ROLE_TEMPLATE_SUMMARIES: Array<{
   summary: string;
 }> = [
   { role: "admin", label: "Admin", subtitle: "Full system authority", summary: "All modules, finance history, access control, critical corrections and destructive actions." },
-  { role: "manager", label: "Management", subtitle: "Operational management", summary: "Runs projects, workflow, proposals, billing, municipality expenses, documents and reports; financial history and permissions remain protected." },
-  { role: "employee", label: "Employees", subtitle: "Assigned-resource access", summary: "Assigned projects and tasks, own attendance/expenses, documents and Site Visits. No company-wide finance or user administration." },
+  { role: "manager", label: "Management", subtitle: "Operational management", summary: "Manages projects, proposals, billing, documents and reports. Financial history and permissions remain protected." },
+  { role: "employee", label: "Employees", subtitle: "Assigned-resource access", summary: "Assigned projects, attendance, documents and site visits. No company-wide finance or user administration." },
   { role: "client", label: "Clients", subtitle: "Own-project portal", summary: "Client portal only, limited to the client’s linked project records and approved project information." },
 ];
 

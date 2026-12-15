@@ -9,14 +9,13 @@ import EmployeeCertificateCenter from "@/components/employee-certificate-center"
 import EmployeeSiteVisitCenter from "@/components/employee-site-visit-center";
 import NewSiteEntryCenter from "@/components/new-site-entry-center";
 
-type TabId = "dashboard" | "visits" | "projects" | "workflow" | "new-site" | "records" | "certificates";
+type TabId = "dashboard" | "visits" | "projects" | "new-site" | "records" | "certificates";
 type Tab = { id: TabId; label: string };
 
 const BASE_TABS: Tab[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "visits", label: "Site Visits" },
   { id: "projects", label: "Projects" },
-  { id: "workflow", label: "Workflow" },
   { id: "new-site", label: "New Site" },
   { id: "records", label: "Field & Files" },
   { id: "certificates", label: "Certificates" },
@@ -24,11 +23,8 @@ const BASE_TABS: Tab[] = [
 
 function tabFromHash(hash: string): TabId {
   const value = String(hash || "").replace(/^#/, "").toLowerCase();
-  if (value === "todo" || value === "to-do" || value === "my-todos" || value === "my-todo") return "workflow";
-  if (value === "tasks" || value === "my-tasks") return "workflow";
-  if (value === "projects") return "projects";
+  if (["projects", "workflow", "todo", "to-do", "my-todos", "my-todo", "tasks", "my-tasks"].includes(value)) return "projects";
   if (value === "new-site" || value === "newsite" || value === "site-entry") return "new-site";
-  if (value === "workflow") return "workflow";
   if (value === "visits" || value === "site-visits" || value === "sitevisits") return "visits";
   if (["records", "documents", "attendance"].includes(value)) return "records";
   if (value === "expenses" || value === "approvals") return "dashboard";
@@ -49,7 +45,7 @@ export default function EmployeePortalShell() {
   const tabs = BASE_TABS;
 
   const commandView: EmployeeCommandView | null =
-    active === "projects" || active === "workflow" || active === "records" ? active : null;
+    active === "projects" || active === "records" ? active : null;
 
   function go(tab: TabId) {
     setActive(tab);
