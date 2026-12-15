@@ -80,7 +80,15 @@ async function portal(actor,db){
 }
 function detail(ctx){
  const s=ctx.authority.projects.get(ctx.project.id);
- return {revision:ctx.revision,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
+ const recentServices=[],seen=new Set();
+ for(const b of [...ctx.data.bills].sort((a,b)=>String(b.bill_date||"").localeCompare(String(a.bill_date||""))||String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
+  if(b.project_id!==ctx.project.id||String(b.status).toLowerCase()!=="issued")continue;
+  const category=b.billing_category,service=String(b.description||"").replace(/^\[[^\]]+\]\s*/,"").trim();
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||!service||/^3d\b/i.test(service)||seen.has(category+"|"+service))continue;
+  try{if(paisa(b.unit_price)<=0n||paisa(b.quantity)<=0n)continue;}catch{continue;}
+  seen.add(category+"|"+service);recentServices.push({category,service,rate:decimal(paisa(b.unit_price)),quantity:decimal(paisa(b.quantity))});if(recentServices.length>=36)break;
+ }
+ return {revision:ctx.revision,recentServices,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
  drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes}))};
 }
