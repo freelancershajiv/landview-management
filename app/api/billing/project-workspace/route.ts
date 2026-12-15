@@ -52,6 +52,24 @@ export async function GET(request: NextRequest) {
   try {
     const user = await session(request, false);
     const mode = text(request.nextUrl.searchParams.get("mode"), 40).toLowerCase();
+    if (mode === "billed-projects") {
+      const [projects, bills] = await Promise.all([
+        selectRows("projects", { select: "id,project_code,client_name_snapshot,project_name", order: "project_code:desc", limit: 5000 }),
+        selectRows("bills", { select: "project_id,status,amount,discount", order: "bill_date:desc", limit: 20000 }),
+      ]);
+      const nonzero = (raw: unknown) => {
+        const value = Number(text(raw).replace(/,/g, ""));
+        return Number.isFinite(value) && value !== 0;
+      };
+      const billed = new Set(bills
+        .filter((bill) => !["void", "voided", "cancelled", "canceled", "rejected"].includes(text(bill.status).toLowerCase())
+          && (nonzero(bill.amount) || nonzero(bill.discount)))
+        .map((bill) => text(bill.project_id)).filter(Boolean));
+      return json({ success: true, data: { projects: projects.filter((project) => billed.has(text(project.id))).map((project) => ({
+        projectId: text(project.project_code, 80),
+        ownerName: project.client_name_snapshot || project.project_name || "",
+      })) } });
+    }
     if (mode === "projects") {
       const projects = await selectRows("projects", { order: "project_code:desc", limit: 5000 });
       return json({ success: true, data: { projects: projects.map((project: Row) => ({

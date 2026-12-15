@@ -87,7 +87,7 @@ export default function BillingExceptionQueue() {
                   {row.type === "missing_invoice" && row.projectCode
                     ? <Link href={`/admin/billing/bills?fileId=${encodeURIComponent(row.projectCode)}`}>Review bill {row.billCode}</Link>
                     : invoiceQuery && <Link href={`/admin/billing/invoice-center?q=${encodeURIComponent(invoiceQuery)}`}>{invoiceQuery}</Link>}
-                  {row.projectCode && <Link href={`/admin/projects/${encodeURIComponent(row.projectCode)}`}>Project workflow</Link>}
+                  {row.projectCode && <Link href={`/admin/projects/${encodeURIComponent(row.projectCode)}`}>Open project</Link>}
                   {row.projectCode && <Link href={`/admin/billing/project-statement?fileId=${encodeURIComponent(row.projectCode)}`}>Project statement</Link>}
                   {scope && <Link href={workTaskHref(scope,
                     `Reconcile billing exception · ${invoiceQuery || row.paymentCode || row.service || row.projectCode}`,

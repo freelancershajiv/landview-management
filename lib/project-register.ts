@@ -4,7 +4,7 @@ export type Project = {
   lifecycle_phase:string;drive_folder_url:string;drive_folder_id:string;updated_at:string;
   [field:string]:string|number|boolean|null;
 };
-export type Rights={admin:boolean;billing:boolean;workflow:boolean;visits:boolean;documents:boolean;create:boolean};
+export type Rights={admin:boolean;billing:boolean;handover:boolean;visits:boolean;documents:boolean;create:boolean};
 export const pageSize=25;
 export const stages=["Design Stage","Approval Stage","Supervision / Construction Stage","Handover","Completed"];
 export const stageName=(s:string)=>s==="Supervision / Construction Stage"?"Construction":s?.replace(/ Stage$/,"")||"Unspecified";

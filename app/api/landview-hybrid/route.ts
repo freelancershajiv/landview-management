@@ -59,7 +59,7 @@ function statusForError(message: string) {
 function sheet(tab: string, headers: string[], rows: unknown[][], totals: Record<string, unknown> = {}) {
   return {
     tab,
-    tabs: ["Summary","File List","Design Bill","Design Deposit","Supervision Bill","S Deposit","Others Bill","Others Bill Deposit","Bills","Payments","Invoices","Expenses","Accounts","Transactions","Workflow"],
+    tabs: ["Summary","File List","Design Bill","Design Deposit","Supervision Bill","S Deposit","Others Bill","Others Bill Deposit","Bills","Payments","Invoices","Expenses","Accounts","Transactions"],
     headers,
     rows: rows.map((row) => row.map((cell) => String(cell ?? ""))),
     totals: { gross:0, discount:0, billed:0, paid:0, due:0, projects:0, ...totals },
@@ -82,7 +82,7 @@ async function financeTransactionsSheet() {
 async function financeCompatibilitySheet(tabRaw: unknown, user: Record<string, unknown>) {
   const tab = String(tabRaw || "Summary").trim() || "Summary";
   if (tab === "Transactions") return financeTransactionsSheet();
-  if (["Workflow","Design Bill","Design Deposit","Supervision Bill","S Deposit","Others Bill","Others Bill Deposit"].includes(tab)) {
+  if (["Design Bill","Design Deposit","Supervision Bill","S Deposit","Others Bill","Others Bill Deposit"].includes(tab)) {
     return handleLandviewDataAction("getFinanceSheet", { tab }, user);
   }
   if (tab === "Summary") {
@@ -161,8 +161,16 @@ function clearSessionCookies(response: NextResponse) {
   response.cookies.set(REMEMBER_COOKIE,"",options);
 }
 
+function retiredProjectAction(action: string, input: Record<string, unknown>) {
+  const sheet = action === "getFinanceSheet" && String(input.tab || "").trim().toLowerCase() === "workflow";
+  const tasks = ["getErpRecords", "createErpRecord", "updateErpRecord"].includes(action) && String(input.module || "").trim().toLowerCase() === "tasks";
+  if (sheet || tasks) return NextResponse.json({success:false,error:"This ERP function is retired. Open Projects."},{status:410,headers:{"Cache-Control":"no-store"}});
+}
+
 export async function GET(request: NextRequest) {
   const action = String(request.nextUrl.searchParams.get("action") || "").trim();
+  const retired = retiredProjectAction(action, Object.fromEntries(request.nextUrl.searchParams));
+  if (retired) return retired;
   if (action === "health") {
     try { return ok(await supabaseGateway("health")); }
     catch (error) { return NextResponse.json({success:false,error:error instanceof Error?error.message:"Supabase health check failed."},{status:503}); }
@@ -193,6 +201,8 @@ export async function POST(request: NextRequest) {
   const input = await copy.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(input.action || "").trim();
   if (!originAllowed(request)) return NextResponse.json({ success:false, error:"Invalid request origin." }, { status:403 });
+  const retired = retiredProjectAction(action, input);
+  if (retired) return retired;
   // The D1 invoice center is authoritative; office expenses remain historical only.
   if (action === "createInvoice" || (["createErpRecord","updateErpRecord"].includes(action) && String(input.module || "").trim().toLowerCase() === "expenses")) {
     return NextResponse.json({success:false,error:"This ERP function is retired. Use the current Billing workspace."},{status:410,headers:{"Cache-Control":"no-store"}});
@@ -209,8 +219,7 @@ export async function POST(request: NextRequest) {
   if (GOOGLE_POST_ACTIONS.has(action)) return legacyPOST(request);
 
   const isInvoiceGeneration = action === "createInvoice";
-  const isWorkflowCompat = action === "getFinanceSheet" && String(input.tab || "").trim() === "Workflow" && ["create","update"].includes(String(input.workflowOp || "").trim().toLowerCase());
-  if (!SUPABASE_DATA_POST_ACTIONS.has(action) && !isInvoiceGeneration && !isWorkflowCompat) {
+  if (!SUPABASE_DATA_POST_ACTIONS.has(action) && !isInvoiceGeneration) {
     return NextResponse.json({ success:false, error:`Unsupported LAND VIEW write action: ${action}` }, { status:400 });
   }
 
@@ -225,11 +234,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success:false, error:"Finance access is required." }, { status:403 });
     }
 
-    if (isWorkflowCompat) {
-      const op=String(input.workflowOp||"").trim().toLowerCase();
-      const id=String(input.id||input.Task_ID||"").trim();
-      return ok(await handleLandviewDataAction(op === "create" ? "createErpRecord" : "updateErpRecord", { module:"tasks", ...(op === "update" ? {id}:{}), ...input }, user));
-    }
     if (isInvoiceGeneration) {
       const legacy = await legacyPOST(request);
       const json = await legacy.clone().json().catch(() => null);

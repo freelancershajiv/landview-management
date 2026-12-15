@@ -5,5 +5,5 @@ import { workScope } from "@/lib/work-task-links";
 export default function LinkedWorkAction({ projectCode }: { projectCode: unknown; title: string; source?: string; label?: string }) {
   const scope = workScope("project", projectCode);
   if (!scope) return null;
-  return <Link href={"/admin/projects/" + encodeURIComponent(scope.code) + "?tab=workflow"} style={{color:"var(--lv-brand-text)",fontSize:12,textDecoration:"underline"}}>Project workflow</Link>;
+  return <Link href={"/admin/projects/" + encodeURIComponent(scope.code)} style={{color:"var(--lv-brand-text)",fontSize:12,textDecoration:"underline"}}>Open project</Link>;
 }

@@ -119,7 +119,7 @@ export default function ErpModulePage({
         <span>{filtered.length} result{filtered.length === 1 ? "" : "s"}</span>
       </div>
       {filtered.length ? <div className="table-scroll"><table><thead><tr>
-        {columns.map((column) => <th key={column}>{labels[column] || column.replaceAll("_", " ")}</th>)}<th>Workflow</th>
+        {columns.map((column) => <th key={column}>{labels[column] || column.replaceAll("_", " ")}</th>)}<th>Actions</th>
       </tr></thead><tbody>{filtered.map((row, index) => <tr key={valueText(row[idKey]) + index}>
         {columns.map((column) => <td key={column}>{column === "Status" ? <StatusBadge value={valueText(row[column])} /> : <span>{valueText(row[column])}</span>}</td>)}
         <td><select className="erp-status-select" value={valueText(row.Status) === "—" ? "Draft" : valueText(row.Status)} onChange={(event) => void changeStatus(row, event.target.value)}>

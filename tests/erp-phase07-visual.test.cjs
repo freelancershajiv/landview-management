@@ -5,7 +5,8 @@ test("Phase 07 navigation has nine groups while retaining all supported destinat
  assert.equal((nav.match(/kind: "(?:link|group)"/g)||[]).length,9);
  const links=[...nav.matchAll(/href: "([^"]+)"/g)].map(m=>m[1]);
  assert.equal(links.length,new Set(links).size);
- for(const p of ["/admin","/admin/projects","/projectmanagement","/admin/workflow","/admin/estimate","/admin/billing","/admin/accounts","/admin/proposals","/admin/certificates","/admin/employees","/admin/site-visits","/admin/website-leads","/admin/access","/admin/security","/admin/audit-log","/admin/whatsapp"])assert.ok(links.includes(p),p);
+ for(const p of ["/admin","/admin/projects","/projectmanagement","/admin/estimate","/admin/billing","/admin/accounts","/admin/proposals","/admin/certificates","/admin/employees","/admin/site-visits","/admin/website-leads","/admin/access","/admin/security","/admin/audit-log","/admin/whatsapp"])assert.ok(links.includes(p),p);
+ assert.doesNotMatch(nav,/\/admin\/(?:workflow|project-operations)/);
  assert.match(nav,/href: "\/admin\/audit-log", label: "Audit Log", icon: "≣", adminOnly: true/);
  assert.match(s,/if \(item.adminOnly\) return isAdmin/);
  assert.match(s,/routeAllowed/);

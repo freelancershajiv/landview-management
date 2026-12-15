@@ -138,7 +138,7 @@ export default function LoginPage(){
 
     <section className="lv-main">
       <div className="copy"><span className="kicker">LAND VIEW ERP</span><h1>One system.<br/><span>Three workspaces.</span></h1><p>A single controlled gateway for management, employees and clients. Clients now enter with their Project ID and registered mobile number.</p>
-        <div className="info"><div><small>CLIENT ACCESS</small><strong>Project ID + mobile</strong></div><div><small>PROJECT STATUS</small><strong>Workflow progress live</strong></div><div><small>FINANCE</small><strong>Bill, paid and due</strong></div></div>
+        <div className="info"><div><small>CLIENT ACCESS</small><strong>Project ID + mobile</strong></div><div><small>PROJECT STATUS</small><strong>Project updates</strong></div><div><small>FINANCE</small><strong>Bill, paid and due</strong></div></div>
         <div className="summary"><small>{selected.eyebrow}</small><strong>{selected.label}</strong><p>{selected.description}</p></div>
       </div>
 

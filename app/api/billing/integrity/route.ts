@@ -185,7 +185,7 @@ export async function GET(request: NextRequest) {
           paymentCodes: [...new Set(linked.flatMap(({ invoice: row }) => [...(paymentCodesByInvoice.get(text(row?.id)) ?? [])]))],
           service: text(workflow.service_name),
           amount: balance.deliveryDue,
-          explanation: `Service bills appear settled, but Workflow shows BDT ${balance.paidAmount} verified against BDT ${balance.netAmount} required. Review service allocations and the contract before delivery.`,
+          explanation: `Service bills appear settled, but service records show BDT ${balance.paidAmount} verified against BDT ${balance.netAmount} required. Review service allocations and the contract before delivery.`,
         }, "deliveryAllocationGap");
       }
     }

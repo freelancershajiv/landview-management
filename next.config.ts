@@ -85,11 +85,20 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       // Retired ERP pages redirect to retained workspaces; no data deletion.
-      { source: "/admin/todo/:path*", destination: "/admin/workflow", permanent: false },
+      // Keep an explicit project from old links. Never use arbitrary query values as paths.
+      ...["/admin/workflow/:path*", "/admin/project-operations/:path*"].flatMap((source) => [
+        ...["projectId", "project", "fileId"].map((key) => ({
+          source,
+          has: [{ type: "query" as const, key, value: "(?<file>LV-[0-9]{3,10})" }],
+          destination: "/admin/projects/:file",
+          permanent: false as const,
+        })),
+        { source, destination: "/admin/projects", permanent: false as const },
+      ]),
+      { source: "/admin/todo/:path*", destination: "/admin/projects", permanent: false },
       { source: "/admin/expenses/:path*", destination: "/admin", permanent: false },
       { source: "/admin/municipality-accounts/:path*", destination: "/admin/billing", permanent: false },
       { source: "/admin/registers/:path*", destination: "/admin/projects", permanent: false },
-      { source: "/admin/project-operations/document-register/:path*", destination: "/admin/project-operations/by-project", permanent: false },
       { source: "/admin/website-analytics/:path*", destination: "/admin/website-leads", permanent: false },
       { source: "/admin/certificate-requests/:path*", destination: "/admin/certificates", permanent: false },
       { source: "/admin/management-analytics/:path*", destination: "/admin", permanent: false },
@@ -102,7 +111,7 @@ const nextConfig: NextConfig = {
       { source: "/admin/cloudflare-invoice-preview/:path*", destination: "/admin/billing/invoice-center", permanent: false },
       { source: "/cloudflare-auth-preview/:path*", destination: "/billing", permanent: false },
       { source: "/projectmanagement/sattapur/:path*", destination: "/projectmanagement/expenses", permanent: false },
-      { source: "/admin/municipality-file-pass/:path*", destination: "/admin/workflow", permanent: false },
+      { source: "/admin/municipality-file-pass/:path*", destination: "/admin/projects", permanent: false },
       // Temporary compatibility redirect (not a permanent browser cache)
       // preserves old links, project query params and bookmarks.
       { source: "/admin/finance/:path*", destination: "/admin/billing/:path*", permanent: false },

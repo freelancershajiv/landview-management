@@ -20,7 +20,7 @@ async function access(req:NextRequest){
   }
   const p=mergeRolePermissions(role,overrides);
   if(!p["projects.view"])return null;
-  return {admin:role==="admin",create:p["projects.edit"],billing:p["finance.view"],visits:p["site.view"],workflow:p["workflow.view"],documents:p["documents.view"]};
+  return {admin:role==="admin",create:p["projects.edit"],billing:p["finance.view"],visits:p["site.view"],handover:p["workflow.view"],documents:p["documents.view"]};
 }
 async function find(code:string){
   return (await selectRows("projects",{select:detail,filters:{project_code:code},limit:1}))[0];
@@ -30,6 +30,7 @@ export async function GET(req:NextRequest){
   const rights=await access(req);
   if(!rights)return reply("Project access required.",403);
   const params=req.nextUrl.searchParams,code=params.get("code"),view=params.get("view");
+  if(view==="workflow")return reply("Workflow has been retired. Open the project instead.",410);
   if(code===null&&!view){
     const rows=await selectRows("projects",{select:base,order:"project_code:desc",limit:5000});
     if(rows.length>=5000)return reply("Project list exceeds the register limit.",503);
@@ -41,7 +42,7 @@ export async function GET(req:NextRequest){
   const {id,...record}=project;
   const filters={project_id:id};
   if(!view)return reply({rights,project:record});
-  if(view==="workflow"&&rights.workflow){
+  if(view==="handover"&&rights.handover){
     const [tasks,people,team]=await Promise.all([
       selectRows("tasks",{filters,select:"task_code,task_title,assigned_employee_id,status,progress,description,start_date,due_date,task_type,updated_at",order:"task_title:asc",limit:5000}),
       selectRows("employees",{select:"id,employee_code,name,status",order:"employee_code:asc",limit:5000}),

@@ -5,7 +5,7 @@ import {useState,Suspense,type FormEvent} from "react";
 import {drive,safeUrl,settingsFields,projectType,stages,stageName,type Project,type Rights} from "@/lib/project-register";
 import type {ProjectStatementV43} from "@/lib/project-statement-v43";
 import {billingPath,endpoint,External,Stage,request,useResource} from "../register-ui";
-import {Workflow} from "./workflow-panel";
+import {ProjectControls} from "./project-controls";
 
 type Props={p:Project;rights:Rights};
 const money=(n:number)=>"৳"+n.toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -95,7 +95,7 @@ function Settings({p,rights,save,busy}:{save:(body:object)=>void;busy:boolean}&P
 function Dashboard({code}:{code:string}){
   const params=useSearchParams();
   const requested=params.get("tab")||"overview";
-  const tab=({team:"workflow",finance:"billing",activity:"overview",documents:"overview"} as Record<string,string>)[requested]||requested;
+  const tab=({workflow:"overview",team:"settings",finance:"billing",activity:"overview",documents:"overview"} as Record<string,string>)[requested]||requested;
   const {data,state,refresh}=useResource<{project:Project;rights:Rights}>(endpoint+"?code="+encodeURIComponent(code));
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   async function save(body:object,lifecycle=false){
@@ -108,7 +108,7 @@ function Dashboard({code}:{code:string}){
     finally{setBusy(false);}
   }
   const p=data?.project,rights=data?.rights;
-  const tabs=[["overview","Overview"],...(rights?.billing?[["billing","Billing"]]:[]),...(rights?.workflow?[["workflow","Workflow"]]:[]),...(rights?.visits?[["visits","Site Visits"]]:[]),["settings","Settings"]];
+  const tabs=[["overview","Overview"],...(rights?.billing?[["billing","Billing"]]:[]),...(rights?.visits?[["visits","Site Visits"]]:[]),["settings","Settings"]];
   return <main className="pr6">
     <Link className="pr-back" href="/admin/projects">← Projects</Link>
     {state}
@@ -119,7 +119,10 @@ function Dashboard({code}:{code:string}){
       <nav className="pr-switch" aria-label="Project tabs">{tabs.map(([k,name])=><Link key={k} href={"?tab="+k} prefetch={false} scroll={false} aria-current={tab===k?"page":undefined} onClick={e=>{if(busy)e.preventDefault();else{setNotice("");setError("");}}}>{name}</Link>)}</nav>
       {error&&<p role="alert" className="pr-alert">{error} <button onClick={()=>{setError("");refresh();}}>Refresh</button></p>}
       {notice&&<p role="status">{notice}</p>}
-      {tab==="billing"&&rights.billing?<Billing p={p}/>:tab==="workflow"&&rights.workflow?<Workflow p={p} rights={rights} save={save} busy={busy}/>:tab==="visits"&&rights.visits?<Visits p={p}/>:tab==="settings"?<Settings p={p} rights={rights} save={save} busy={busy}/>:<Overview p={p} rights={rights}/>}
+      {tab==="billing"&&rights.billing?<Billing p={p}/>:tab==="visits"&&rights.visits?<Visits p={p}/>:tab==="settings"?<>
+        {rights.handover&&<ProjectControls p={p} rights={rights} save={save} busy={busy}/>}
+        <Settings p={p} rights={rights} save={save} busy={busy}/>
+      </>:<Overview p={p} rights={rights}/>}
     </>}
   </main>;
 }

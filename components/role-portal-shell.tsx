@@ -18,7 +18,6 @@ function routeForRole(role: string) {
 const employeeNav = [
   { href: "/employee#dashboard", label: "Dashboard", icon: "⌂" },
   { href: "/employee#projects", label: "My Projects", icon: "▣" },
-  { href: "/employee#workflow", label: "Workflow", icon: "↗" },
   { href: "/employee#visits", label: "Site Visits", icon: "⌖" },
   { href: "/employee#records", label: "Field & Files", icon: "□" },
   { href: "/employee#certificates", label: "Certificates", icon: "◫" },

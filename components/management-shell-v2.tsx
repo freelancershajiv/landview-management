@@ -25,7 +25,6 @@ const nav: NavItem[] = [
   { href: "/admin/projects", label: "Projects", icon: "▣", section: "Projects & Operations", permission: "projects.view" },
   { href: "/projectmanagement", label: "Project Management", icon: "◈", section: "Projects & Operations", permission: "project_management.view" },
   { href: "/admin/estimate", label: "Estimates", icon: "▤", section: "Projects & Operations", permission: "estimates.view" },
-  { href: "/admin/workflow", label: "Workflow", icon: "↗", section: "Projects & Operations", permission: "workflow.view" },
   { href: "/admin/lifecycle", label: "Lifecycle Center", icon: "◎", section: "Projects & Operations", permission: "workflow.view" },
   { href: "/admin/site-visits", label: "Site Visits", icon: "⌖", section: "Projects & Operations", permission: "site.view" },
 

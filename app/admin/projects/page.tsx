@@ -54,7 +54,7 @@ export default function Projects(){
         <p>{selected?.client_name_snapshot||selected?.project_name}</p>
         <div className="pr-options" onClick={()=>dialog.current?.close()}>
           <Link href={base}>Open project</Link>
-          {rights?.admin&&<><Link href={base+"?tab=settings"}>Edit project</Link><Link href={base+"?tab=workflow"}>Change stage</Link></>}
+          {rights?.admin&&<><Link href={base+"?tab=settings"}>Edit project</Link><Link href={base+"?tab=settings#project-stage"}>Change stage</Link></>}
           {rights?.billing&&<><Link href={base+"?tab=billing"}>Open billing</Link><Link href={billingPath(id,"invoice-center")}>Generate invoice</Link></>}
           {selected&&<External href={drive(selected)}>Open Drive</External>}
           {rights?.admin&&<Link href={"/admin/whatsapp?fileId="+encodeURIComponent(id)}>WhatsApp settings</Link>}

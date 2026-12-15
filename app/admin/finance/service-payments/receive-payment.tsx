@@ -40,8 +40,8 @@ async function readJson(response: Response, fallback: string) {
   if (!response.ok || !json?.success) throw Object.assign(new Error(String(json?.error || fallback)), { status: response.status });
   return json.data;
 }
-async function workflowGet(query: string) {
-  return readJson(await fetch(`/api/service-workflow?${query}`, { credentials: "same-origin", cache: "no-store" }), "Could not load service billing data.");
+async function billedProjects() {
+  return readJson(await fetch("/api/billing/project-workspace?mode=billed-projects", { credentials: "same-origin", cache: "no-store" }), "Could not load billed projects.");
 }
 async function savePayment(payload: Row) {
   return readJson(await fetch("/api/billing/write", {
@@ -174,7 +174,7 @@ export default function ReceivePayment({ fixedProjectId, onBusyChange }: { fixed
       const requested = fixedProjectId || params.get("fileId")?.toUpperCase() || "";
       if (requested) { setProjectId(requested); void loadProject(requested, params.get("from") === "accounts"); }
       else setLoading(false);
-      if (!fixedProjectId) void workflowGet("mode=billing-projects").then((result) => setProjects(result.projects || [])).catch((cause) => setError(cause.message));
+      if (!fixedProjectId) void billedProjects().then((result) => setProjects(result.projects || [])).catch((cause) => setError(cause.message));
     }, 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

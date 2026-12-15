@@ -264,9 +264,7 @@ export default function ProjectManagementRedesign({ categoryBreakdown = false }:
           {!data?.readOnly && <section className="pmx-operations" aria-label="Connected project operations">
             <div className="pmx-operations-title"><span className="pmx-section-kicker">BEYOND FINANCE</span><h3>Continue managing the project</h3><p>Go directly to existing project operations tools without duplicating records.</p></div>
             <div className="pmx-operations-grid">
-              <Link href="/admin/projects"><strong>Project records</strong><span>Details, status and project documents</span><b aria-hidden="true">→</b></Link>
-              <Link href="/admin/todo"><strong>To Do</strong><span>Daily tasks and assignments</span><b aria-hidden="true">→</b></Link>
-              <Link href="/admin/workflow"><strong>Service workflow</strong><span>Design, approval and construction stages</span><b aria-hidden="true">→</b></Link>
+              <Link href={projectCode ? "/admin/projects/" + encodeURIComponent(projectCode) : "/admin/projects"}><strong>Project records</strong><span>Details, status and project documents</span><b aria-hidden="true">→</b></Link>
               <Link href="/admin/site-visits"><strong>Site visits</strong><span>Inspection reports and field updates</span><b aria-hidden="true">→</b></Link>
             </div>
           </section>}

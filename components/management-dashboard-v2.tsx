@@ -71,7 +71,6 @@ export default function ManagementDashboardV2(){
 
     <section className={styles.moduleGrid} aria-label="Workspace modules">
       {(full||can("projects.view"))&&<Link href="/admin/projects" className={styles.moduleCard}><span className={styles.moduleIcon}>01</span><div><small>CORE OPERATIONS</small><strong>Project control</strong><p>Projects, teams, records and delivery status.</p></div><b>→</b></Link>}
-      {(full||can("workflow.view"))&&<Link href="/admin/workflow" className={styles.moduleCard}><span className={styles.moduleIcon}>02</span><div><small>DELIVERY</small><strong>Workflow</strong><p>Required services, assignments and progress.</p></div><b>→</b></Link>}
       {(full||can("proposals.view"))&&<Link href="/admin/proposals" className={styles.moduleCard}><span className={styles.moduleIcon}>03</span><div><small>SALES PIPELINE</small><strong>Proposals</strong><p>Prospective clients, pricing, review and printable offers.</p></div><b>→</b></Link>}
     </section>
 
