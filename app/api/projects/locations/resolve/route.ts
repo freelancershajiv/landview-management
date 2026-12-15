@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireLocalSession } from "@/lib/local-session";
+import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { resolveGoogleMapsLocation } from "@/lib/google-maps-location";
 
 export const runtime = "nodejs";
@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
     if (!sameOrigin(request)) return NextResponse.json({ success:false, error:"Invalid request origin." }, { status:403 });
     const user=await requireLocalSession(request);
     if(!user)return NextResponse.json({success:false,error:"Session expired."},{status:401});
+    if(!["admin","manager"].includes(roleOf(user)))return NextResponse.json({success:false,error:"Admin or manager access is required."},{status:403});
 
     const body=await request.json() as Record<string,unknown>;
     const locationTag=text(body.locationTag||body.Location_Tag||body.location||body.url||body.value,4000);

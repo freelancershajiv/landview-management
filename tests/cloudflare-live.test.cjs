@@ -187,3 +187,41 @@ test("Project cheque clearing queues once and delivers only to the configured pr
  assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Current Balance: ৳200,000.00*");
  assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
 });
+
+
+test("Project location routes allow only authenticated management methods after D1 cutover",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ assert.equal(m("/api/projects/locations","GET",true),"controller");
+ for(const path of ["/api/projects/locations","/api/projects/locations/resolve"]){
+  assert.equal(m(path,"POST",true),"controller");
+  assert.equal(m(path,"POST",false),"");
+  assert.equal(r(path,"POST",false),"block");
+  for(const method of ["PUT","PATCH","DELETE"]){assert.equal(m(path,method,true),"");assert.equal(r(path,method,true),"block");}
+ }
+ assert.equal(m("/api/projects/locations/resolve","GET",true),"");
+ assert.equal(r("/api/projects/locations/resolve","GET",true),"block");
+ assert.equal(m("/api/projects/new","POST",true),"controller");
+ assert.equal(r("/api/bangladesh-locations","GET",true),"pass");
+ assert.equal(m("/api/login-fast","POST",true),"");
+});
+
+
+test("Non-financial management write routes are exact and host-scoped",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ const methods={"admin/project-reference-images":["POST","DELETE"],"admin/public-portfolio":["POST","PATCH"],"admin/website-curation":["PATCH"],"admin/website-leads":["PATCH"]};
+ for(const [name,enabled] of Object.entries(methods)){
+  const path="/api/"+name;
+  assert.equal(m(path,"GET",true),"controller");
+  for(const method of ["POST","PUT","PATCH","DELETE"]){
+   assert.equal(m(path,method,true),enabled.includes(method)?"controller":"");
+   assert.equal(m(path,method,false),"");
+   assert.equal(r(path,method,false),"block");
+  }
+ }
+ for(const name of ["billing/write","billing/full-revision-v42","admin/todo","admin/website-analytics","cron/invoice-reminders","admin/whatsapp/client"]){
+  assert.equal(m("/api/"+name,"POST",true),"");
+  assert.equal(r("/api/"+name,"POST",true),"block");
+ }
+});
