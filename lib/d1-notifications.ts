@@ -15,7 +15,7 @@ export async function wakeBot(){
 export async function notifyAdmin(input:Record<string,unknown>,actor:string){
  const key=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
  const action=String(input?.action||"");
- if(!key||!["status","reminder","optIn","optOut","visit"].includes(action))return {error:"Notification service unavailable."};
+ if(!key||!["status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail","erpPause","erpRetry","erpGroupToggle","erpAccount"].includes(action))return {error:"Notification service unavailable."};
  const group=String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE||"").trim().replace(/^https?:\/\/chat\.whatsapp\.com\//i,"").split("?")[0];
  const groupHash=group?createHash("sha256").update(group).digest("hex"):"";
  const request=async(body:Record<string,unknown>)=>{
@@ -24,6 +24,25 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const j=await r.json();
    return r.ok&&j.success?j.data:{error:j.error||"Notification service unavailable."};
  };
+ if(action==="erpAccount"){
+   const employeeId=String(input.employeeId||"");
+   if(!/^EMP-\d{4,8}$/.test(employeeId))return {error:"Select an employee account."};
+   const overview=await request({action:"erpOverview"});
+   if(overview.error||!overview.employees?.some((e:{employee_code:string})=>e.employee_code===employeeId))return {error:"Employee account unavailable."};
+   const reset=input.operation==="reset";
+   if(reset&&input.confirmed!==true)return {error:"Confirm the selected account reset."};
+   if(!reset&&input.operation!=="status")return {error:"Invalid account operation."};
+   const path=reset?(employeeId==="EMP-0002"?"/admin/reset":"/employee/reset"):"/employee/status?employeeId="+encodeURIComponent(employeeId);
+   const r=await fetch(service+path,{method:reset?"POST":"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(reset?65000:20000),headers:{"content-type":"application/json","x-land-view-bot-token":token()},...(reset?{body:JSON.stringify({employeeId,requestId:crypto.randomUUID()})}:{})});
+   const j=await r.json().catch(()=>null);
+   if(!r.ok||!j?.ok)return {error:"Account operation could not be confirmed. Refresh status."};
+   return {connection:j.connection,paired:!!j.paired,qrAvailable:!!j.qrAvailable,qrDataUrl:j.qrDataUrl||null,qrExpiresAt:j.qrExpiresAt||null,lastError:j.lastError||null};
+ }
+ if(action.startsWith("erp")){
+   const result=await request({action,status:input.status,module:input.module,q:input.q,page:input.page,id:input.id,confirmed:input.confirmed,enabled:input.enabled,projectCode:input.projectCode});
+   if(result.queued)await wakeBot();
+   return result;
+ }
  const {projectCode,confirmed,cents,date,summary,image}=input;
  if(action==="optIn"){
    const current=await request({action:"status"});
