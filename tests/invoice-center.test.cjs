@@ -120,9 +120,9 @@ test("Invoice Center supports search, status/category/date filters and safe CSV 
   assert.match(page, /\/admin\/billing\/project\?fileId=/);
 });
 
-test("weekly reminder schedule is configured without enabling external messages", () => {
+test("automatic invoice reminders remain unscheduled and opt-in guarded", () => {
   const config = JSON.parse(read("vercel.json"));
-  assert.ok(config.crons.some((job) => job.path === "/api/cron/invoice-reminders" && job.schedule === "0 4 * * 1"));
+  assert.ok(!(config.crons ?? []).some((job) => job.path === "/api/cron/invoice-reminders"));
   assert.ok(!config.env?.INVOICE_REMINDERS_ENABLED);
   assert.match(cron, /process\.env\.INVOICE_REMINDERS_ENABLED !== "true"/);
   assert.match(cron, /process\.env\.VERCEL_ENV !== "production"/);

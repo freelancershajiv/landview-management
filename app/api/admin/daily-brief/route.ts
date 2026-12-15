@@ -29,11 +29,10 @@ export async function GET(request: NextRequest) {
   try {
     await requireApiCapability(request, "systemHealth.view");
     const today = dhakaDay();
-    const [payments, expenses, visits, dueTasks, proposals, projects, leads, health] = await Promise.all([
+    const [payments, expenses, visits, proposals, projects, leads, health] = await Promise.all([
       selectRows("payments", { filters: { payment_date: today }, limit: 3000 }),
       selectRows("expenses", { filters: { expense_date: today }, limit: 3000 }),
       selectRows("site_visits", { filters: { visit_date: today }, limit: 3000 }),
-      selectRows("tasks", { filters: { due_date: today }, limit: 3000 }),
       selectRows("proposals", { order: "created_at:desc", limit: 500 }),
       selectRows("projects", { order: "lifecycle_changed_at:desc", limit: 500 }),
       selectRows("website_leads", { order: "created_at:desc", limit: 500 }),
@@ -47,7 +46,6 @@ export async function GET(request: NextRequest) {
     const proposalsToday = proposals.filter(createdToday);
     const stageChanges = projects.filter((row) => dhakaDay(row.lifecycle_changed_at) === today);
     const newLeads = leads.filter(createdToday);
-    const openDueTasks = dueTasks.filter((row) => !["completed", "complete", "resolved", "closed", "cancelled", "canceled"].includes(text(row.status).toLowerCase()));
 
     const dateLabel = new Intl.DateTimeFormat("en-BD", { timeZone: "Asia/Dhaka", dateStyle: "long" }).format(new Date());
     const money = (n: number) => n.toLocaleString("en-BD", { maximumFractionDigits: 2 });
@@ -66,7 +64,6 @@ export async function GET(request: NextRequest) {
       `*Proposals Added:* ${proposalsToday.length}`,
       `*Site Visits:* ${visits.length}`,
       `*Project Stage Changes:* ${stageChanges.length}`,
-      `*Tasks Due Today:* ${openDueTasks.length}`,
       `*New Website Enquiries:* ${newLeads.length}`,
       "",
       health.counts.critical > 0 ? "⚠ Critical items are waiting in Action Required." : "✓ No critical Action Required items detected.",
@@ -87,7 +84,7 @@ export async function GET(request: NextRequest) {
           proposals: proposalsToday.length,
           siteVisits: visits.length,
           projectStageChanges: stageChanges.length,
-          tasksDue: openDueTasks.length,
+          tasksDue: 0, // Compatibility field only; legacy task tracking is retired.
           websiteEnquiries: newLeads.length,
         },
         actionCenter: {

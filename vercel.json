@@ -11,10 +11,5 @@
       "*": false
     }
   },
-  "crons": [
-    {
-      "path": "/api/cron/invoice-reminders",
-      "schedule": "0 4 * * 1"
-    }
-  ]
+  "crons": []
 }

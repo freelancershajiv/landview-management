@@ -403,6 +403,8 @@ export async function POST(request: NextRequest) {
       throw new Error("Quick PIN access has been retired during the database migration. Use your LAND VIEW password.");
     }
     const user = await requireUser(request);
+    // Retired office expense and classic invoice mutations are blocked; project finance remains independent.
+    if (action === "createInvoice" || (["createErpRecord", "updateErpRecord", "deleteErpRecord"].includes(action) && ["expenses", "outsourcing", "todo", "todo_items", "municipalityaccounts"].includes(text(input.module).toLowerCase()))) return fail(new Error("This ERP function is retired."), 410);
     const accessToken = request.cookies.get(SESSION_COOKIE)?.value || "";
     if (action === "createUser") { await requireAdmin(request); return ok(await supabaseAuthGateway("createUser", { accessToken, user: input.user || input })); }
     if (action === "resetUserPassword") { await requireAdmin(request); return ok(await supabaseAuthGateway("adminResetPassword", { accessToken, userId:text(input.userId) })); }

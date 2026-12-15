@@ -73,7 +73,7 @@ export default function EmployeeCommandCenter({view="dashboard"}:{view?:Employee
     if(silent)setRefreshing(true); else setLoading(true);
     setError(""); setWorkbookWarning("");
     try{
-      const [session,p,v,d,a,dr,book,legacyTasks]=await Promise.all([
+      const [session,p,v,d,a,dr,book]=await Promise.all([
         landViewApi.getSession().catch(()=>null),
         landViewApi.getProjects().catch(()=>[]),
         landViewApi.getSiteVisits().catch(()=>[]),
@@ -81,13 +81,12 @@ export default function EmployeeCommandCenter({view="dashboard"}:{view?:Employee
         landViewApi.getErpRecords("attendance").catch(()=>[]),
         landViewApi.getErpRecords("drawings").catch(()=>[]),
         getWorkbookData().catch((e)=>({__error:e instanceof Error?e.message:"Workbook unavailable"} as any)),
-        landViewApi.getErpRecords("tasks").catch(()=>[]),
       ]);
       setUser(session?.user||null); setRawProjects(p||[]); setVisits(v||[]); setDocuments(d||[]); setAttendance(a||[]); setDrawings(dr||[]);
       if((book as any).__error){
-        setRawWorkflow(legacyTasks||[]);
-        setSource("Management Tasks fallback");
-        setWorkbookWarning(`${(book as any).__error} Showing the management Tasks sheet until the Apps Script update is deployed.`);
+        setRawWorkflow([]);
+        setSource("Workflow unavailable");
+        setWorkbookWarning(`${(book as any).__error} Required service workflow could not be loaded. Please retry.`);
       }else{
         const wb=book as WorkbookData;
         setRawWorkflow(wb.workflow||wb.assignedWorkflow||[]);

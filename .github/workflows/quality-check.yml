@@ -90,6 +90,9 @@ jobs:
       - name: Current portal, cash balance and document regression gate
         run: node --test tests/seo-routing.test.cjs tests/certificate-portal.test.cjs tests/project-cash-balance.test.cjs tests/document-export-v4.test.cjs tests/private-theme.test.cjs tests/private-theme-migration.test.cjs tests/finance-canonical.test.cjs
 
+      - name: ERP retirement and retained route regression gate
+        run: node --test tests/erp-retirement-routing.test.cjs
+
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Cloudflare management routing and permissions regression gate

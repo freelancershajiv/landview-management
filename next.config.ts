@@ -84,6 +84,25 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // Retired ERP pages redirect to retained workspaces; no data deletion.
+      { source: "/admin/todo/:path*", destination: "/admin/workflow", permanent: false },
+      { source: "/admin/expenses/:path*", destination: "/admin", permanent: false },
+      { source: "/admin/municipality-accounts/:path*", destination: "/admin/billing", permanent: false },
+      { source: "/admin/registers/:path*", destination: "/admin/projects", permanent: false },
+      { source: "/admin/project-operations/document-register/:path*", destination: "/admin/project-operations/by-project", permanent: false },
+      { source: "/admin/website-analytics/:path*", destination: "/admin/website-leads", permanent: false },
+      { source: "/admin/certificate-requests/:path*", destination: "/admin/certificates", permanent: false },
+      { source: "/admin/management-analytics/:path*", destination: "/admin", permanent: false },
+      { source: "/admin/action-center/:path*", destination: "/admin/billing/integrity", permanent: false },
+      { source: "/admin/projects/legacy/:path*", destination: "/admin/projects", permanent: false },
+      { source: "/admin/billing/invoices", destination: "/admin/billing/invoice-center", permanent: false },
+      { source: "/admin/finance/invoices", destination: "/admin/billing/invoice-center", permanent: false },
+      { source: "/admin/billing/outsourcing/:path*", destination: "/admin/billing", permanent: false },
+      { source: "/admin/finance/outsourcing/:path*", destination: "/admin/billing", permanent: false },
+      { source: "/admin/cloudflare-invoice-preview/:path*", destination: "/admin/billing/invoice-center", permanent: false },
+      { source: "/cloudflare-auth-preview/:path*", destination: "/billing", permanent: false },
+      { source: "/projectmanagement/sattapur/:path*", destination: "/projectmanagement/expenses", permanent: false },
+      { source: "/admin/municipality-file-pass/:path*", destination: "/admin/workflow", permanent: false },
       // Temporary compatibility redirect (not a permanent browser cache)
       // preserves old links, project query params and bookmarks.
       { source: "/admin/finance/:path*", destination: "/admin/billing/:path*", permanent: false },

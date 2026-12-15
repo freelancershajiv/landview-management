@@ -47,14 +47,13 @@ function userMemo(r:any){return String(r&&r.memo||"").replace(/^CHEQUE_STATUS:(?
 
 function ProjectManagementClassic(){
   const [data,setData]=useState<any>(null),[project,setProject]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
-  const [activeModule,setActiveModule]=useState<"overview"|"ledger"|"income"|"expense"|"sattapur"|"suppliers">("overview");
+  const [activeModule,setActiveModule]=useState<"overview"|"ledger"|"income"|"expense"|"suppliers">("overview");
   const [ledgerView,setLedgerView]=useState("income"),[ledgerCategory,setLedgerCategory]=useState("all"),[search,setSearch]=useState(""),[masterOpen,setMasterOpen]=useState(false),[masterSearch,setMasterSearch]=useState(""),[pullCategory,setPullCategory]=useState("Other Expenses"),[pulling,setPulling]=useState("");
   const [form,setForm]=useState<any>(blank()),[editing,setEditing]=useState<any>(null),[entryType,setEntryType]=useState<"income"|"expense">("expense"),[formOpen,setFormOpen]=useState(false),[saving,setSaving]=useState(false);
 
   const [dateFrom,setDateFrom]=useState(""),[dateTo,setDateTo]=useState(""),[ledgerParty,setLedgerParty]=useState("all");
 
   const [partiesOpen,setPartiesOpen]=useState(false),[partySaving,setPartySaving]=useState(false),[partyForm,setPartyForm]=useState({name:"",partyType:"Supplier",category:"Bricks",billingUnit:"SFT",quantity:"0",rate:"0",notes:""});
-  const [sattapurDeliveryOpen,setSattapurDeliveryOpen]=useState(false),[sattapurDeliverySaving,setSattapurDeliverySaving]=useState(false),[sattapurDeliveryForm,setSattapurDeliveryForm]=useState({deliveryDate:new Date().toISOString().slice(0,10),details:"",quantity:"",rate:"14.50",memo:""}),[sattapurDeliveriesOpen,setSattapurDeliveriesOpen]=useState(false),[sattapurLedgerOpen,setSattapurLedgerOpen]=useState(false);
 
   async function load(code=project){
     setLoading(true);setError("");
@@ -253,38 +252,6 @@ function ProjectManagementClassic(){
     finally{setPulling("");}
   }
 
-  async function saveSattapurDelivery(){
-    if(!data?.selectedProject)return;
-    const quantity=num(sattapurDeliveryForm.quantity);
-    const rate=num(sattapurDeliveryForm.rate);
-    if(quantity<=0){setError("Delivery quantity must be greater than zero.");return;}
-    if(rate<=0){setError("Delivery rate must be greater than zero.");return;}
-    if(!sattapurDeliveryForm.details.trim()){setError("Delivery details are required.");return;}
-    setSattapurDeliverySaving(true);setError("");
-    try{
-      const r=await fetch("/api/project-management",{
-        method:"POST",
-        credentials:"same-origin",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({
-          action:"saveSattapurDelivery",
-          projectId:data.selectedProject.projectCode,
-          deliveryDate:sattapurDeliveryForm.deliveryDate,
-          details:sattapurDeliveryForm.details.trim(),
-          quantity,
-          rate,
-          memo:sattapurDeliveryForm.memo.trim()
-        })
-      });
-      const j=await r.json();
-      if(!r.ok||!j?.success)throw new Error(j?.error||"Could not save Sattapur delivery.");
-      setSattapurDeliveryOpen(false);
-      setSattapurDeliveryForm({deliveryDate:new Date().toISOString().slice(0,10),details:"",quantity:"",rate:"14.50",memo:""});
-      setMessage("Sattapur Bricks delivery added. Total Deposit was not changed.");
-      await load(data.selectedProject.projectCode);
-    }catch(e:any){setError(e?.message||"Could not save Sattapur delivery.");}
-    finally{setSattapurDeliverySaving(false);}
-  }
 
   async function saveParty(){
     if(!data?.selectedProject)return;
@@ -394,7 +361,6 @@ function ProjectManagementClassic(){
   const balance=num(data?.totals?.balance);
   const currentTitle = ledgerView==="income" ? "Income Ledger" : ledgerView==="expense" ? "Expense Ledger" : "All Ledger Entries";
   const currentCount = filtered.length;
-  const sattapurBricks=data?.sattapurBricks||{depositAmount:0,depositCount:0,deliveredQuantity:0,deliveredValue:0,deliveryCount:0,holdAmount:0,overDeliveredValue:0,deposits:[],deliveries:[]};
 
   if(data&&!data.selectedProject){
     const availableProjects=data.projects||[];
@@ -484,7 +450,6 @@ function ProjectManagementClassic(){
           <button className={activeModule==="ledger"?"is-active":""} onClick={()=>{setActiveModule("ledger");setLedgerView("all");resetLedgerFilters()}}>Ledger</button>
           <button className={activeModule==="income"?"is-active":""} onClick={()=>{setActiveModule("income");setLedgerView("income");resetLedgerFilters()}}>Income</button>
           <button className={activeModule==="expense"?"is-active":""} onClick={()=>{setActiveModule("expense");setLedgerView("expense");resetLedgerFilters()}}>Expenses</button>
-          <button className={activeModule==="sattapur"?"is-active":""} onClick={()=>setActiveModule("sattapur")}>Sattapur Bricks</button>
           <button className={activeModule==="suppliers"?"is-active":""} onClick={()=>{setActiveModule("suppliers");window.history.replaceState(null,"","/projectmanagement?projectId="+encodeURIComponent(project||data?.selectedProject?.projectCode||"")+"&section=suppliers")}}>Suppliers</button>
           <button onClick={()=>window.location.assign("/projectmanagement/report?projectId="+encodeURIComponent(project||data?.selectedProject?.projectCode||""))}>Monthly Report</button>
           <button onClick={()=>window.location.assign("/projectmanagement/contractors?projectId="+encodeURIComponent(project||data?.selectedProject?.projectCode||""))}>Billing & Bills</button>
@@ -523,7 +488,7 @@ function ProjectManagementClassic(){
             <div>
               <span className="pm-label">PROJECT FINANCIAL SUMMARY</span>
               <strong>Fund position</strong>
-              <small>Sattapur Bricks deposits are treated as expenses immediately because the cash has already been paid out. Brick deliveries are tracked separately and reduce the amount still held with Sattapur.</small>
+              <small>Project supplier deposits and expenses remain recorded in the general ledger.</small>
             </div>
 
           </div>
@@ -539,9 +504,9 @@ function ProjectManagementClassic(){
               <small>Recognized / received project expense</small>
             </div>
             <div className="pm-stat pm-stat-advance">
-              <div className="pm-stat-head"><span>Sattapur Hold</span><b>⌁</b></div>
+              <div className="pm-stat-head"><span>Supplier Advance</span><b>⌁</b></div>
               <strong>{money(data?.summary?.supplierAdvance)}</strong>
-              <small>Deposit paid − delivered brick value</small>
+              <small>Historical supplier advance</small>
             </div>
             <div className="pm-stat pm-stat-hold">
               <div className="pm-stat-head"><span>Cheque on Hold</span><b>◷</b></div>
@@ -576,17 +541,6 @@ function ProjectManagementClassic(){
           </div>
         </section>
 
-        <section className="pm-sattapur-card" style={{display:activeModule==="sattapur"?"block":"none"}}>
-          <div className="pm-sattapur-head"><div><span className="pm-label">SATTAPUR BRICKS</span><strong>Deposit & Delivery Dashboard</strong><small>Quick summary and recent history. Detailed deliveries and the Sattapur ledger are available separately.</small></div><div className="pm-sattapur-head-actions"><div className="pm-sattapur-hold"><span>AMOUNT STILL ON HOLD</span><strong>{money(sattapurBricks.holdAmount)}</strong></div>{admin&&<button className="pm-btn pm-btn-primary pm-sattapur-add" onClick={()=>setSattapurDeliveryOpen(true)}><span>＋</span> Add Delivery</button>}</div></div>
-          <div className="pm-sattapur-stats"><div><span>Deposit Paid</span><strong>{money(sattapurBricks.depositAmount)}</strong><small>{sattapurBricks.depositCount} payment records</small></div><div><span>Delivered Quantity</span><strong>{num(sattapurBricks.deliveredQuantity).toLocaleString("en-BD")} SFT</strong><small>{sattapurBricks.deliveryCount} delivery records</small></div><div><span>Delivered Value</span><strong>{money(sattapurBricks.deliveredValue)}</strong><small>Recorded delivery value</small></div><div><span>Remaining Hold</span><strong>{money(sattapurBricks.holdAmount)}</strong><small>Deposit less delivered value</small></div></div>
-          <div className="pm-sattapur-dashboard-actions"><button onClick={()=>setSattapurDeliveriesOpen(true)}>View Deliveries <span>→</span></button><button onClick={()=>setSattapurLedgerOpen(true)}>View Sattapur Ledger <span>→</span></button></div>
-          <div className="pm-sattapur-history"><div className="pm-sattapur-history-head"><div><span className="pm-label">RECENT HISTORY</span><strong>Latest Sattapur activity</strong></div><span>Showing the latest 6 records</span></div>
-            <div className="pm-sattapur-table-wrap"><table className="pm-sattapur-table"><thead><tr><th>Date</th><th>Type</th><th>Details</th><th className="num-col">Quantity</th><th className="num-col">Amount</th></tr></thead><tbody>
-              {[...(sattapurBricks.deposits||[]).map((r:any)=>({id:"d-"+r.id,date:r.date||r.entry_date,type:"Deposit",details:r.details||"Sattapur Bricks deposit",quantity:null,amount:num(r.amount||r.value||r.debit)})),...(sattapurBricks.deliveries||[]).map((r:any)=>({id:"v-"+r.id,date:r.date,type:"Delivery",details:r.details,quantity:num(r.quantity),amount:num(r.value)}))].sort((a:any,b:any)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,6).map((r:any)=><tr key={r.id}><td>{dateText(r.date)}</td><td><span className={"pm-sattapur-type "+(r.type==="Delivery"?"delivery":"deposit")}>{r.type}</span></td><td>{r.details}</td><td className="num-col">{r.quantity==null?"—":num(r.quantity).toLocaleString("en-BD")+" SFT"}</td><td className={"num-col "+(r.type==="Delivery"?"pm-money-credit":"pm-money-debit")}>{money(r.amount)}</td></tr>)}
-              {!(sattapurBricks.deposits||[]).length&&!(sattapurBricks.deliveries||[]).length&&<tr><td colSpan={5} className="pm-sattapur-empty">No Sattapur activity recorded yet.</td></tr>}
-            </tbody></table></div>
-          </div>
-        </section>
 
         <section className="pm-workspace" style={{display:(activeModule==="ledger"||activeModule==="income"||activeModule==="expense")?"block":"none"}}>
           <div className="pm-ledger-filters">
@@ -776,39 +730,6 @@ function ProjectManagementClassic(){
         </div>
       }
 
-        {sattapurDeliveriesOpen&&(<div className="pm-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSattapurDeliveriesOpen(false)}}><div className="pm-modal pm-sattapur-detail-modal"><div className="pm-modal-head"><div><h2>Sattapur Deliveries</h2><p>Complete delivery history and quantities recorded for Sattapur Bricks.</p></div><button className="pm-close" onClick={()=>setSattapurDeliveriesOpen(false)}>×</button></div><div className="pm-sattapur-detail-scroll"><table className="pm-sattapur-table"><thead><tr><th>Date</th><th>Details</th><th className="num-col">Quantity (SFT)</th><th className="num-col">Rate</th><th className="num-col">Value</th></tr></thead><tbody>{(sattapurBricks.deliveries||[]).map((r:any)=><tr key={r.id}><td>{dateText(r.date)}</td><td>{r.details}</td><td className="num-col">{num(r.quantity).toLocaleString("en-BD")}</td><td className="num-col">{money(r.rate)}</td><td className="num-col pm-money-credit">{money(r.value)}</td></tr>)}{!(sattapurBricks.deliveries||[]).length&&<tr><td colSpan={5} className="pm-sattapur-empty">No deliveries recorded yet.</td></tr>}</tbody></table></div></div></div>)}
-        {sattapurLedgerOpen&&(<div className="pm-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSattapurLedgerOpen(false)}}><div className="pm-modal pm-sattapur-ledger-modal"><div className="pm-modal-head"><div><h2>Sattapur Ledger</h2><p>Financial entries connected to Sattapur Bricks.</p></div><button className="pm-close" onClick={()=>setSattapurLedgerOpen(false)}>×</button></div><div className="pm-sattapur-detail-scroll"><table className="pm-table pm-sattapur-ledger-table"><thead><tr><th>Date</th><th>Details</th><th>Category</th><th>Paid To / Supplier</th><th className="num-col">Debit</th><th className="num-col">Credit</th></tr></thead><tbody>{entries.filter((r:any)=>/sattapur/i.test([r.details,r.supplier,r.paid_to,r.received_from,r.memo,r.category].join(" "))).slice().sort((a:any,b:any)=>String(b.entry_date||"").localeCompare(String(a.entry_date||""))).map((r:any)=><tr key={r.id}><td>{dateText(r.entry_date)}</td><td className="wide-col">{r.details}</td><td>{r.category||"—"}</td><td>{r.paid_to||r.supplier||r.received_from||"—"}</td><td className="num-col pm-money-debit">{num(r.debit)?money(r.debit):"—"}</td><td className="num-col pm-money-credit">{num(r.credit)?money(r.credit):"—"}</td></tr>)}{!entries.some((r:any)=>/sattapur/i.test([r.details,r.supplier,r.paid_to,r.received_from,r.memo,r.category].join(" ")))&&<tr><td colSpan={6} className="pm-empty">No Sattapur ledger entries found.</td></tr>}</tbody></table></div></div></div>)}
-      {sattapurDeliveryOpen&&admin&&
-        <div className="pm-modal-backdrop">
-          <section className="pm-modal pm-entry-modal">
-            <div className="pm-modal-head">
-              <div>
-                <span className="pm-label">SATTAPUR BRICKS</span>
-                <h2>Add Brick Delivery</h2>
-                <p>Record bricks received from Sattapur. This records the delivered value against the supplier hold and does not change Total Deposit or cash.</p>
-              </div>
-              <button className="pm-close" onClick={()=>setSattapurDeliveryOpen(false)}>×</button>
-            </div>
-            <div className="pm-form-grid">
-              <label><span>Delivery Date</span><input type="date" value={sattapurDeliveryForm.deliveryDate} onChange={e=>setSattapurDeliveryForm({...sattapurDeliveryForm,deliveryDate:e.target.value})}/></label>
-              <label><span>Supplier</span><input value="Sattapur Brick Field" readOnly/></label>
-              <label className="full"><span>Delivery Details</span><input value={sattapurDeliveryForm.details} onChange={e=>setSattapurDeliveryForm({...sattapurDeliveryForm,details:e.target.value})} placeholder="e.g. 2nd Floor Masonry Bricks"/></label>
-              <label><span>Quantity (SFT)</span><input value={sattapurDeliveryForm.quantity} onChange={e=>setSattapurDeliveryForm({...sattapurDeliveryForm,quantity:e.target.value})} inputMode="decimal" placeholder="0.000"/></label>
-              <label><span>Rate / SFT</span><input value={sattapurDeliveryForm.rate} onChange={e=>setSattapurDeliveryForm({...sattapurDeliveryForm,rate:e.target.value})} inputMode="decimal" placeholder="14.50"/></label>
-              <label className="full"><span>Memo</span><input value={sattapurDeliveryForm.memo} onChange={e=>setSattapurDeliveryForm({...sattapurDeliveryForm,memo:e.target.value})} placeholder="Optional delivery note / challan reference"/></label>
-            </div>
-            <div className="pm-delivery-preview">
-              <span>DELIVERY VALUE</span>
-              <strong>{money(num(sattapurDeliveryForm.quantity)*num(sattapurDeliveryForm.rate))}</strong>
-              <small>Will reduce Sattapur Hold only; Total Deposit remains unchanged.</small>
-            </div>
-            <div className="pm-modal-foot">
-              <button className="pm-btn pm-btn-secondary" onClick={()=>setSattapurDeliveryOpen(false)}>Cancel</button>
-              <button className="pm-btn pm-btn-primary" onClick={()=>void saveSattapurDelivery()} disabled={sattapurDeliverySaving}>{sattapurDeliverySaving?"Saving…":"Save Delivery"}</button>
-            </div>
-          </section>
-        </div>
-      }
 
       {activeModule==="suppliers"&&admin&&
         <section className="pm-party-page">
