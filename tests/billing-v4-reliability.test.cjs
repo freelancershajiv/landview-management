@@ -26,7 +26,9 @@ test("billing V4 has a canonical /admin/billing route with legacy redirects and 
   assert.match(dock, /href: "\/admin\/billing"/);
   assert.match(home, /<BillingProjectJump \/>/);
   assert.match(jump, /\/admin\/billing\/project\?fileId=/);
-  assert.match(project, /link\("\/allocation-corrections"\)/);
+  // The D1 workspace uses the payment lifecycle for review; the old allocation correction link was removed.
+  assert.match(project, /link\("\/payment-lifecycle"\)/);
+  assert.doesNotMatch(project, /link\("\/allocation-corrections"\)/);
 });
 
 test("full bill submission inserts all service rows as one atomic server-side transaction", () => {
