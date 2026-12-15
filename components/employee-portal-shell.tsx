@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import EmployeeCommandCenter, { type EmployeeCommandView } from "@/components/employee-command-center";
-import EmployeeTaskCenter from "@/components/employee-task-center";
 import EmployeeSiteVisitAssignments from "@/components/employee-site-visit-assignments";
 import EmployeeWhatsAppConnect from "@/components/employee-whatsapp-connect";
 import EmployeeProjectStageStrip from "@/components/employee-project-stage-strip";
@@ -10,13 +9,12 @@ import EmployeeCertificateCenter from "@/components/employee-certificate-center"
 import EmployeeSiteVisitCenter from "@/components/employee-site-visit-center";
 import NewSiteEntryCenter from "@/components/new-site-entry-center";
 
-type TabId = "dashboard" | "visits" | "tasks" | "projects" | "workflow" | "new-site" | "records" | "certificates";
+type TabId = "dashboard" | "visits" | "projects" | "workflow" | "new-site" | "records" | "certificates";
 type Tab = { id: TabId; label: string };
 
 const BASE_TABS: Tab[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "visits", label: "Site Visits" },
-  { id: "tasks", label: "Tasks" },
   { id: "projects", label: "Projects" },
   { id: "workflow", label: "Workflow" },
   { id: "new-site", label: "New Site" },
@@ -26,7 +24,7 @@ const BASE_TABS: Tab[] = [
 
 function tabFromHash(hash: string): TabId {
   const value = String(hash || "").replace(/^#/, "").toLowerCase();
-  if (value === "tasks" || value === "my-tasks") return "tasks";
+  if (["tasks", "my-tasks", "todo"].includes(value)) return "workflow";
   if (value === "projects") return "projects";
   if (value === "new-site" || value === "newsite" || value === "site-entry") return "new-site";
   if (value === "workflow") return "workflow";
@@ -107,7 +105,6 @@ export default function EmployeePortalShell() {
       {active === "visits" && <EmployeeSiteVisitAssignments />}
       {active === "visits" && <EmployeeProjectStageStrip visitMode />}
       {active === "visits" && <EmployeeSiteVisitCenter />}
-      {active === "tasks" && <EmployeeTaskCenter />}
       {commandView && <EmployeeCommandCenter view={commandView} />}
       {active === "new-site" && <NewSiteEntryCenter />}
       {active === "certificates" && <EmployeeCertificateCenter />}
