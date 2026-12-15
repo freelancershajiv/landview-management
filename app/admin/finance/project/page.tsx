@@ -1,11 +1,7 @@
 "use client";
 import Link from "next/link";
-import dynamic from "next/dynamic";
+import {ManageInvoice as Invoice, ManageBill as CreateBill, ManageBill as EditBill, ManagePayment as ReceivePayment} from "@/components/management-billing";
 import { BillingDocumentScope } from "@/components/billing-document-scope";
-const Invoice = dynamic(() => import("../invoices/page"), {loading:()=> <p>Loading invoice…</p>});
-const CreateBill = dynamic(() => import("../direct-bill/direct-full-bill-workspace"), {loading:()=> <p>Loading bill form…</p>});
-const EditBill = dynamic(() => import("../full-bill-editor/full-bill-editor"), {loading:()=> <p>Loading editor…</p>});
-const ReceivePayment = dynamic(() => import("../service-payments/receive-payment"), {loading:()=> <p>Loading payment form…</p>});
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProjectStatementV43 } from "@/lib/project-statement-v43";
 import "./project-billing.css";

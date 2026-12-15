@@ -63,7 +63,7 @@ function sameOrigin(request: NextRequest) {
   try { return new URL(origin).host === request.nextUrl.host; } catch { return false; }
 }
 function ok(data: unknown, status = 200) {
-  return NextResponse.json({ success: true, data }, { status, headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase" } });
+  return NextResponse.json({ success: true, data }, { status, headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1" } });
 }
 function fail(error: unknown, status = 500) {
   const message = error instanceof Error ? error.message : String(error || "Project Management request failed.");

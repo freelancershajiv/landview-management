@@ -10,21 +10,27 @@ async function call(action:string,payment?:unknown){
  const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Payment service unavailable.");return j.data;
 }
 const fmt=(s:string)=>"৳"+Number(s).toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
-export default function Payment({onSave}:{onSave:()=>void}){
+export default function Payment({onSave,fixedProjectId,onBusyChange}:{onSave:()=>void;fixedProjectId?:string;onBusyChange?:(v:boolean)=>void}){
  const [options,setOptions]=useState<Options|null>(null),[projectId,setProject]=useState(""),[accountId,setAccount]=useState(""),[category,setCategory]=useState("Engineering Bill"),[method,setMethod]=useState("Cash"),[amount,setAmount]=useState(""),[date,setDate]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())),[notes,setNotes]=useState(""),[busy,setBusy]=useState(true),[error,setError]=useState(""),[quote,setQuote]=useState<Quote|null>(null),[message,setMessage]=useState(""),[submissionKey,setKey]=useState("");
- useEffect(()=>{let active=true;call("billingOptions").then(o=>{if(active){if(o.mode!=="live")throw Error("Payment recording unavailable.");setOptions(o);setAccount(o.accounts[0]?.id||"");}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;call("billingOptions").then(o=>{if(active){if(o.mode!=="live")throw Error("Payment recording unavailable.");if(fixedProjectId){
+    const selected=o.projects.find((p:{project_code:string})=>p.project_code===fixedProjectId);
+    if(!selected)throw Error("The selected project is unavailable.");
+    setProject(selected.id);
+   }
+   setOptions(o);setAccount(o.accounts[0]?.id||"");}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[fixedProjectId]);
+ useEffect(()=>{onBusyChange?.(busy);return ()=>onBusyChange?.(false);},[busy,onBusyChange]);
  const [bills,setBills]=useState<{billId:string;service:string;category:string;due:number}[]>([]),[target,setTarget]=useState("");
  useEffect(()=>{let current=true;setTarget("");setBills([]);if(projectId&&accountId)call("reliefOptions",{projectId,accountId}).then(o=>{if(current)setBills(o.bills);}).catch(()=>{if(current)setError("Refresh the project to load individual services.");});return ()=>{current=false;};},[projectId,accountId]);
  const update=()=>{setQuote(null);setMessage("");setKey("");};
  const payload=()=>({projectId,accountId,category,method,amount,paymentDate:date,notes,targets:target?[{billId:target,amount}]:[],revision:quote?.revision,submissionKey:submissionKey||crypto.randomUUID()});
  async function calculate(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");setQuote(null);try{const p=payload();setKey(p.submissionKey);setQuote(await call("billingQuote",p));}catch(e){setError(e instanceof Error?e.message:"Could not plan payment.");}finally{setBusy(false);}}
- async function save(){if(!quote||!submissionKey)return;setBusy(true);setError("");setMessage("");try{const r=await call("billingSubmit",payload());if(r?.saved!==true)throw Error("Payment could not be confirmed. Refresh before retrying.");setMessage("Payment saved · "+r.receiptCode+" · Allocated "+fmt(r.allocated)+" · Advance "+fmt(r.unallocated));setQuote(null);setKey("");setAmount("");setNotes("");setTarget("");setProject("");onSave();}catch(e){setError(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}}
+ async function save(){if(!quote||!submissionKey)return;setBusy(true);setError("");setMessage("");try{const r=await call("billingSubmit",payload());if(r?.saved!==true)throw Error("Payment could not be confirmed. Refresh before retrying.");setMessage("Payment saved · "+r.receiptCode+" · Allocated "+fmt(r.allocated)+" · Advance "+fmt(r.unallocated));setQuote(null);setKey("");setAmount("");setNotes("");setTarget("");if(!fixedProjectId)setProject("");onSave();}catch(e){setError(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}}
  const field="block w-full border border-current/20 rounded-lg bg-transparent p-2 mt-1";
  return <section className="rounded-xl border border-current/20 p-4 md:p-6 space-y-4" style={{background:"var(--lv-surface-panel)"}}>
  <div><h2 className="text-xl font-bold">Record payment</h2><p className="text-sm opacity-80">Review the allocation before saving. A confirmed payment creates a receipt and a ledger entry.</p></div>
  {error&&<p role="alert" className="text-red-600">{error}</p>}{message&&<p role="status" className="text-green-600">{message}</p>}
  {options&&<form onSubmit={calculate} className="space-y-4"><fieldset disabled={busy} className="grid grid-cols-1 md:grid-cols-2 gap-4">
- <label>Project<select className={field} required value={projectId} onChange={e=>{setProject(e.target.value);update();}}><option value="">Select project</option>{options.projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.project_name}</option>)}</select></label>
+ <label>Project<select className={field} disabled={!!fixedProjectId} required value={projectId} onChange={e=>{setProject(e.target.value);update();}}><option value="">Select project</option>{options.projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.project_name}</option>)}</select></label>
  <label>Billing category<select className={field} value={category} onChange={e=>{setCategory(e.target.value);setTarget("");update();}}>{["Engineering Bill","Supervision Bill","Other Services Bill"].map(v=><option key={v}>{v}</option>)}</select></label>
  <label>Allocate to<select className={field} value={target} onChange={e=>{setTarget(e.target.value);update();}}><option value="">Automatic allocation</option>{bills.filter(b=>b.category===(category==="Engineering Bill"?"engineering":category==="Supervision Bill"?"supervision":"other")).map(b=><option key={b.billId} value={b.billId}>{b.service} · {fmt(String(b.due))}</option>)}</select></label>
  <label>Amount (BDT)<input className={field} required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={amount} onChange={e=>{setAmount(e.target.value);update();}}/></label>

@@ -25,7 +25,7 @@ function sameOrigin(request: NextRequest) {
 function ok(data: unknown, status = 200) {
   return NextResponse.json({ success: true, data }, {
     status,
-    headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase" },
+    headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1" },
   });
 }
 
