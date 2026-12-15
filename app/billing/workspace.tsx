@@ -2,6 +2,7 @@
 import {useCallback,useState,useEffect} from "react";
 import InvoiceCenter from "@/components/billing-invoice-center";
 import Reports from "@/components/billing-financial-reports";
+import Notifications from "@/components/d1-notifications";
 import Payment from "@/components/d1-payment";
 import Edit from "@/components/d1-edit";
 import Directory from "@/components/d1-directory";
@@ -88,11 +89,11 @@ export default function Workspace({live}:{live:boolean}){
  async function logout(){setBusy(true);try{await send("logout");setData(null);setUser(null);location.replace("/billing");}catch{setError("Could not sign out. Please retry.");}finally{setBusy(false);}}
  if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
  const docs=["admin","manager"].includes(user.role);
- const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["directory","Projects & website"]]:[])];
+ const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
  const selected=tabs.some(([id])=>id===tab)?tab:"invoices";
  return <main className="lvb lvb-work"><header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a><span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
  {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>
  {error&&<p role="alert">{error}</p>}
- {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load}/>:<InvoiceCenter preview={{live:true,documents:docs,report:data.invoiceCenter,loading:busy,onRefresh:load}}/>}
+ {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load}/>:<InvoiceCenter preview={{live:true,documents:docs,report:data.invoiceCenter,loading:busy,onRefresh:load}}/>}
  </main>;
 }

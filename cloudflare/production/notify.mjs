@@ -1,0 +1,216 @@
+import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
+import {convertRows} from "../migration-staging/worker.mjs";
+
+const first=(db,sql,...a)=>db.prepare(sql).bind(...a).first();
+const rows=async(db,sql,...a)=>(await db.prepare(sql).bind(...a).all()).results;
+const run=(db,sql,...a)=>db.prepare(sql).bind(...a).run();
+const now=()=>Math.floor(Date.now()/1000);
+const dhaka=()=>new Date(Date.now()+21600000).toISOString().slice(0,10);
+const money=x=>"BDT "+Number(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const cents=x=>Math.round(Number(x)*100);
+const admin="EMP-0002",visitor="EMP-0004";
+const sender=kind=>kind==="visit"?visitor:admin;
+const response=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
+const hex=ab=>Array.from(new Uint8Array(ab),b=>b.toString(16).padStart(2,"0")).join("");
+const hash=async s=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
+const project=(db,id)=>first(db,"SELECT id,project_code,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_number_checked_at,whatsapp_checked_phone FROM projects WHERE id=?",id);
+const expected=async(db,code)=>phone((await first(db,"SELECT phone_number FROM employees WHERE employee_code=? AND status='Active'",code))?.phone_number);
+
+export function phone(raw){
+  const v=String(raw||"").trim();
+  if(!/^\+?[\d ()-]+$/.test(v))return "";
+  let n=v.replace(/\D/g,"");
+  if(/^01\d{9}$/.test(n))n="88"+n;
+  else if(/^1\d{9}$/.test(n))n="880"+n;
+  else if(n.startsWith("00"))n=n.slice(2);
+  return /^[1-9]\d{7,14}$/.test(n)?n:"";
+}
+export function destination(p){
+  const current=phone(p?.phone_number_snapshot);
+  return p?.whatsapp_updates_enabled===1 && p.whatsapp_number_status==="active" &&
+    Number.isFinite(Date.parse(p.whatsapp_number_checked_at||"")) && current && current===phone(p.whatsapp_checked_phone)?current:"";
+}
+
+// Mirrors the live billing authority. Never accept a balance supplied by the browser.
+export async function due(db,id){
+  const a=await loadReceivableAuthority({projectId:id},async(table,opt)=>{
+    const data=await rows(db,"SELECT "+opt.select+" FROM "+table+" WHERE project_id=? ORDER BY id LIMIT 5001",id);
+    if(data.length>5000)throw Error("Unbounded balance");
+    return convertRows(table,data);
+  });
+  if(!a.complete||a.bills.some(b=>b.settled&&b.effectiveAmount>0.009&&b.allocated+0.01<b.effectiveAmount))return 0;
+  if(await first(db,"SELECT 1 FROM invoices WHERE project_id=? AND CAST(paid_amount_snapshot AS REAL)>CAST(amount AS REAL)+0.009 LIMIT 1",id))return 0;
+  const n=cents(a.projects.get(id)?.totalDue);
+  return Number.isSafeInteger(n)&&n>0?n:0;
+}
+
+export async function submit(db,input){
+  const {action,projectCode,actor}=input;
+  if(action==="status"){
+    const contacts=await rows(db,"SELECT id,project_code,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_number_checked_at,whatsapp_checked_phone FROM projects ORDER BY project_code");
+    const [config,health,recent]=await Promise.all([
+      first(db,"SELECT enabled FROM wa_controls WHERE singleton=1"),
+      rows(db,"SELECT sender,connected,verified,sending,seen,group_ok,group_hash FROM wa_heartbeat"),
+      rows(db,"SELECT w.id,p.project_code,w.kind,w.status,w.attempts,w.note,w.created FROM wa_outbox w JOIN projects p ON w.project=p.id ORDER BY w.created DESC LIMIT 60")
+    ]);
+    return {enabled:!!config?.enabled,health,recent,projects:contacts.map(p=>({code:p.project_code,number:phone(p.phone_number_snapshot),enabled:!!p.whatsapp_updates_enabled,verified:!!destination(p)}))};
+  }
+  if(!actor||input.confirmed!==true||!/^LV-\d{1,10}$/.test(projectCode))return {error:"Confirm the selected project."};
+  const p=await first(db,"SELECT id,project_code,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_number_checked_at,whatsapp_checked_phone FROM projects WHERE project_code=?",projectCode);
+  if(!p)return {error:"Unknown project."};
+  if(action==="optIn"){
+    const number=phone(p.phone_number_snapshot);
+    if(!number||input.checked!==number)return {error:"The number changed. Verify again."};
+    const stamp=new Date().toISOString();
+    const saved=await first(db,"UPDATE projects SET whatsapp_updates_enabled=1,whatsapp_number_status='active',whatsapp_checked_phone=?,whatsapp_number_checked_at=?,updated_at=? WHERE id=? AND phone_number_snapshot=? RETURNING id",number,stamp,stamp,p.id,p.phone_number_snapshot);
+    return saved?{enabled:true}:{error:"Verify the number again."};
+  }
+  if(action==="optOut"){
+    await db.batch([
+      db.prepare("UPDATE projects SET whatsapp_updates_enabled=0,updated_at=? WHERE id=?").bind(new Date().toISOString(),p.id),
+      db.prepare("UPDATE wa_outbox SET status='suppressed',note='Opted out',changed=unixepoch(),claim=NULL WHERE project=? AND kind IN ('payment','invoice','reminder') AND status IN ('pending','reserved')").bind(p.id)
+    ]);
+    return {disabled:true};
+  }
+  if(!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1"))return {error:"Delivery is paused."};
+  let key,reference,recipient=null,amount=null,payload=null;
+  if(action==="reminder"){
+    if(!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
+    const n=await due(db,p.id);
+    if(!n||input.cents!==n)return {error:"Balance changed or requires reconciliation. Refresh the Invoice Center."};
+    amount=(n/100).toFixed(2);
+    reference=dhaka().slice(0,7);
+    key="reminder:"+p.id+":"+reference;
+    recipient=p.phone_number_snapshot;
+  }else if(action==="visit"){
+    const {date,summary,image,groupHash}=input;
+    if(!/^[0-9a-f]{64}$/.test(groupHash)||typeof summary!=="string"||summary.trim().length<3||summary.length>1300||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date>dhaka())return {error:"Check the visit date, group and summary."};
+    if(image&&(!/^\/9j\/[A-Za-z0-9+/]+=*$/.test(image)||image.length>1050000))return {error:"Attach a smaller JPEG."};
+    const check=await first(db,"SELECT group_hash FROM wa_heartbeat WHERE sender='EMP-0004' AND verified=1 AND group_ok=1 AND seen>unixepoch()-120");
+    if(!check||check.group_hash!==groupHash)return {error:"The site group or EMP-0004 connection could not be verified. Refresh status in a minute."};
+    reference=date;
+    key="visit:"+await hash(JSON.stringify([p.id,date,summary.trim()]));
+    payload=JSON.stringify({summary:summary.trim(),image:image||null,groupHash});
+  }else return {error:"Unsupported action."};
+  const saved=await first(db,"INSERT INTO wa_outbox(dedupe,kind,project,reference,recipient,amount,created_by,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe) DO NOTHING RETURNING id",key,action,p.id,reference,recipient,amount,actor,payload);
+  if(!saved){
+    const existing=await first(db,"SELECT status FROM wa_outbox WHERE dedupe=?",key);
+    if(!["sent","pending","reserved","sending"].includes(existing?.status))return {error:"Earlier delivery needs review. No duplicate was created."};
+  }
+  return {queued:!!saved};
+}
+
+async function build(db,row){
+  if(row.created<now()-86400)return null;
+  const p=await project(db,row.project);
+  if(!p||!/^LV-\d{1,10}$/.test(p.project_code))return null;
+  const base="LAND VIEW Architects & Engineers\n"+p.project_code+" · ";
+  const code=sender(row.kind);
+  const expectedPhone=await expected(db,code);
+  if(!expectedPhone)return null;
+  const output={kind:row.kind,id:row.id,claim:row.claim,sender:code,expectedPhone};
+  if(row.kind==="visit"){
+    const {summary,image,groupHash}=JSON.parse(row.payload);
+    return {...output,groupHash,image,message:base+"Site visit · "+row.reference+"\n"+summary};
+  }
+  if(row.kind!=="finance"){
+    const to=destination(p);
+    if(!to||to!==phone(row.recipient))return null;
+    output.to=to;
+  }
+  if(row.kind==="reminder"){
+    const balance=await due(db,row.project);
+    if(row.reference!==dhaka().slice(0,7)||balance<=0||balance!==cents(row.amount))return null;
+    return {...output,message:base+"Payment reminder\nOutstanding project balance on "+dhaka()+" is "+money(row.amount)+".\nPlease contact our office if you have already paid or need a statement."};
+  }
+  if(row.kind==="invoice"){
+    const i=await first(db,"SELECT i.invoice_code,i.issue_date,i.amount FROM invoices i JOIN bills b ON i.bill_code=b.bill_code AND b.project_id=i.project_id WHERE i.id=? AND i.project_id=? AND i.status='ISSUED' AND b.status='Issued' AND CAST(i.paid_amount_snapshot AS REAL)=0 AND i.amount=b.net_amount AND i.due_amount_snapshot=i.amount",row.reference,row.project);
+    if(!i||cents(i.amount)!==cents(row.amount)||!(cents(i.amount)>0))return null;
+    return {...output,message:base+"Invoice issued\n"+i.invoice_code+" · "+i.issue_date+"\nInvoice amount "+money(i.amount)+".\nView your account at https://app.landview.com.bd/client"};
+  }
+  const r=await first(db,"SELECT p.payment_date,p.payment_code,p.amount,p.payment_method,r.receipt_code FROM payments p JOIN payment_receipts r ON r.payment_id=p.id AND r.project_id=p.project_id JOIN transactions t ON t.id=p.ledger_transaction_id AND t.source_id=p.payment_code AND t.credit=p.amount WHERE p.id=? AND p.project_id=? AND p.status='POSTED' AND p.approval_status='Approved' AND r.amount=p.amount AND r.status='Issued' AND r.voided_at IS NULL AND p.receipt_url=r.receipt_path",row.reference,row.project);
+  if(!r||cents(r.amount)!==cents(row.amount)||!(cents(r.amount)>0))return null;
+  const message=base+"Payment received\n"+money(r.amount)+" · "+r.payment_date+"\nReceipt "+r.receipt_code;
+  if(row.kind==="finance")return {...output,group:"LAND VIEW Finance",message:message+"\n"+r.payment_code+" · "+r.payment_method};
+  return {...output,message:message+"\nThank you. View your account at https://app.landview.com.bd/client"};
+}
+
+export async function recover(db){
+  await run(db,"UPDATE wa_outbox SET status=CASE WHEN status='sending' THEN 'review' WHEN attempts>=8 THEN 'failed' ELSE 'pending' END,claim=NULL,note=CASE WHEN status='sending' THEN 'Confirm provider outcome before retry' ELSE 'Reservation expired' END,changed=unixepoch() WHERE status IN ('reserved','sending') AND changed<unixepoch()-600");
+  await run(db,"UPDATE wa_outbox SET status='suppressed',note='Expired',payload=NULL,changed=unixepoch() WHERE status='pending' AND created<unixepoch()-86400");
+}
+export async function bot(db,input){
+  const {action,code,id,claim}=input;
+  if(![admin,visitor].includes(code))return {error:"Invalid sender."};
+  const site=code===visitor;
+  if(action==="poll"){
+    const connected=input.connected===true;
+    const verified=connected&&!!input.phone&&input.phone===await expected(db,code);
+    const sending=input.sending===true;
+    const groupOK=typeof input.groupOK==="boolean"?+input.groupOK:null;
+    const groupHash=site&&/^[a-f0-9]{64}$/.test(input.groupHash)?input.groupHash:null;
+    await run(db,"INSERT INTO wa_heartbeat(sender,connected,verified,sending,seen,group_ok,group_hash) VALUES(?,?,?,?,unixepoch(),?,?) ON CONFLICT(sender) DO UPDATE SET connected=excluded.connected,verified=excluded.verified,sending=excluded.sending,seen=excluded.seen,group_ok=excluded.group_ok,group_hash=excluded.group_hash",code,+connected,+verified,+sending,groupOK,groupHash);
+    if(!verified||!sending)return {idle:true,verified};
+    const row=await first(db,"UPDATE wa_outbox SET status='reserved',claim=lower(hex(randomblob(16))),attempts=attempts+1,changed=unixepoch() WHERE id=(SELECT id FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (kind='visit')=? AND (? IS NOT 0 OR kind NOT IN ('finance','visit')) AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 ORDER BY created,rowid LIMIT 1) AND status='pending' RETURNING *",+site,groupOK);
+    if(!row)return {idle:true,verified};
+    const info=await build(db,row);
+    if(info&&info.expectedPhone===input.phone)return {job:info};
+    await run(db,"UPDATE wa_outbox SET status='suppressed',note='Recipient, document or balance changed',payload=NULL,claim=NULL,changed=unixepoch() WHERE id=? AND claim=? AND status='reserved'",row.id,row.claim);
+    return {skipped:true};
+  }
+  if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{32}$/.test(claim))return {error:"Invalid claim."};
+  const row=await first(db,"SELECT * FROM wa_outbox WHERE id=? AND claim=? AND (kind='visit')=?",id,claim,+site);
+  if(!row)return {error:"Claim expired."};
+  const change=(sql,...values)=>first(db,"UPDATE wa_outbox SET "+sql+",changed=unixepoch() WHERE id=? AND claim=? AND status=? RETURNING status",...values,id,claim,row.status);
+  if(action==="start"&&row.status==="reserved"){
+    const live=await build(db,row);
+    if(!live||input.digest!==await hash(JSON.stringify(live))){
+      await change("status='suppressed',claim=NULL,note='Delivery details changed',payload=NULL");
+      return {ok:false};
+    }
+    const confirmed=await first(db,"UPDATE wa_outbox SET status='sending',changed=unixepoch() WHERE id=? AND claim=? AND status='reserved' AND changed>=unixepoch()-300 AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 RETURNING id",id,claim);
+    return {ok:!!confirmed};
+  }
+  if(action==="sent"&&/^[A-Za-z0-9_-]{6,160}$/.test(input.mid)){
+    if(row.status==="sent"&&row.provider===input.mid)return {ok:true};
+    if(row.status==="sending")return {ok:!!await change("status='sent',note=NULL,payload=NULL,provider=?",input.mid)};
+  }
+  if(action==="review"&&row.status==="sending")return {ok:!!await change("status='review',claim=NULL,note='Confirm provider outcome before retry'")};
+  if(row.status==="reserved"&&["retry","suppress"].includes(action)){
+    const status=action==="suppress"?"suppressed":row.attempts>=8?"failed":"pending";
+    const reason=action==="suppress"?"WhatsApp registration or group mismatch":"Sender or provider unavailable";
+    return {ok:!!await change("status=?,claim=NULL,note=?,next_try=unixepoch()+?",status,reason,Math.min(900,15*2**row.attempts))};
+  }
+  return {error:"Invalid transition."};
+}
+
+async function checkToken(s,key){
+  if(!/^[0-9a-f]{64}$/.test(key)||!/^Bearer [0-9a-f]{64}$/.test(s))return false;
+  const enc=new TextEncoder();
+  const token=await crypto.subtle.importKey("raw",enc.encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+  const signature=await crypto.subtle.sign("HMAC",token,enc.encode("Bearer "+key));
+  return crypto.subtle.verify("HMAC",token,signature,enc.encode(s));
+}
+export async function wake(){
+  const r=await fetch("https://landview-whatsapp-bot.onrender.com/",{redirect:"manual",signal:AbortSignal.timeout(25000)});
+  await r.body?.cancel();
+}
+export default {
+  async fetch(req,env,ctx){
+    const path=new URL(req.url).pathname;
+    const isBot=path==="/bot";
+    if(req.method!=="POST"||(!isBot&&path!=="/admin")||!await checkToken(req.headers.get("authorization")||"",isBot?env.BOT_KEY:env.ADMIN_KEY))return response({success:false},403);
+    try{
+      if(Number(req.headers.get("content-length"))>1250000)return response({success:false},413);
+      const input=await req.json();
+      const data=await (isBot?bot(env.DB,input):submit(env.DB,input));
+      if(data.queued)ctx.waitUntil(wake().catch(()=>{}));
+      return response(data.error?{success:false,error:data.error}:{success:true,data},data.error?409:200);
+    }catch{return response({success:false,error:"Notification service unavailable."},503);}
+  },
+  async scheduled(event,env,ctx){
+    await recover(env.DB);
+    if(await first(env.DB,"SELECT 1 FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1"))ctx.waitUntil(wake().catch(()=>{}));
+  }
+};

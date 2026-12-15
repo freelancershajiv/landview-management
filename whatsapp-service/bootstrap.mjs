@@ -186,6 +186,7 @@ const financeSendReplacement = String.raw`    const policy=await financeStore('p
 
 await mkdir(runtimeDir, { recursive: true })
 await copyFile(join(serviceDir, 'group-delivery.mjs'), join(runtimeDir, 'group-delivery.mjs'))
+await copyFile(join(serviceDir, 'd1-delivery.mjs'), join(runtimeDir, 'd1-delivery.mjs'))
 await copyFile(join(serviceDir, 'delivery-maintenance.mjs'), join(runtimeDir, 'delivery-maintenance.mjs'))
 await copyFile(join(serviceDir, 'session-lifecycle.mjs'), join(runtimeDir, 'session-lifecycle.mjs'))
 await copyFile(join(serviceDir, 'session-ownership.mjs'), join(runtimeDir, 'session-ownership.mjs'))

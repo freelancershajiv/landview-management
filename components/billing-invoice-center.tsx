@@ -117,18 +117,18 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
 
   function reload() { if(preview){preview.onRefresh();return;} setError(""); setNotice(""); setLoading(true); setRevision((v) => v + 1); }
   async function sendReminder(row: InvoiceRow) {
-    if (preview || sending || notified.includes(row.projectCode) || !row.reminderEligible) return;
+    if ((preview&&!preview.live) || !report?.remindersEnabled || sending || notified.includes(row.projectCode) || !row.reminderEligible) return;
     if (!window.confirm("Queue one WhatsApp billing reminder for " + row.projectCode + "?\n\nCurrent collectible project balance: " + money(row.projectCollectibleDue) + "\n\nThe recipient must have client updates enabled; only one reminder per month will be queued.")) return;
     setSending(row.projectCode); setNotice("");
     try {
-      const response = await fetch("/api/billing/reminders", {
+      const response = await fetch(preview?.live?"/api/d1":"/api/billing/reminders", {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectCode: row.projectCode, confirmed: true }),
+        body: JSON.stringify(preview?.live?{action:"whatsapp",payment:{action:"reminder",projectCode:row.projectCode,confirmed:true,cents:Math.round(row.projectCollectibleDue*100)}}:{ projectCode: row.projectCode, confirmed: true }),
       });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not queue reminder."));
       setNotified((items) => [...items, row.projectCode]);
-      setNotice(json.data.queued ? "Reminder queued for " + row.projectCode + ". Delivery status is tracked by the WhatsApp outbox." : "A reminder for " + row.projectCode + " is already in the monthly outbox.");
+      setNotice(json.data.queued ? "Reminder queued for " + row.projectCode + ". Check the WhatsApp tab for delivery status." : "A reminder for " + row.projectCode + " is already in the monthly outbox.");
     } catch (err) { setNotice(err instanceof Error ? err.message : "Could not queue reminder."); }
     finally { setSending(""); }
   }
@@ -200,6 +200,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               <div className="ic-project-actions">
                 <span>Project due <strong>{money(project.projectCollectibleDue)}</strong></span>
                 {preview?.live&&preview.documents&&<><a target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?project="+encodeURIComponent(code)}>Statement</a>{project.projectCollectibleDue>0.009&&<a className="ic-due-action" target="_blank" rel="noopener noreferrer" href={"/api/d1/statement?due=1&project="+encodeURIComponent(code)}>Generate Due Bill</a>}</>}
+                {preview?.live&&report.remindersEnabled&&reminder&&<button type="button" className="ic-due-action" disabled={Boolean(sending)||notified.includes(code)} onClick={()=>void sendReminder(reminder)}>{sending===code?"Checking…":notified.includes(code)?"Queued this month":"WhatsApp reminder"}</button>}
                 {!preview && project.projectCollectibleDue > 0.009 && report.complete && <Link prefetch={false} className="ic-due-action" href={documents + "#due"}>Generate Due Bill</Link>}
                 {project.projectCollectibleDue <= 0.009 && <span className="ic-status is-paid">No due</span>}
                 {!preview&&<details className="ic-tools"><summary aria-label={"More actions for " + code}>More</summary><div className="ic-tool-list">

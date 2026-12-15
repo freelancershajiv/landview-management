@@ -94,3 +94,73 @@ test("Live routes isolate legacy APIs and keep verified public links",async()=>{
  assert.equal(r("/billing","GET",true),"billing");assert.equal(r("/api/d1","POST",false),"block");assert.equal(r("/api/d1","POST",true),"pass");
  assert.equal(r("/api/public/enquiry","POST",false),"pass");assert.equal(r("/verify/receipt/test","GET",false),"pass");
 });
+
+async function messaging(){
+ const s=await setup(),db=s.env.DB;
+ db.db.exec("CREATE TABLE employees(employee_code TEXT,status TEXT,phone_number TEXT); INSERT INTO employees VALUES('EMP-0002','Active','01711111111'),('EMP-0004','Active','01744444444');");
+ db.db.exec(readFileSync("cloudflare/production/whatsapp.sql","utf8"));
+ db.db.exec("UPDATE projects SET whatsapp_updates_enabled=1,whatsapp_checked_phone='+8801700000000',whatsapp_number_status='active',whatsapp_number_checked_at='2026-01-01T00:00:00Z'; UPDATE wa_controls SET enabled=1;");
+ const {bot,submit,recover,due}=await import("../cloudflare/production/notify.mjs");
+ const {cycle}=await import("../whatsapp-service/d1-delivery.mjs");
+ const log=[];
+ const sock={user:{id:"8801711111111:2@s.whatsapp.net"},onWhatsApp:async n=>[{exists:true,jid:n+"@s.whatsapp.net"}],groupFetchAllParticipating:async()=>({"1@g.us":{subject:"LAND VIEW Finance"}}),
+  sendMessage:async(...args)=>{log.push(args);return {key:{id:"FAKE-12345"}}}};
+ const state={sock,connection:"open"};
+ const run=(override={})=>cycle({code:"EMP-0002",session:{state,status:()=>({ownershipActive:true})},api:input=>bot(db,input),paused:()=>false,...override});
+ const send=(action,p)=>submit(db,{action,actor:"test",projectCode:"LV-900",confirmed:true,...p});
+ return {s,db,log,sock,run,send,recover,due,bot,history:()=>db.db.prepare("SELECT * FROM wa_outbox ORDER BY rowid").all(),post:async(kind,p,rollback=false)=>(await ledger).transact(s.q,kind,p,actor,rollback)};
+}
+test("D1 notifications appear only on commit, retry once per command, manual reminders recheck collectible balances",async()=>{
+ const {s,db,log,run,send,due,post,history}=await messaging();
+ const b=bill(s);
+ await post("billSubmit",b,true);assert.equal(history().length,0);
+ await post("billSubmit",b);await post("billSubmit",b);
+ assert.deepEqual(history().map(r=>r.kind),["invoice"]);
+ await run();assert.equal(log.length,1);assert.equal(log[0][0],"8801700000000@s.whatsapp.net");
+ assert.match(log[0][1].text,/Invoice issued/);
+ assert.equal(await due(db,s.projectId),1200000);
+ assert.ok((await send("reminder",{cents:99})).error);
+ assert.equal((await send("reminder",{cents:1200000})).queued,true);
+ assert.equal((await send("reminder",{cents:1200000})).queued,false);
+ const p=pay(s);await post("billingSubmit",p);await post("billingSubmit",p);
+ assert.deepEqual(history().map(x=>x.kind),["invoice","reminder","payment","finance"]);
+ await run();assert.equal(history()[1].status,"suppressed");
+ await run();await run();await run();
+ assert.equal(log.length,3);assert.match(log[1][1].text,/Payment received/);assert.equal(log[2][0],"1@g.us");
+ assert.deepEqual(history().map(x=>x.status),["sent","suppressed","sent","sent"]);
+});
+test("Draft issue and changed consent, pause and ownership cannot leak messages",async()=>{
+ const {s,db,run,log,post,history}=await messaging();
+ const b=bill(s);b.next.status="Draft";await post("billSubmit",b);assert.equal(history().length,0);
+ const draft=db.db.prepare("SELECT id,updated_at FROM bills").get();
+ await post("billSubmit",{...bill(s),kind:"draft_issue",billId:draft.id,expectedUpdatedAt:draft.updated_at});
+ assert.equal(history().length,1);await run({paused:()=>true});await run({code:"EMP-0004"});
+ await run({session:null});assert.equal(history()[0].attempts,0);
+ db.db.exec("UPDATE projects SET phone_number_snapshot='01711111112'");
+ await run();assert.equal(log.length,0);assert.equal(history()[0].status,"suppressed");
+ assert.equal(db.db.prepare("SELECT whatsapp_updates_enabled e FROM projects").get().e,0);
+});
+test("Provider uncertainty cannot auto-resend. Safe registration failure retries and stale jobs expire",async()=>{
+ const {s,db,run,bot,sock,post,recover,history}=await messaging();
+ await post("billSubmit",bill(s));
+ const original=sock.onWhatsApp;
+ sock.onWhatsApp=async()=>{throw Error("Unavailable")};await run();assert.equal(history()[0].status,"pending");
+ db.db.exec("UPDATE wa_outbox SET next_try=0");sock.onWhatsApp=original;
+ let attempts=0;sock.sendMessage=async()=>{attempts++;throw Error("Unclear provider result")};
+ await run();await run();assert.equal(attempts,1);assert.equal(history()[0].status,"review");
+ await post("billSubmit",bill(s));
+ const poll=()=>bot(db,{action:"poll",phone:"8801711111111",code:"EMP-0002",sending:true,connected:true});
+ const jobs=await Promise.all([poll(),poll()]);assert.equal(jobs.filter(j=>j.job).length,1);
+ db.db.exec("UPDATE wa_outbox SET changed=0 WHERE status='reserved'");await recover(db);assert.equal(history()[1].status,"pending");
+});
+test("Only EMP-0004 may send a site visit and the photo includes the caption",async()=>{
+ const {run,send,sock,log,history,bot,db}=await messaging(),group="abcdefghijklmnopqrstu";
+ const visit={date,summary:"Synthetic visit",image:"/9j/QUJD",groupHash:createHash("sha256").update(group).digest("hex")};
+ await bot(db,{action:"poll",code:"EMP-0004",phone:"8801744444444",sending:true,connected:true,groupOK:true,groupHash:visit.groupHash});
+ assert.ok((await send("visit",visit)).queued);assert.equal((await send("visit",visit)).queued,false);
+ await run();assert.equal(log.length,0);assert.equal(history()[0].attempts,0);
+ sock.user.id="8801744444444:3@s.whatsapp.net";sock.groupGetInviteInfo=async()=>({id:"2@g.us"});
+ sock.groupFetchAllParticipating=async()=>({"2@g.us":{}});
+ await run({code:"EMP-0004",siteGroup:group});
+ assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");assert.match(log[0][1].caption,/Synthetic visit/);assert.equal(history()[0].payload,null);
+});
