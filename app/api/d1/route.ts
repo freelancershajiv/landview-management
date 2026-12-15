@@ -3,6 +3,7 @@ import {NextRequest,NextResponse,after} from "next/server";
 import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
 import {staffRefreshCookieAge,staffRenewAfter,staffRenewCookie} from "@/lib/staff-session-policy";
 import {liveWorkspace} from "@/lib/d1-workspace";
+import {signCertificateReference} from "@/lib/certificate-verification";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow","X-Landview-Data":"cloudflare-d1"};
@@ -31,6 +32,17 @@ export async function GET(r:NextRequest){
  const accessToken=sessionToken(r);
  if(!accessToken)return fail("Sign in to continue.",401);
  try{
+  if(r.nextUrl.searchParams.get("view")==="certificates"){
+   const result=await d1("myCertificates",{accessToken});
+   if(!Array.isArray(result?.certificates))throw Error("Incomplete certificate list.");
+   const certificates=result.certificates.map((row:{certificateId:string;type:string;category?:string;subject?:string;reference:string;status:string;issuedAt:string;signed:number})=>{
+    const {signed,...record}=row;
+    let verificationUrl="";
+    if(signed===1&&/^LVC-(?:EMP|INT|PRJ|BLD)-\d{8}-[A-Z0-9]{6}$/.test(record.certificateId))verificationUrl="/certificate/verify/"+encodeURIComponent(signCertificateReference(record.certificateId));
+    return {...record,verificationUrl};
+   });
+   return reply({success:true,data:{certificates}});
+  }
   const {user}=await d1("getUser",{accessToken});
   if(r.nextUrl.searchParams.get("view")==="workspace"){
    const data=user.finance?await liveWorkspace(accessToken,user.role==="admin"&&user.edit===true):await d1("portal",{accessToken});

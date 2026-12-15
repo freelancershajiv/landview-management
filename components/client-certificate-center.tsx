@@ -45,7 +45,7 @@ export default function ClientCertificateCenter({ projectId, refreshKey }: Props
 
   const load = useCallback(() => {
     const version = ++loadVersion.current.version;
-    return fetch("/api/certificate-portal", { cache: "no-store", credentials: "same-origin" }).then(async response => {
+    return fetch("/api/d1?view=certificates", { cache: "no-store", credentials: "same-origin" }).then(async response => {
       const json = await response.json();
       if (!response.ok || !json?.success) throw new Error(json?.error || "Could not load certificates.");
       if (!Array.isArray(json.data?.certificates)) throw new Error("The certificate service returned an incomplete response. Please retry.");

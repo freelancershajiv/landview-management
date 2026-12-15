@@ -59,6 +59,19 @@ async function identify(token,env,now){
  const finance=map["finance.view"]??(verified.role==="manager");
  return {...verified,finance,edit:false};
 }
+// Only explicit references to the authenticated owner are eligible. Never match by name.
+async function myCertificates(actor,db){
+ const fields="c.certificate_code AS certificateId,c.type,c.category,c.subject,c.reference,c.status,c.issued_at AS issuedAt,CASE WHEN length(c.verification_token)>0 THEN 1 ELSE 0 END AS signed";
+ let statement;
+ if(actor.role==="client"&&actor.projectId){
+  statement=db.prepare("SELECT "+fields+" FROM certificates c JOIN projects p ON upper(trim(c.reference))=upper(p.project_code) WHERE p.id=? AND lower(c.type) IN ('project','building') AND c.deleted_at IS NULL ORDER BY c.issued_at DESC,c.certificate_code LIMIT 501").bind(actor.projectId);
+ }else if(["employee","manager","admin"].includes(actor.role)&&/^EMP-\d{1,12}$/i.test(actor.employeeId||"")){
+  statement=db.prepare("SELECT "+fields+" FROM certificates c JOIN employees e ON upper(trim(c.reference))=upper(e.employee_code) WHERE e.employee_code=? AND e.status='Active' AND lower(c.type)='employee' AND c.deleted_at IS NULL ORDER BY c.issued_at DESC,c.certificate_code LIMIT 501").bind(actor.employeeId);
+ }else return {certificates:[]};
+ const result=await statement.all();
+ if(!result.success||result.results.length>500)throw Error("Incomplete certificate list.");
+ return {certificates:result.results};
+}
 async function portal(actor,db){
  if(actor.role==="employee"||actor.role==="manager"){
   const assigned=await db.prepare("SELECT p.project_code,p.project_name,p.lifecycle_phase FROM projects p JOIN project_employees a ON p.id=a.project_id JOIN employees e ON e.id=a.employee_id WHERE a.active=1 AND e.employee_code=? AND e.status='Active' ORDER BY p.project_code").bind(actor.employeeId).all();
@@ -197,6 +210,7 @@ export async function dispatch(env,input,preview,now){
  if(!actor)return fail(401,"Please sign in again.");
  if(action==="getUser")return ok({user:actor,authenticated:true});
  if(action==="portal")return ok(await portal(actor,db));
+ if(action==="myCertificates")return ok(await myCertificates(actor,db));
  if(!actor.finance)return fail(403,"Billing access required.");
  if(action==="snapshot")return ok(await readInvoiceSnapshot({INTEGRATION_DB:db},true));
  if(action==="billingDocument"){
