@@ -30,6 +30,7 @@ import "../button-contrast-authority.css";
 import "../admin/admin-mobile-v5.css";
 // Final centralized private UI theme and control contract after all legacy/mobile layers.
 import "../private-theme.css";
+import "../erp8-workspace.css";
 import "./mobile-record-tables.css";
 import "./sidebar-collapse.css";
 

@@ -359,7 +359,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
         <button type="button" className="lv-desktop-sidebar-toggle" aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} aria-controls="admin-mobile-navigation" aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Show navigation sidebar" : "Hide navigation sidebar"} onClick={() => setDesktopSidebarCollapsed(!sidebarCollapsed)}><span aria-hidden="true">☰</span></button>
         <button type="button" ref={menuButtonRef} className="mobile-menu tmg-mobile-menu" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} aria-controls="admin-mobile-navigation" onClick={(event) => { event.stopPropagation(); setMobileFindOpen(false); setMobileOpen((value) => !value); }}>{mobileOpen ? "×" : "☰"}</button>
         <Link href="/admin" className="lv-mobile-brand" onClick={() => { setMobileFindOpen(false); setMobileOpen(false); }} aria-label="LAND VIEW Management dashboard">
-          <strong>LAND VIEW</strong><small>MANAGEMENT</small>
+          <img className="lv8-mobile-logo" src="/land-view-logo.svg" alt="" width={30} height={30} /><span><strong>LAND VIEW</strong><small>MANAGEMENT</small></span>
         </Link>
         <div className="global-search" role="search">
           <span aria-hidden="true">⌕</span>
@@ -396,7 +396,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
         </div>
         <Link href="/admin" className="sidebar-brand" onClick={() => setMobileOpen(false)}>
           <img src="/land-view-logo.svg" alt="LAND VIEW logo" />
-          <span><strong>LAND VIEW</strong><small>MANAGEMENT SYSTEM</small></span>
+          <span><strong>LAND VIEW</strong><small>Architects &amp; Engineers</small></span>
         </Link>
 
         <div className="primary-nav-inner">

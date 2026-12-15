@@ -1,0 +1,78 @@
+/* ERP 8.0 — screen-only workspace design. No print, API, role or data changes. */
+@media screen {
+  :is(.portal-admin,.portal-employee,.lv-client-shell) {
+    --lv8-forest:#15392e; --lv8-emerald:#17694f; --lv8-gold:#c7a16c;
+    --lv8-chrome:#edf6f0; --lv8-chrome-muted:#b8d5c7; --lv8-chrome-active:#2d5f4d;
+  }
+  html[data-theme="dark"] :is(.portal-admin,.portal-employee,.lv-client-shell) {
+    --lv8-forest:#102d25; --lv8-chrome-active:#295545;
+  }
+  :is(.portal-admin .primary-nav,.portal-employee .employee-sidebar,.lv-client-shell .lv-client-side) {
+    background:var(--lv8-forest)!important; border-color:rgba(255,255,255,.12)!important; box-shadow:none!important;
+  }
+  :is(.portal-admin .primary-nav,.portal-employee .employee-sidebar,.lv-client-shell .lv-client-side)
+    :is(.sidebar-brand,.employee-brand,.lv-client-brand,.sidebar-footer-account,.employee-profile,.lv-client-foot) {
+    color:var(--lv8-chrome)!important; background:transparent!important;
+  }
+  :is(.portal-admin .primary-nav,.portal-employee .employee-sidebar,.lv-client-shell .lv-client-side)
+    :is(.sidebar-brand,.employee-brand,.lv-client-brand,.sidebar-footer-account,.employee-profile)
+    :is(strong,small) { color:var(--lv8-chrome)!important; }
+  :is(.portal-admin .primary-nav,.portal-employee .employee-sidebar,.lv-client-shell .lv-client-side)
+    :is(.sidebar-brand,.employee-brand,.lv-client-brand) img {
+      object-fit:contain; background:#fff!important; padding:4px; border-radius:7px; box-sizing:border-box;
+  }
+  :is(.portal-admin .primary-nav .lv-nav-direct,.portal-admin .primary-nav .lv-nav-group-button,.portal-admin .primary-nav .lv-nav-children a,.portal-employee .employee-nav-button,.lv-client-shell .lv-client-nav a) {
+    color:var(--lv8-chrome)!important; background:transparent!important; box-shadow:none!important;
+    border-color:transparent!important; font-weight:600!important;
+  }
+  :is(.portal-admin .primary-nav .lv-nav-direct,.portal-admin .primary-nav .lv-nav-group-button,.portal-admin .primary-nav .lv-nav-children a,.portal-employee .employee-nav-button,.lv-client-shell .lv-client-nav a)
+    :is(.nav-icon,.navIcon,.lv-nav-chevron) { color:var(--lv8-chrome-muted)!important; }
+  :is(.portal-admin .primary-nav .lv-nav-direct,.portal-admin .primary-nav .lv-nav-group-button,.portal-admin .primary-nav .lv-nav-children a,.portal-employee .employee-nav-button,.lv-client-shell .lv-client-nav a):is(.active,[aria-current],:hover) {
+    background:var(--lv8-chrome-active)!important; color:#fff!important; border-color:rgba(255,255,255,.12)!important;
+  }
+  .portal-employee .employee-nav-label {color:var(--lv8-chrome-muted)!important}
+  .lv-client-shell .lv-client-side .lv-client-help {background:rgba(255,255,255,.06)!important;color:var(--lv8-chrome)!important;border-color:rgba(255,255,255,.15)!important}
+  .lv-client-shell .lv-client-side .lv-client-help p {color:var(--lv8-chrome-muted)!important}
+  .lv-client-shell .lv-client-side .lv-client-help a {background:var(--lv8-chrome-active)!important;color:#fff!important}
+  .lv8-mobile-logo {object-fit:contain;flex:none;background:#fff;padding:3px;border-radius:5px}
+  .portal-admin .lv-mobile-brand {gap:7px}
+  .lv8-dashboard-brand {display:flex;align-items:center;gap:10px;margin:0 0 14px;min-width:0}
+  .lv8-dashboard-brand img {display:block;width:36px;height:36px;object-fit:contain;background:#fff;border-radius:7px;padding:4px;flex:none}
+  .lv8-dashboard-brand strong {display:block;font-size:13px;line-height:1.2;letter-spacing:.13em;font-weight:800;color:inherit}
+  .lv8-dashboard-brand small {display:block;font-size:11px;line-height:1.4;letter-spacing:0;color:inherit;opacity:.86;margin-top:2px}
+  .portal-admin .lv-clean-dashboard .lv-clean-head {align-items:center}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi {min-width:0;min-height:108px;padding:14px 14px 14px 55px;border-radius:10px!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi-icon {width:32px;height:32px;left:13px;top:14px;border-radius:8px}
+  .portal-admin .lv-clean-dashboard .lv-clean-kpi strong {font-size:clamp(17px,1.6vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .portal-admin .lv-clean-dashboard :is(.lv-clean-kpi span,.lv-clean-kpi small,.lv-clean-link,.lv-activity-copy strong,.lv-project-copy strong,.lv-priority-copy strong) {font-size:12px!important;line-height:1.4}
+  .portal-admin .lv-clean-dashboard :is(.lv-activity-copy small,.lv-project-copy small,.lv-priority-copy small,.lv-activity-date,.lv-chart-label,.lv-chart-legend) {font-size:11px!important}
+  .portal-admin .lv-clean-dashboard .lv-clean-card {min-width:0;border-radius:10px!important}
+  .portal-admin .lv-clean-dashboard .lv8-management-overview {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+  .lv8-stage-list {display:grid;gap:14px;padding:18px;min-width:0}
+  .lv8-stage-row>div:first-child {display:flex;gap:12px;justify-content:space-between;font-size:12px;text-transform:capitalize}
+  .lv8-stage-track {height:7px;background:var(--lv-surface-subtle);border-radius:99px;margin-top:6px;overflow:hidden}
+  .lv8-stage-track span {display:block;height:100%;background:var(--lv8-emerald);border-radius:inherit}
+  .portal-admin .lv-clean-dashboard .lv-chart-bar:not(.expense),.portal-admin .lv-clean-dashboard .lv-chart-legend i:not(.exp) {background:var(--lv8-emerald)!important}
+  /* Expense remains a distinct semantic series; it is not relabeled as billing. */
+  .portal-employee #employee-dashboard .employee-command-header {
+    background:var(--lv8-forest)!important;color:var(--lv8-chrome)!important;border-color:transparent!important;box-shadow:none!important;border-radius:12px!important;
+  }
+  .portal-employee #employee-dashboard .employee-command-header :is(h1,h1 span,.lv8-dashboard-brand strong,.lv8-dashboard-brand small) {color:var(--lv8-chrome)!important}
+  .portal-employee #employee-dashboard .employee-command-header :is([class*="timestamp"]) {color:var(--lv8-chrome-muted)!important}
+  .portal-employee #employee-dashboard .employee-command-header:after {content:none}
+  .portal-employee #employee-dashboard .ec-summary-card {
+    background:var(--lv-surface-panel)!important;border:1px solid var(--lv-border-default)!important;border-radius:10px!important;box-shadow:none!important;
+  }
+  .portal-employee #employee-dashboard .ec-summary-metrics .ec-summary-card {min-height:106px!important;padding:16px!important;gap:10px!important;min-width:0}
+  .portal-employee #employee-dashboard .ec-summary-metrics {grid-template-columns:repeat(4,minmax(0,1fr))}
+  @media(max-width:1000px) {
+    .portal-admin .lv-clean-dashboard .lv8-management-overview {grid-template-columns:minmax(0,1fr)}
+    .portal-employee #employee-dashboard .ec-summary-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:760px) {
+    .portal-admin .lv-clean-dashboard .lv-clean-head {align-items:flex-start}
+    .portal-admin .lv-clean-dashboard .lv-clean-kpi {padding:12px!important}
+    .portal-admin .lv-clean-dashboard .lv-clean-kpi-icon {position:static;margin-bottom:5px}
+    .lv8-dashboard-brand {margin-bottom:10px}
+  }
+}

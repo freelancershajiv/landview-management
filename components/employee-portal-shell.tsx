@@ -94,9 +94,9 @@ export default function EmployeePortalShell() {
 
     <div className="employee-workspace-body">
       {active === "dashboard" && <div className="employee-dashboard-stack">
+        <EmployeeCommandCenter view="dashboard" />
         <EmployeeSiteVisitAssignments showRecordButton />
         <EmployeeWhatsAppConnect />
-        <EmployeeCommandCenter view="dashboard" />
       </div>}
       {active === "visits" && <EmployeeSiteVisitAssignments />}
       {active === "visits" && <EmployeeProjectStageStrip visitMode />}

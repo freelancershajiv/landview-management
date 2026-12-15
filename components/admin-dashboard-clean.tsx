@@ -1,5 +1,7 @@
 "use client";
 
+import DashboardBrand from "@/components/dashboard-brand";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -237,7 +239,7 @@ export default function AdminDashboardClean() {
     `}</style>
 
     <div className="lv-clean-head">
-      <div><h1>Dashboard</h1><p>Welcome back, {userName}. Here&apos;s what is happening across LAND VIEW today. · Updated {refreshTime}</p></div>
+      <div><DashboardBrand workspace="Management workspace" /><h1>Business overview</h1><p>Welcome back, {userName}. Here&apos;s what is happening across LAND VIEW today. · Updated {refreshTime}</p></div>
       <div className="lv-clean-head-actions"><button type="button" className="lv-clean-btn" data-lv-button="secondary" disabled={loading} aria-busy={loading} onClick={() => void load()}>{loading ? "Refreshing..." : "Refresh"}</button><Link className="lv-clean-btn primary" data-lv-button="primary" href="/admin/projects/new">+ New Project</Link></div>
     </div>
 
@@ -257,13 +259,19 @@ export default function AdminDashboardClean() {
         <article className="lv-clean-kpi expense"><div className="lv-clean-kpi-icon">▤</div><span>This Month Expenses</span><strong>{series.length ? money(latestMonth.expenses) : "—"}</strong><small><b>{money(brief?.finance?.spent)}</b> spent today</small></article>
       </section>
 
-      <section>
+      <section className="lv8-management-overview">
         <article className="lv-clean-card">
           <div className="lv-clean-card-head"><div className="lv-clean-title"><i>▥</i><h2>Finance Summary</h2></div><Link className="lv-clean-link" href="/admin/accounts">View Report</Link></div>
           <div className="lv-finance-body">
             <div className="lv-finance-summary"><div><strong>{balance?.totalIncome != null ? money(balance.totalIncome) : "—"}</strong><span>Total Income</span></div><div><strong>{balance?.totalExpenses != null ? money(balance.totalExpenses) : "—"}</strong><span>Total Expenses</span></div></div>
             <div className="lv-chart">{series.slice(-6).map((item, index) => <div className="lv-chart-group" key={item.key || index}><div className="lv-chart-bar" style={{height:`${Math.max(3,(num(item.income)/chartMax)*100)}%`}}/><div className="lv-chart-bar expense" style={{height:`${Math.max(3,(num(item.expenses)/chartMax)*100)}%`}}/><span className="lv-chart-label">{item.label || item.key}</span></div>)}</div>
             <div className="lv-chart-legend"><span><i/>Income</span><span><i className="exp"/>Expenses</span></div>
+          </div>
+        </article>
+        <article className="lv-clean-card">
+          <div className="lv-clean-card-head"><div className="lv-clean-title"><i aria-hidden="true">◎</i><h2>Project stages</h2></div><Link className="lv-clean-link" href="/admin/projects">View projects</Link></div>
+          <div className="lv8-stage-list">
+            {Object.entries(counts).length ? Object.entries(counts).map(([label, value]) => <div key={label} className="lv8-stage-row"><div><span>{label.replace(/[_-]/g, " ")}</span><strong>{num(value).toLocaleString("en-BD")}</strong></div><div className="lv8-stage-track" aria-hidden="true"><span style={{width:`${Math.max(0, Math.min(100, num(value) / Math.max(1, ...Object.values(counts).map(num)) * 100))}%`}} /></div></div>) : <p className="lv-empty">Project stage counts unavailable.</p>}
           </div>
         </article>
       </section>
