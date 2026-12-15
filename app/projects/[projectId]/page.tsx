@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     alternates: { canonical },
     openGraph: {
-      title: `${title} | LAND VIEW Engineers & Architects`,
+      title: `${title} | LAND VIEW Architects & Engineers`,
       description,
       url: `https://www.landview.com.bd${canonical}`,
       type: "article",

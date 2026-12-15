@@ -14,12 +14,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/case-studies" },
   openGraph: {
     title: "LAND VIEW Project Case Studies",
-    description: "Selected architecture and engineering work from LAND VIEW Engineers & Architects.",
+    description: "Selected architecture and engineering work from LAND VIEW Architects & Engineers.",
     url: `${siteUrl}/case-studies`,
   },
   twitter: {
     title: "LAND VIEW Project Case Studies",
-    description: "Selected architecture and engineering work from LAND VIEW Engineers & Architects.",
+    description: "Selected architecture and engineering work from LAND VIEW Architects & Engineers.",
   },
 };
 

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: `${siteUrl}/feni` },
   openGraph: {
     title: "Architectural Design & Structural Engineering in Feni | LAND VIEW",
-    description: "Visit or contact LAND VIEW Engineers & Architects in Feni Sadar for architecture and engineering consultancy.",
+    description: "Visit or contact LAND VIEW Architects & Engineers in Feni Sadar for architecture and engineering consultancy.",
     url: `${siteUrl}/feni`,
     siteName: business.name,
     locale: "en_BD",
@@ -42,7 +42,7 @@ export default function FeniOfficePage() {
         "@type": "WebPage",
         "@id": `${siteUrl}/feni#webpage`,
         url: `${siteUrl}/feni`,
-        name: "LAND VIEW Engineers & Architects in Feni",
+        name: `${business.name} in Feni`,
         inLanguage: "en-BD",
         about: { "@id": `${siteUrl}/#organization` },
       },
@@ -63,7 +63,7 @@ export default function FeniOfficePage() {
     <section className="feni-hero"><div className="feni-wrap">
       <span className="feni-kicker">FENI SADAR · BANGLADESH</span>
       <h1>Architectural design &amp; structural engineering in Feni.</h1>
-      <p>LAND VIEW Engineers &amp; Architects is based in Feni Sadar. We coordinate architectural design, structural engineering and related technical services for residential and commercial building projects, with project scope agreed according to the site, requirements and required level of site involvement.</p>
+      <p>{business.name} is based in Feni Sadar. We coordinate architectural design, structural engineering and related technical services for residential and commercial building projects, with project scope agreed according to the site, requirements and required level of site involvement.</p>
       <div className="feni-actions"><Link className="feni-btn feni-primary" href="/contact">Contact the Feni office</Link><a className="feni-btn feni-outline" href={business.mapUrl} rel="noopener noreferrer">Open map location ↗</a><Link className="feni-btn feni-outline" href="/bn">বাংলা</Link></div>
     </div></section>
 

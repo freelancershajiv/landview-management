@@ -13,7 +13,7 @@ export const banglaPublicCopy: Record<string,string> = {
   "Design · Interior · Development": "ডিজাইন · ইন্টেরিয়র · ডেভেলপমেন্ট",
   "Architectural & Structural Design Consultancy in Feni": "ফেনিতে আর্কিটেকচার ও স্ট্রাকচারাল ডিজাইন কনসালটেন্সি",
   "FENI, BANGLADESH": "ফেনি, বাংলাদেশ",
-  "LAND VIEW ENGINEERS & ARCHITECTS": "ল্যান্ড ভিউ ইঞ্জিনিয়ার্স অ্যান্ড আর্কিটেক্টস",
+  "LAND VIEW ARCHITECTS & ENGINEERS": "ল্যান্ড ভিউ আর্কিটেক্টস অ্যান্ড ইঞ্জিনিয়ার্স",
   "Start Your Project": "আপনার প্রকল্প শুরু করুন",
   "Explore Projects": "প্রকল্প দেখুন",
   "Project Map": "প্রকল্পের মানচিত্র",

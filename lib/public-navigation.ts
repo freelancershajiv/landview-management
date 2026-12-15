@@ -13,11 +13,13 @@ export const footerGroups = [
   { en: "The Firm", bn: "প্রতিষ্ঠান", links: [
     about,
     team,
+    { href: "/feni", en: "Feni Office", bn: "ফেনী অফিস" },
     { href: "/accreditations", en: "Licenses & Credentials", bn: "লাইসেন্স ও স্বীকৃতি" },
   ] },
   { en: "Our Work", bn: "আমাদের কাজ", links: [
     services, projects,
     { href: "/case-studies", en: "Case Studies", bn: "প্রকল্প পর্যালোচনা" },
+    { href: "/guides/building-design-feni", en: "Building Planning Guide", bn: "ভবন পরিকল্পনা নির্দেশিকা" },
     projectMap,
   ] },
 ];

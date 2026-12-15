@@ -19,10 +19,10 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_BD",
     url: siteUrl,
-    siteName: "LAND VIEW Engineers & Architects",
+    siteName: "LAND VIEW Architects & Engineers",
     title: "Architects & Structural Engineers in Feni | LAND VIEW",
     description: "Feni-based architects and structural engineering consultancy for residential and commercial building design in Feni and across Bangladesh.",
-    images: [{ url: "/land-view-logo.png", alt: "LAND VIEW Engineers & Architects" }],
+    images: [{ url: "/land-view-logo.png", alt: "LAND VIEW Architects & Engineers" }],
   },
   twitter: {
     card: "summary_large_image",

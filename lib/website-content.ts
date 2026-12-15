@@ -1,3 +1,5 @@
+import { publicBusinessName } from "./site-info";
+
 export type WebsiteSectionKey = "stats" | "services" | "featuredProjects" | "map" | "process" | "whyUs" | "clientPortal" | "testimonials" | "team" | "faq" | "contact";
 export type WebsiteStatSource = "projects" | "active" | "mapped" | "districts" | "custom";
 
@@ -32,7 +34,7 @@ export type WebsiteContentSettings = {
 
 export const defaultWebsiteContent: WebsiteContentSettings = {
   general: {
-    businessName: "LAND VIEW Engineers & Architects",
+    businessName: publicBusinessName,
     alternateName: "LAND VIEW",
     email: "landviewcivil@gmail.com",
     engineeringPhone: "+8801408080400",
@@ -42,7 +44,7 @@ export const defaultWebsiteContent: WebsiteContentSettings = {
     mapsUrl: "https://maps.app.goo.gl/oCLmqzJFdiDbngu36",
   },
   homepage: {
-    eyebrow: "LAND VIEW ENGINEERS & ARCHITECTS",
+    eyebrow: publicBusinessName.toUpperCase(),
     titleLine1: "Design. Engineering.",
     titleAccent: "Approval. Supervision.",
     intro: "LAND VIEW is a Feni-based architectural and structural design consultancy serving residential and commercial building projects across Bangladesh. Our coordinated services include building planning, engineering design, 3D visualization, approval support, estimates and site supervision.",
@@ -85,6 +87,11 @@ function str(value: unknown, fallback: string, max = 1800) {
   const out = String(value ?? "").trim().slice(0, max);
   return out || fallback;
 }
+// Upgrade the known legacy spelling without changing custom settings.
+function currentBrand(value: unknown, fallback: string, max: number) {
+  const text = str(value, fallback, max);
+  return /^LAND VIEW ENGINEERS\s*&\s*ARCHITECTS$/i.test(text) ? fallback : text;
+}
 function bool(value: unknown, fallback: boolean) { return typeof value === "boolean" ? value : fallback; }
 function number(value: unknown, fallback: number) { const n = Number(value); return Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.trunc(n))) : fallback; }
 
@@ -102,13 +109,13 @@ export function normalizeWebsiteContent(input: unknown): WebsiteContentSettings 
   const faqRaw = Array.isArray(raw.faq) ? raw.faq : d.faq;
   return {
     general: {
-      businessName: str(g.businessName, d.general.businessName, 160), alternateName: str(g.alternateName, d.general.alternateName, 80),
+      businessName: currentBrand(g.businessName, d.general.businessName, 160), alternateName: str(g.alternateName, d.general.alternateName, 80),
       email: str(g.email, d.general.email, 180), engineeringPhone: str(g.engineeringPhone, d.general.engineeringPhone, 40),
       architecturePhone: str(g.architecturePhone, d.general.architecturePhone, 40), whatsappPhone: str(g.whatsappPhone, d.general.whatsappPhone, 40).replace(/[^0-9]/g, "") || d.general.whatsappPhone,
       officeAddress: str(g.officeAddress, d.general.officeAddress, 400), mapsUrl: str(g.mapsUrl, d.general.mapsUrl, 500),
     },
     homepage: {
-      eyebrow: str(h.eyebrow, d.homepage.eyebrow, 120), titleLine1: str(h.titleLine1, d.homepage.titleLine1, 120), titleAccent: str(h.titleAccent, d.homepage.titleAccent, 120),
+      eyebrow: currentBrand(h.eyebrow, d.homepage.eyebrow, 120), titleLine1: str(h.titleLine1, d.homepage.titleLine1, 120), titleAccent: str(h.titleAccent, d.homepage.titleAccent, 120),
       intro: str(h.intro, d.homepage.intro, 700), primaryCtaLabel: str(h.primaryCtaLabel, d.homepage.primaryCtaLabel, 80), primaryCtaHref: str(h.primaryCtaHref, d.homepage.primaryCtaHref, 300),
       secondaryCtaLabel: str(h.secondaryCtaLabel, d.homepage.secondaryCtaLabel, 80), secondaryCtaHref: str(h.secondaryCtaHref, d.homepage.secondaryCtaHref, 300), sections,
     },
