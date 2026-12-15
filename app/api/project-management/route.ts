@@ -131,7 +131,8 @@ async function applyProjectIdentity(payload: any) {
 }
 
 export async function GET(request: NextRequest) {
-  const legacyResponse = await legacyGET(request);
+  let requestLedger: Row[] | undefined;
+  const legacyResponse = await legacyGET(request, rows => { requestLedger = rows; });
   let payload: any;
   try {
     payload = await legacyResponse.json();
@@ -146,7 +147,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(payload, { status: legacyResponse.status, headers: jsonHeaders });
   }
 
-  const rows = await selectRows("project_management_ledger", {
+  // Use the original untransformed rows, including historical deliveries,
+  // not the legacy cash-entry projection that excludes them.
+  const rows = requestLedger ?? await selectRows("project_management_ledger", {
     filters: { project_id: selected.id },
     order: "entry_date:asc",
     limit: 10000,
