@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { knowledgeArticles, knowledgePath } from "@/lib/knowledge-articles";
 import { publicServices } from "@/lib/public-services";
 import { DEVELOPER_PROFILE_PATH } from "@/lib/developer-credit";
 
@@ -19,6 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/guides/building-design-feni`, changeFrequency: "monthly", priority: 0.75 },
     { url: `${baseUrl}/services`, changeFrequency: "monthly", priority: 0.9 },
     ...serviceEntries,
+    ...(["en", "bn"] as const).flatMap(locale => [knowledgePath(undefined, locale), ...knowledgeArticles.map(article => knowledgePath(article.slug, locale))].map(path => ({url: `${baseUrl}${path}`, changeFrequency: "monthly" as const, priority: 0.75}))),
     { url: `${baseUrl}/contact`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${baseUrl}/accreditations`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${baseUrl}/team`, changeFrequency: "monthly", priority: 0.75 },

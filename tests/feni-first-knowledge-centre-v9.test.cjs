@@ -1,0 +1,8 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),ts=require("typescript");
+const source=fs.readFileSync("lib/knowledge-articles.ts","utf8");
+const moduleObj={exports:{}};
+new Function("module","exports",ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(moduleObj,moduleObj.exports);
+const {knowledgeArticles,knowledgePath,getKnowledgeArticle}=moduleObj.exports;
+test("knowledge centre has six unique bilingual guides",()=>{assert.equal(knowledgeArticles.length,6);assert.equal(new Set(knowledgeArticles.map(a=>a.slug)).size,6);for(const a of knowledgeArticles){assert.match(a.slug,/^[a-z0-9-]+$/);assert.ok(a.en.sections.length>=3);assert.equal(a.en.sections.length,a.bn.sections.length);assert.match(a.bn.title,/[\u0980-\u09ff]/);assert.equal(getKnowledgeArticle(a.slug),a);assert.equal(knowledgePath(a.slug,"bn"),"/bn/guides/"+a.slug);}});
+test("unknown knowledge slug has no article",()=>assert.equal(getKnowledgeArticle("unknown"),undefined));
+test("localized canonical pages and discoverable sitemap",()=>{const hub=fs.readFileSync("app/guides/page.tsx","utf8"),article=fs.readFileSync("app/guides/[slug]/page.tsx","utf8"),sitemap=fs.readFileSync("app/sitemap.ts","utf8"),nav=fs.readFileSync("lib/public-navigation.ts","utf8");for(const page of [hub,article]){assert.match(page,/canonical:url/);assert.match(page,/"bn-BD"/);assert.match(page,/"en-BD"/);assert.match(page,/jsonLd\(schema\)/);}assert.match(article,/if\(!article\)notFound\(\)/);assert.match(sitemap,/knowledgeArticles.map/);assert.match(nav,/href: "\/guides", en: "Knowledge Centre"/);});
