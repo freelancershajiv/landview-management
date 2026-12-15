@@ -164,3 +164,26 @@ test("Only EMP-0004 may send a site visit and the photo includes the caption",as
  await run({code:"EMP-0004",siteGroup:group});
  assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");assert.match(log[0][1].caption,/Synthetic visit/);assert.equal(history()[0].payload,null);
 });
+
+
+test("Project cheque clearing queues once and delivers only to the configured project group",async()=>{
+ const {s,db,run,sock,log,history}=await messaging();
+ const cols=new Set(db.db.prepare("PRAGMA table_info(projects)").all().map(x=>x.name));
+ if(!cols.has("whatsapp_group_updates_enabled"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_updates_enabled INTEGER DEFAULT 0");
+ if(!cols.has("whatsapp_group_target"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_target TEXT");
+ db.db.exec("UPDATE projects SET whatsapp_group_updates_enabled=1,whatsapp_group_target='name:FENI HOME'");
+ db.db.exec("CREATE TABLE IF NOT EXISTS project_management_ledger(id TEXT PRIMARY KEY,project_id TEXT,serial_no TEXT,entry_date TEXT,details TEXT,category TEXT,debit TEXT,credit TEXT,cheque_status TEXT,approval_status TEXT,updated_by TEXT,created_by TEXT)");
+ db.db.exec(readFileSync("cloudflare/production/project-management-whatsapp.sql","utf8"));
+ const id=randomUUID();
+ db.db.prepare("INSERT INTO project_management_ledger(id,project_id,serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(id,s.projectId,"1408",date,"Fixture cheque","Cheque","200000","0","on_hold","approved","test");
+ assert.equal(history().length,1);
+ db.db.prepare("UPDATE project_management_ledger SET cheque_status='cashed' WHERE id=?").run(id);
+ db.db.prepare("UPDATE project_management_ledger SET cheque_status='cashed' WHERE id=?").run(id);
+ assert.equal(history().length,2);
+ sock.groupFetchAllParticipating=async()=>({"2@g.us":{subject:"Feni Home"},"3@g.us":{subject:"Other Group"}});
+ await run({code:"EMP-0004"});assert.equal(log.length,0);
+ await run({readiness:{groupOK:false}});assert.equal(history()[0].status,"suppressed");
+ await run({readiness:{groupOK:false}});assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");
+ assert.match(log[0][1].text,/Cheque cashed/);assert.match(log[0][1].text,/200,000.00/);
+ assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
+});
