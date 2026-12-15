@@ -188,7 +188,7 @@ export async function GET(request: NextRequest) {
       };
     });
     return json({ success: true, data: {
-      projectCode, invoices, allocations: allocationRows, payments,
+      projectCode, invoices, allocations: allocationRows, payments, correctionsEnabled: false,
       requests: correctionRequests(audit), ledgerAvailable: ledgerRows.available,
       summary: {
         invoiceCount: invoices.length, allocatedAmount: ctx.authority.invoices.reduce((sum, invoice) => sum + invoice.allocated, 0),
