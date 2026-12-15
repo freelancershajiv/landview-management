@@ -52,7 +52,9 @@ export default function InvoiceCenterPage({preview}:{preview?:Preview}={}) {
 }
 
 function InvoiceCenter({preview}:{preview?:Preview}) {
-  const query = useSearchParams().get("q") || "";
+  const params=useSearchParams();
+  const query = params.get("q") || "";
+  const categoryLink=billCategories.find(c=>c.key===params.get("category"))?.key||"all";
   const [liveReport, setReport] = useState<InvoiceCenterReport | null>(null);
   const report=preview?.report??liveReport;
   const [liveLoading, setLoading] = useState(true);
@@ -72,11 +74,11 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
   useEffect(() => {
     setSearch(query);
     setStatus("all");
-    setCategory("all");
+    setCategory(categoryLink);
     setFromDate("");
     setToDate("");
     setOnlyProjectDue(false);
-  }, [query]);
+  }, [query,categoryLink]);
 
   useEffect(() => {
     if(preview)return;
@@ -176,7 +178,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           </select></label>
         </div>
         <details className="ic-filters">
-          <summary>More filters{(category !== "all" || fromDate || toDate || onlyProjectDue) && " (active)"}</summary>
+          <summary>{category!=="all"?(billCategories.find(c=>c.key===category)?.label||category)+" · ":""}More filters{(category !== "all" || fromDate || toDate || onlyProjectDue) && " (active)"}</summary>
           <div className="ic-filterbar">
           <label>Category<select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All categories</option>{categories.map((name) => <option key={name} value={name}>{billCategories.find(c=>c.key===name)?.label||name}</option>)}

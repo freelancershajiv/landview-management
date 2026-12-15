@@ -120,6 +120,10 @@ export default function PublicPortfolioPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [draft, setDraft] = useState<PortfolioProject | null>(null);
   const [query, setQuery] = useState("");
+  useEffect(()=>{
+    const code=new URLSearchParams(location.search).get("project");
+    if(code&&/^LV-\d+$/.test(code)){setFilter("all");setQuery(code);}
+  },[]);
   const [filter, setFilter] = useState<Filter>("needs-attention");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

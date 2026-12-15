@@ -237,6 +237,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (action !== "setprojectphase" && action !== "advanceproject") throw new Error("Unsupported lifecycle action.");
+    if (input.expectedVersion!==undefined && (!input.expectedVersion || input.expectedVersion!==project.updated_at))
+      return json({success:false,error:"This project changed. Refresh before changing the stage."},409);
     const requested = action === "advanceproject" ? nextProjectLifecyclePhase(project.lifecycle_phase) : text(input.phase, 120);
     if (!isProjectLifecyclePhase(requested)) throw new Error("Choose a valid project lifecycle phase.");
     const phase = requested as ProjectLifecyclePhase;
@@ -247,7 +249,9 @@ export async function POST(request: NextRequest) {
       if (pending.length) throw new Error(`Complete the handover checklist first: ${pending.join(", ")}.`);
     }
     const changes = { ...projectStageUpdates(phase), lifecycle_phase: phase, lifecycle_changed_at: now, lifecycle_changed_by: actor || null, updated_at: now };
-    const updated = await updateRows("projects", { project_code: projectId }, changes); const after = updated[0] || { ...project, ...changes };
+    const updated = await updateRows("projects", {project_code:projectId,updated_at:project.updated_at??null}, changes);
+    if(updated.length!==1||updated[0].lifecycle_phase!==phase)return json({success:false,error:"Stage change not confirmed. Refresh and review the current stage."},409);
+    const after = updated[0];
     const fromPhase = text(project.lifecycle_phase) || null; const fromIndex = PROJECT_LIFECYCLE_PHASES.indexOf(fromPhase as ProjectLifecyclePhase); const toIndex = PROJECT_LIFECYCLE_PHASES.indexOf(phase);
     await insertRows("project_lifecycle_transitions", {
       project_id: project.id, project_code: projectId, from_phase: fromPhase, to_phase: phase,
