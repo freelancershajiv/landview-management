@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useState,useEffect} from "react";
-import {refreshBrowserSession,signOutBrowserSession} from "@/lib/staff-session-client";
+import {refreshBrowserSession,signOutBrowserSession,withStaffSessionLock} from "@/lib/staff-session-client";
 import InvoiceCenter from "@/components/billing-invoice-center";
 import Reports from "@/components/billing-financial-reports";
 import Notifications from "@/components/d1-notifications";
@@ -28,7 +28,7 @@ function Login({load,live}:{load:()=>Promise<void>,live:boolean}){
   try{
    if(mode==="change"&&input.newPassword!==input.confirm)throw Error("Passwords do not match.");
    const action=mode==="change"?"changePassword":mode==="client"?"clientLogin":"signIn";
-   await send(action,input);form.reset();
+   await withStaffSessionLock(()=>send(action,input));form.reset();
    if(mode==="change"){switchTo("staff");setNotice("Password changed. Sign in with your new password.");}
    else await load();
   }catch(e){if((e as {status?:number}).status===409){setMode("change");setError("Please set a new password before signing in.");}else setError(e instanceof Error?e.message:"Sign-in failed.");}
@@ -69,7 +69,9 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
  const load=useCallback(async()=>{
   setError("");setBusy(true);
   try{
-   const read=()=>fetch(api+"?view=workspace",{cache:"no-store"});
+   // Embedded editors already load their own scoped data; reports need a full snapshot.
+   const scopedEditor=embedded==="bill"||embedded==="payment"||embedded==="relief"||embedded==="directory";
+   const read=()=>fetch(api+(scopedEditor?"":"?view=workspace"),{cache:"no-store"});
    let r=await read();
    if(r.status===401){
     const refreshed=await refreshBrowserSession();
@@ -77,14 +79,22 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
     if(!refreshed.ok)throw Error("Session validation temporarily unavailable. Retry.");
     r=await read();
    }
-   const j=await r.json();
+   let j=await r.json();
+   if(!r.ok||!j?.success||!j.user)throw Error(j?.error||"Workspace unavailable.");
+   if(scopedEditor&&j.user.finance){
+    // Authoritative identity controls visibility; existing APIs enforce edit permissions.
+    j={...j,data:{}};
+   }else if(scopedEditor){
+    r=await fetch(api+"?view=workspace",{cache:"no-store"});
+    j=await r.json();
+   }
    if(!r.ok||!j?.success||!j.data||!j.user)throw Error(j?.error||"Workspace unavailable.");
    if(["admin","manager"].includes(j.user.role)&&!new URLSearchParams(location.search).has("tab")&&location.pathname==="/billing"){
     window.location.replace("/admin");return;
    }
    setUser(j.user);setData(j.data);
   }catch(e){setError(e instanceof Error?e.message:"Workspace unavailable.");}finally{setBusy(false);}
- },[]);
+ },[embedded]);
  useEffect(()=>{setTab(new URLSearchParams(location.search).get("tab")||"invoices");if(live)void load();else setBusy(false);},[load,live]);
  useEffect(()=>{
   if(!user||embedded)return;

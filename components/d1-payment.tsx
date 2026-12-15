@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useState} from "react";
+import {refreshBrowserSession} from "@/lib/staff-session-client";
 type Options={projects:{id:string;project_code:string;project_name:string}[];accounts:{id:string;account_code:string;account_name:string}[];mode:string};
 type Quote={revision:number;amount:string;allocated:string;unallocated:string;collectible:string;lines:{billId:string;billCode:string;invoiceCode:string;service:string;amount:string}[]};
 const api="/api/d1";
 async function call(action:string,payment?:unknown){
  const send=()=>fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,payment}),cache:"no-store"});
  let r=await send();
- if(r.status===401){const fresh=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"refresh"}),cache:"no-store"});if(!fresh.ok)throw Error("Session expired. Sign in again.");r=await send();}
+ if(r.status===401){const fresh=await refreshBrowserSession();if(!fresh.ok)throw Error("Session expired. Sign in again.");r=await send();}
  const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Payment service unavailable.");return j.data;
 }
 const fmt=(s:string)=>"৳"+Number(s).toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});

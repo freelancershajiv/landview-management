@@ -1,5 +1,6 @@
 "use client";
 import {useState,useEffect} from "react";
+import {refreshBrowserSession} from "@/lib/staff-session-client";
 type Row=Record<string,any>;
 const sections=[["project","Projects"],["lead","Enquiries"],["content","Website"],["employee","Team"],["testimonial","Testimonials"]];
 const columns:Record<string,string[]>={
@@ -12,7 +13,7 @@ const nameOf=(r:Row)=>[r.project_code||r.employee_code||r.lead_code,r.project_na
 async function request(action:string,payment?:Row){
  const run=()=>fetch("/api/d1",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,payment}),cache:"no-store"});
  let r=await run();
- if(r.status===401){const token=await fetch("/api/d1",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"refresh"})});if(token.ok)r=await run();}
+ if(r.status===401){const token=await refreshBrowserSession();if(token.ok)r=await run();}
  const j=await r.json();
  if(!r.ok||!j.success)throw Error(j.error||"The directory is unavailable.");
  return j.data;
