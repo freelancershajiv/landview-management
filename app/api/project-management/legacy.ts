@@ -195,8 +195,10 @@ function validContractorBill(row: Row) {
   return clean(row.status,30).toLowerCase() === "certified";
 }
 async function contractorWorkspaceFor(project: Row, entries: Row[]) {
-  const contracts = await selectRows("project_contractor_contracts", { filters:{ project_id:project.id, active:true }, order:"category:asc", limit:500 });
-  const bills = await selectRows("project_contractor_bills", { filters:{ project_id:project.id }, order:"bill_date:asc", limit:5000 });
+  const [contracts, bills] = await Promise.all([
+    selectRows("project_contractor_contracts", { filters:{ project_id:project.id, active:true }, order:"category:asc", limit:500 }),
+    selectRows("project_contractor_bills", { filters:{ project_id:project.id }, order:"bill_date:asc", limit:5000 })
+  ]);
   const validBills = bills.filter(validContractorBill);
   const contractorRows = contracts.map((contract:any) => {
     const contractBills = validBills.filter((b:any)=>String(b.contract_id)===String(contract.id));
@@ -283,7 +285,7 @@ async function contractorWorkspaceFor(project: Row, entries: Row[]) {
   };
 }
 
-async function masterLedgerFor(user: Row, project: Row) {
+async function masterLedgerFor(user: Row, project: Row, ledgerRows: Row[]) {
   if (!isManagement(user)) return [];
   const [transactions, expenses] = await Promise.all([
     selectRows("transactions", { filters: { project_id: project.id }, order: "transaction_date:asc", limit: 5000 }),
@@ -299,18 +301,21 @@ async function masterLedgerFor(user: Row, project: Row) {
     entryDate:r.expense_date || "", details:r.description || r.category || "Master expense",
     amount:num(r.amount), masterCategory:r.category || "", suggestedCategory:guessExpenseCategory(r.category,r.description)
   })).filter((r:any)=>r.amount>0);
-  const existing = await selectRows("project_management_ledger", { filters: { project_id: project.id }, limit: 10000 });
+  // Reuse the complete request-local ledger. Preserve the original selection
+  // semantics when the previous 10,000-row cap might have truncated it.
+  const existing = ledgerRows.length < 10000 ? ledgerRows : await selectRows("project_management_ledger", { filters: { project_id: project.id }, limit: 10000 });
   const used = new Set(existing.map((r:any)=>String(r.memo||"").match(/^MASTER_LEDGER:(transaction|expense):(.+)$/)?.[0]).filter(Boolean));
   return [...txRows,...expenseRows].map((r:any)=>({...r,pulled:used.has(`MASTER_LEDGER:${r.sourceType}:${r.sourceId}`)}));
 }
 
-async function workspace(user: Row, requested?: string) {
+async function workspace(user: Row, requested?: string, captureLedger?: (rows: Row[]) => void) {
   const allProjects = await projectsFor(user);
   if (!allProjects.length) return { projects: [], selectedProject: null, entries: [], totals: { debit: 0, credit: 0, balance: 0 }, readOnly: !isManagement(user) };
 
   let projects = allProjects;
   if (isManagement(user)) {
-    const pmRows = await selectRows("project_management_ledger", { limit: 20000 });
+    // Only the project relationship is needed to determine eligibility.
+    const pmRows = await selectRows("project_management_ledger", { select: "project_id", limit: 20000 });
     const configuredIds = new Set(pmRows.map((r:any) => String(r.project_id || "")).filter(Boolean));
     // Project Management is intentionally limited to projects that have
     // actually been initialized with at least one Project Management ledger row.
@@ -339,6 +344,7 @@ async function workspace(user: Row, requested?: string) {
   }
 
   const rows = await selectRows("project_management_ledger", { filters: { project_id: selected.id }, order: "entry_date:asc", limit: 10000 });
+  captureLedger?.(rows);
   const sattapurBricks = sattapurSnapshot(rows);
   let incomeBalance = 0;
   let expenseBalance = 0;
@@ -362,9 +368,11 @@ async function workspace(user: Row, requested?: string) {
   const credit = entries.reduce((s,r) => s + num(r.credit), 0) + sattapurBricks.depositAmount;
   const categoryNames = Array.from(new Set(entries.map(r => clean(r.category || "Other Expenses", 120)).filter(Boolean))).sort((a,b) => String(a).localeCompare(String(b)));
   const categories = categoryNames.map(category => ({ category, total: entries.filter(r => String(r.category || "") === category).reduce((s,r) => s + num(r.credit) + num(r.debit), 0), count: entries.filter(r => String(r.category || "") === category).length }));
-  const masterLedger = await masterLedgerFor(user, selected);
-  const summary = await projectSummaryFor(selected);
-  const contractorBills = await contractorWorkspaceFor(selected, entries);
+  const [masterLedger, summary, contractorBills] = await Promise.all([
+    masterLedgerFor(user, selected, rows),
+    projectSummaryFor(selected),
+    contractorWorkspaceFor(selected, entries)
+  ]);
   const linkedSupplierAdvance = sattapurBricks.holdAmount;
   const currentChequeOnHold = rows.reduce((sum:number,row:any) => {
     const isHeld = clean(row.category,120).toLowerCase() === "cheque"
@@ -396,8 +404,8 @@ function errorStatus(message: string) {
   return 500;
 }
 
-export async function GET(request: NextRequest) {
-  try { const user = await requireUser(request); return ok(await workspace(user, request.nextUrl.searchParams.get("projectId") || "")); }
+export async function GET(request: NextRequest, captureLedger?: (rows: Row[]) => void) {
+  try { const user = await requireUser(request); return ok(await workspace(user, request.nextUrl.searchParams.get("projectId") || "", captureLedger)); }
   catch (e) { const m = e instanceof Error ? e.message : String(e); return fail(m, errorStatus(m)); }
 }
 
