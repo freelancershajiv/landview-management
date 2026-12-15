@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import {refreshBrowserSession} from "@/lib/staff-session-client";
 type LibraryEntry={category:string;name:string;unit:string;default_rate:string;active:0|1;sort_order:number};
 type Opt={projects:{id:string;project_code:string;project_name:string;project_area_text?:string}[];accounts:{id:string;account_name:string}[];mode:string;serviceBatch?:boolean;library?:LibraryEntry[]};
 type ProjectOpt={recentServices?:{category:string;service:string;rate:string;quantity:string}[];revision:number;collectible:Record<string,number>;writeoffs:Record<string,number>;bills:{billId:string;billCode:string;category:string;service:string;due:number}[];drafts:{billId:string;billCode:string;updatedAt:string;category:string;service:string;unitPrice:string;quantity:string;discount:string;date:string;notes:string}[]};
@@ -24,7 +25,7 @@ function areaQuantity(raw:string|undefined){const m=raw?.trim().match(/^([\d,]+(
 const money=(n:unknown)=>"৳"+Number(n).toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
 async function request(action:string,payment?:unknown){
  const send=()=>fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,payment}),cache:"no-store"});
- let r=await send();if(r.status===401){const f=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"refresh"}),cache:"no-store"});if(!f.ok)throw Error("Session expired. Sign in again.");r=await send();}
+ let r=await send();if(r.status===401){const f=await refreshBrowserSession();if(!f.ok)throw Error("Session expired. Sign in again.");r=await send();}
  const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"Cloudflare request failed.");return j.data;
 }
 export default function Edit({mode,onSave,fixedProjectId,onBusyChange}:{onSave:()=>void;fixedProjectId?:string;onBusyChange?:(v:boolean)=>void;mode:"relief"|"bill"}){
