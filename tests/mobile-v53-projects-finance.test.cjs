@@ -31,26 +31,33 @@ test("Mobile due actions navigate to unified project billing and retain follow-u
   assert.doesNotMatch(card, /\bfetch\(|\bpost\(|\bput\(/i);
 });
 
-test("Projects register retains every lifecycle and WhatsApp control", () => {
-  assert.match(projects, /className="register-scroll"/);
-  assert.match(projects, /<table role="table" data-mobile-table="" className="project-table">/);
-  assert.match(projects, /className="projects-mobile-swipe"/);
-  assert.match(projects, /href=\{\x60\/admin\/projects\/\$\{encodeURIComponent\(id\)\}\x60\}/);
-  assert.match(projects, /aria-label=\{\x60Open \$\{id\} project dashboard\x60\}/);
-  for (const control of ["toggleWhatsAppUpdates(", "toggleWhatsAppGroupUpdates(", "updateProjectStage(", "assignService("]) {
-    assert.ok(projects.includes(control), "missing existing control " + control);
-  }
+test("V6 project register keeps permission-scoped project, stage, billing and WhatsApp destinations", () => {
+  assert.match(projects, /className="pr6"/);
+  assert.match(projects, /className="pr-grid pr-head"/);
+  assert.match(projects, /<article key=\{code\} className="pr-grid">/);
+  assert.match(projects, /href="\/admin\/projects\/"\+encodeURIComponent\(code\)/);
+  assert.match(projects, /aria-label=\{"Open "\+code\}/);
+  assert.match(projects, /rights\?\.admin&&<><Link href=\{base\+"\?tab=settings"\}/); 
+  assert.match(projects, /base\+"\?tab=workflow"/);
+  assert.match(projects, /rights\?\.billing&&/);
+  assert.match(projects, /rights\?\.admin&&<Link href=\{"\/admin\/whatsapp\?fileId="\+encodeURIComponent\(id\)/);
+  const workflow=read("app/admin/projects/[projectId]/workflow-panel.tsx");
+  assert.match(workflow, /rights\.admin&&<form/);
+  assert.match(workflow, /action:"setProjectPhase"/);
+  assert.match(workflow, /action:"member"/);
+  assert.match(workflow, /action:"task"/);
 });
 
-test("Project table keeps the tablet sticky identifier and unsticks phone cards", () => {
-  assert.match(css, /project-table tbody td:first-child:not\(\[colspan\]\)/);
-  assert.match(css, /project-table tbody td\[colspan\] \{/);
-  assert.match(css, /project-table \.project-main/);
-  assert.match(css, /project-id-link/);
-  const phoneTables = fs.readFileSync("app/admin/mobile-record-tables.css", "utf8");
-  assert.match(phoneTables, /max-width: 640px/);
-  assert.match(phoneTables, /position: static !important/);
-  assert.match(projects, /data-mobile-label="Service team"/);
+test("V6 project register adapts grid rows into phone cards with readable touch targets", () => {
+  const v6=read("app/admin/projects/register-v6.css");
+  assert.match(v6, /container-type:inline-size/);
+  assert.match(v6, /@container\(max-width:820px\)/);
+  assert.match(v6, /\.pr6 \.pr-head\{display:none\}/);
+  assert.match(v6, /article\.pr-grid\{grid-template-columns:minmax\(0,1fr\) auto/);
+  assert.match(v6, /min-height:44px/);
+  assert.match(v6, /@container\(max-width:520px\)/);
+  assert.match(v6, /font-size:16px/);
+  assert.match(v6, /@container\(max-width:340px\)/);
 });
 
 test("Due cards are mobile only; desktop table remains the original primary view", () => {

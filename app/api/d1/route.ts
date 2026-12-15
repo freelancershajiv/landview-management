@@ -57,7 +57,7 @@ export async function POST(r:NextRequest){
    if(result.error)return fail(result.error,409);
    return reply({success:true,data:result});
   }
-  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory"].includes(action))return fail("Unknown action.",400);
+  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave"].includes(action))return fail("Unknown action.",400);
   const data=await d1(action,{accessToken,payment:input.payment});
   if(data.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"))after(wakeBot);
   return reply({success:true,data});

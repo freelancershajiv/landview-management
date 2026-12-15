@@ -6,7 +6,6 @@ const theme = read("app/private-theme.css");
 
 test("high-traffic Admin screens use scoped CSS files instead of inline style injection", () => {
   for (const [page, stylesheet, root] of [
-    ["app/admin/projects/page.tsx","app/admin/projects/projects-register.css",".projects-register"],
     ["app/admin/projects/layout.tsx","app/admin/projects/projects-navigation.css",".projects-section-nav"],
     ["app/admin/finance/due-bills/page.tsx","app/admin/finance/due-bills/due-bills.css",".due-page"],
     ["app/admin/finance/workspace/page.tsx","app/admin/finance/workspace/billing-workspace.css",".b2-shell"],
@@ -20,6 +19,21 @@ test("high-traffic Admin screens use scoped CSS files instead of inline style in
     assert.match(css, /\.portal-admin/);
     assert.doesNotMatch(css, /\bfetch\s*\(|@media print|@page|create table|alter table/i);
   }
+});
+
+test("V6 project register and detail share one scoped stylesheet and semantic palette", () => {
+  const ui = read("app/admin/projects/register-ui.tsx");
+  const css = read("app/admin/projects/register-v6.css");
+  assert.match(ui, /import "\.\/register-v6\.css";/);
+  for (const page of ["app/admin/projects/page.tsx","app/admin/projects/[projectId]/page.tsx"]) {
+    const markup=read(page);
+    assert.match(markup, /from "\.\.?\/register-ui"/);
+    assert.match(markup, /className="pr6"/);
+    assert.doesNotMatch(markup, /<style\b/);
+  }
+  assert.match(css, /\.pr6\{/);
+  for (const token of ["--lv-border-default","--lv-text-primary","--lv-surface-panel","--lv-text-secondary","--lv-brand-text"]) assert.ok(css.includes(token), "missing central palette token "+token);
+  assert.doesNotMatch(css, /\bfetch\s*\(|@media print|@page|create table|alter table/i);
 });
 
 test("Admin shortcut links adopt the explicit shared button variant", () => {

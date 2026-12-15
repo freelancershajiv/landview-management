@@ -26,7 +26,7 @@ test("Management navigation and account controls share one scroll container", ()
   assert.match(adminMobile, /\.primary-nav \.primary-nav-inner,[\s\S]*?overflow-y:auto !important/);
   assert.match(adminMobile, /\.primary-nav \.admin-mobile-account \{[\s\S]*?max-height:none !important;overflow:visible !important/);
   // All privileged controls must still exist behind the expandable section.
-  for (const value of ["My Account", "Switch to EMP-0002 workspace", "Trust this device", "PIN lock", "Sign out"])
+  for (const value of ["My Account", "Sign out"])
     assert.ok(admin.includes(value), "Security action missing: " + value);
 });
 
@@ -84,9 +84,13 @@ test("Mobile Employee/Client drawer design is compact without changing desktop n
 });
 
 test("No payments, project permissions, or account security handlers are replaced", () => {
-  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout", "setupOrLockQuickPin", "toggleTrustedDevice", "switchToEmployeeMode"])
+  for (const name of ["visibleSidebar", "canSee", "routeAllowed", "logout"])
     assert.ok(admin.includes(name), "Admin handler missing: " + name);
   for (const name of ["goEmployeeSection", "returnToAdmin", "changePassword", "clientNav", "employeeNav"])
     assert.ok(role.includes(name), "Role handler missing: " + name);
+  // The signed D1 session is authoritative; do not revive local identity switching or PIN bypass.
+  assert.match(admin, /fetch\("\/api\/d1",\{method:"POST"/);
+  assert.match(admin, /action:"logout"/);
+  assert.doesNotMatch(admin, /setupOrLockQuickPin|toggleTrustedDevice|switchToEmployeeMode/);
   assert.doesNotMatch(adminMobile, /@media print/);
 });
