@@ -5,6 +5,7 @@ import DeveloperCreditFooter from "@/components/developer-credit-footer";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearStoredSession, landViewApi, type SessionUser } from "@/lib/api";
+import { signOutBrowserSession } from "@/lib/staff-session-client";
 import { roleDefaultPermissions } from "@/lib/role-permissions";
 
 type PermissionMap = Record<string, boolean>;
@@ -392,9 +393,10 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   }
 
   async function logout() {
-    try { await landViewApi.logout(); } catch {}
+    try { await signOutBrowserSession(); }
+    catch { window.alert("Could not sign out. Please retry."); return; }
     clearStoredSession();
-    router.replace("/login");
+    window.location.replace("/login");
   }
 
   async function switchToEmployeeMode() {

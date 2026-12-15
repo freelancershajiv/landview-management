@@ -101,3 +101,20 @@ test("Password change invalidates all earlier sessions",async()=>{
 });
 
 test("Signed request replay is denied and connection-only mode rejects login",async()=>{const {db,sql}=await fixture(),{handleRequest}=await worker;const key="b1".repeat(32),stamp=String(Math.floor(Date.now()/1000));const make=(nonce,input)=>{const body=JSON.stringify(input);const sig=createHmac("sha256",Buffer.from(key,"hex")).update("landview-auth-preview:v2\n"+stamp+"\n"+nonce+"\nPOST\n/auth\n"+createHash("sha256").update(body).digest("hex")).digest("hex");return new Request("https://fixture.invalid/auth",{method:"POST",headers:{"x-landview-auth-time":stamp,"x-landview-auth-nonce":nonce,"x-landview-auth-signature":sig},body});};const env={ENABLE_AUTH_PREVIEW:"true",AUTH_PREVIEW_SERVICE_KEY:key,AUTH_DB:db};const n="cd".repeat(16);const input={action:"logout"};assert.equal((await handleRequest(make(n,input),env)).status,503);assert.equal((await handleRequest(make(n,input),env)).status,401);assert.equal((await handleRequest(make("ef".repeat(16),input),{...env,ENABLE_AUTH_LOGIN:"true"})).status,200);assert.equal(sql.prepare("SELECT COUNT(*) n FROM auth_request_nonces").get().n,2);sql.close();});
+
+
+test("staff refresh remains valid beyond the former seven-day cutoff, rolls the window, and honors logout",async()=>{
+ const {act,sql,password}=await fixture();
+ const lifetime=400*24*60*60;
+ const signed=(await act({action:"signIn",userId:"admin",password})).body.data;
+ assert.equal(signed.expiresIn,900);assert.equal(signed.refreshExpiresIn,lifetime);
+ assert.equal(sql.prepare("SELECT refresh_expires_at FROM auth_sessions").get().refresh_expires_at,now+lifetime);
+ const later=now+8*86400;
+ const result=await act({action:"refresh",refreshToken:signed.refreshToken},later);
+ assert.equal(result.status,200);const renewed=result.body.data;
+ assert.equal(sql.prepare("SELECT refresh_expires_at FROM auth_sessions").get().refresh_expires_at,later+lifetime);
+ assert.equal((await act({action:"refresh",refreshToken:signed.refreshToken},later+1)).status,401);
+ assert.equal((await act({action:"logout",refreshToken:renewed.refreshToken},later+2)).status,200);
+ assert.equal((await act({action:"refresh",refreshToken:renewed.refreshToken},later+3)).status,401);
+ sql.close();
+});
