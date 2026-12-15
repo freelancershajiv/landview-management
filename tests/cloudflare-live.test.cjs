@@ -99,6 +99,7 @@ async function messaging(){
  const s=await setup(),db=s.env.DB;
  db.db.exec("CREATE TABLE employees(employee_code TEXT,status TEXT,phone_number TEXT); INSERT INTO employees VALUES('EMP-0002','Active','01711111111'),('EMP-0004','Active','01744444444');");
  db.db.exec(readFileSync("cloudflare/production/whatsapp.sql","utf8"));
+ db.db.exec(readFileSync("cloudflare/production/whatsapp-erp.sql","utf8"));
  db.db.exec("UPDATE projects SET whatsapp_updates_enabled=1,whatsapp_checked_phone='+8801700000000',whatsapp_number_status='active',whatsapp_number_checked_at='2026-01-01T00:00:00Z'; UPDATE wa_controls SET enabled=1;");
  const {bot,submit,recover,due}=await import("../cloudflare/production/notify.mjs");
  const {cycle}=await import("../whatsapp-service/d1-delivery.mjs");
@@ -186,4 +187,23 @@ test("Project cheque clearing queues once and delivers only to the configured pr
  await run({readiness:{groupOK:false}});assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");
  assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Current Balance: ৳200,000.00*");
  assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
+});
+
+test("ERP reports use real outbox state and exact submitted text; never requeue sent or uncertain messages",async()=>{
+ const {s,db,run,log,history,post}=await messaging();
+ const {submit}=await import("../cloudflare/production/notify.mjs");
+ const admin=(action,fields={})=>submit(db,{action,actor:"test-admin",...fields});
+ const b=bill(s);await post("billSubmit",b);
+ const row=history()[0];
+ const overview=await admin("erpOverview");assert.equal(overview.counts.find(x=>x.kind==="invoice"&&x.status==="pending").n,1);
+ assert.equal((await admin("erpList",{q:"LV-900"})).items[0].id,row.id);
+ await run();assert.equal(history()[0].status,"sent");
+ const detail=await admin("erpDetail",{id:row.id});assert.equal(detail.body,log[0][1].text);assert.equal(detail.exact,true);
+ assert.ok((await admin("erpRetry",{id:row.id,confirmed:true})).error);
+ await admin("erpPause",{enabled:false,confirmed:true});
+ assert.equal((await admin("erpOverview")).controls.enabled,0);
+ assert.equal((await admin("erpAudit")).items[0].action,"pause-delivery");
+ await admin("erpPause",{enabled:true,confirmed:true});
+ assert.equal((await admin("erpOverview")).controls.enabled,1);
+ assert.ok((await submit(db,{action:"erpOverview"})).error);
 });
