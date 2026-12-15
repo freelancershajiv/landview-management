@@ -8,7 +8,6 @@ const project = read("app/admin/projects/[projectId]/page.tsx");
 const layout = read("app/admin/projects/layout.tsx");
 const locations = read("app/admin/projects/locations/page.tsx");
 const newProject = read("app/admin/projects/new/page.tsx");
-const legacy = read("app/admin/projects/legacy/page.tsx");
 const missing = read("app/admin/projects/missing-serials/page.tsx");
 const context = read("components/project-context-bar.tsx");
 const projectStyles = palette.slice(palette.indexOf("/* Projects / Project Register: explicit control-background"));
@@ -39,7 +38,6 @@ test("other project-list pages use the same contrast-safe primary semantics", ()
   assert.match(locations, /className="pl-map-btn" data-lv-button="secondary"/);
   assert.match(newProject, /className="new-project-btn primary submit" data-lv-button="primary"/);
   assert.match(newProject, /className="new-project-btn primary" data-lv-button="primary"/);
-  assert.match(legacy, /className="legacy-btn primary submit" data-lv-button="primary"/);
   assert.match(missing, /className="missing-btn primary" data-lv-button="primary"/);
 });
 

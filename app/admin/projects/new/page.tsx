@@ -328,7 +328,7 @@ export default function NewProjectPage() {
   return <>
     <style dangerouslySetInnerHTML={{__html:css}} />
     <div className="new-project-page">
-      <PageHeader eyebrow="LAND VIEW PROJECT REGISTER" title="New Project" description="Create a new project with a distinct Project Name and Owner Name. Project Name describes the building/work; Owner Name identifies the client/owner." action={<div className="new-project-actions"><Link className="new-project-btn" data-lv-button="secondary" href="/admin/projects">← Projects</Link><Link className="new-project-btn" data-lv-button="secondary" href="/admin/projects/locations">Locations</Link><Link className="new-project-btn" data-lv-button="secondary" href="/admin/projects/legacy">Legacy Projects</Link></div>} />
+      <PageHeader eyebrow="LAND VIEW PROJECT REGISTER" title="New Project" description="Create a new project with a distinct Project Name and Owner Name. Project Name describes the building/work; Owner Name identifies the client/owner." action={<div className="new-project-actions"><Link className="new-project-btn" data-lv-button="secondary" href="/admin/projects">← Projects</Link><Link className="new-project-btn" data-lv-button="secondary" href="/admin/projects/locations">Locations</Link></div>} />
 
       <section className="new-project-card">
         <div className="new-project-head"><strong>Project ID method</strong><small>Automatic is the normal choice. Manual is for an intentionally unused LV number that you know will never belong to its original lost project.</small></div>

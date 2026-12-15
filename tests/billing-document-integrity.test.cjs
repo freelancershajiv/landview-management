@@ -6,13 +6,16 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 
-test("every single bill retains canonical invoice ID, issue date and bill-only payments", () => {
-  const source = read("app/admin/finance/invoices/page.tsx");
-  assert.match(source, /billInvoiceCode = String\(row\[11\]/);
-  assert.match(source, /billIssueDate = String\(row\[12\]/);
-  assert.match(source, /payment\.billCode\.toLowerCase\(\) === extended\.billId/);
-  assert.match(source, /payments: receivableItem\.billPayments \|\| \[\]/);
-  assert.match(source, /invoiceCode: String\(json\.invoiceCode\)/);
+test("D1 invoice rows retain the canonical ID, issue date and bill-only payments", async () => {
+  const { fixture, pay, snapshot } = require("./helpers/invoice-snapshot.cjs");
+  const source = fixture();
+  pay(source, 7500, "iA");
+  pay(source, 20000, "iB");
+  const { rows } = await snapshot(source);
+  const a = rows.find(r => r.billCode === "BILL-A");
+  assert.deepEqual([a.invoiceId, a.invoiceCode, a.issueDate, a.allocated], ["iA", "INV-A", "2026-12-01", 7500]);
+  assert.match(read("components/billing-invoice-center.tsx"), /\?kind=invoice&id="\+encodeURIComponent\(row\.invoiceId\)/);
+  assert.match(read("app/api/d1/document/route.ts"), /signBillVerification\(d.projectCode,d.billCode\)/);
 });
 
 test("server emits allocations and invoice codes from canonical invoice records", () => {

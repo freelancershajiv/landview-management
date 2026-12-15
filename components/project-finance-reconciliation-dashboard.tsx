@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { workScope, workTaskHref } from "@/lib/work-task-links";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -87,7 +86,6 @@ export default function ProjectFinanceReconciliationDashboard(){
 
   const analysis=useMemo(()=>snapshot?.selectedProject?buildFinanceReconciliation(snapshot):null,[snapshot]);
   const projectCode=analysis?.projectCode||requestedCode;
-  const closeScope=workScope("project",projectCode);
   const canManage=Boolean(snapshot&&!snapshot.readOnly);
   useEffect(()=>{
     if(!analysis||!canManage||!projectCode)return;
@@ -152,10 +150,6 @@ export default function ProjectFinanceReconciliationDashboard(){
         <button type="button" className="pmr-button" disabled={loading} onClick={()=>setRefreshCounter(value=>value+1)}>
           {loading?"Refreshing…":"↻ Refresh analysis"}
         </button>
-        {analysis && canManage && month && closeScope && <Link className="pmr-button" href={workTaskHref(closeScope,
-          `Month-end finance review · ${month}`,
-          `Review ${closeScope.code} for ${month}. Compare the reconciliation export to the ledger, check supplier advances, held cheques and staff custody balances, and record unresolved items for carry-forward. Attach the evidence and submit the task for review.`,
-        )}>Assign month-end review</Link>}
         {analysis&&<button type="button" className="pmr-button pmr-button-primary" onClick={()=>exportPayments(month ? projectCode + "-" + month : projectCode, displayed)}>Export current review CSV</button>}
       </div>
     </header>

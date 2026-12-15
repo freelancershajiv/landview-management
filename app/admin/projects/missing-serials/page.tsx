@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { landViewApi, type FinanceSheetData } from "@/lib/api";
 import { ErrorState, LoadingState, PageHeader, pick } from "@/components/lv-ui";
@@ -169,8 +168,7 @@ export default function MissingProjectSerialsPage() {
 
       <section className="missing-card">
         <div className="missing-head">
-          <div><strong>Empty serials to search on your local drive</strong><small>Check these LV numbers against your local project folders. When you find an old project, use Legacy Registration to add it with the original serial.</small></div>
-          <Link className="missing-btn" href="/admin/projects/legacy">Open Legacy Registration →</Link>
+          <div><strong>Empty serials to search on your local drive</strong><small>Check these LV numbers against your local project folders before reusing a serial. A missing number may still belong to an older project.</small></div>
         </div>
         <div className="source-row">
           <span className="source-pill">Supabase: {sources.supabase.size}</span>

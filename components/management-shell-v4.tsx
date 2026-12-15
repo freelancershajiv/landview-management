@@ -55,7 +55,7 @@ const MODULES: ModuleMeta[] = [
   { key: "Site & Supervision", shortLabel: "Site", icon: "⌖", description: "Site visits, field supervision and site activity." },
   { key: "Finance", shortLabel: "Finance", icon: "৳", description: "Accounts, income, expenses and ledger control." },
   { key: "Bills & Procurement", shortLabel: "Bills", icon: "▤", description: "Bills, invoices, purchasing and payment routing." },
-  { key: "Approvals & Documents", shortLabel: "Approvals", icon: "✓", description: "Municipality approvals, registers and certificates." },
+  { key: "Approvals & Documents", shortLabel: "Approvals", icon: "✓", description: "Issued certificates and approvals." },
   { key: "Team & HR", shortLabel: "Team", icon: "♙", description: "Employees and people administration." },
   { key: "Administration", shortLabel: "Admin", icon: "⚙", description: "Permissions, audit, system controls and account settings." },
 ];
@@ -64,9 +64,7 @@ const nav: NavItem[] = [
   { href: "/admin", label: "Overview", icon: "⌂", module: "Dashboard", permission: "dashboard.view" },
 
   { href: "/admin/website-leads", label: "Website Enquiries", icon: "✦", module: "CRM", permission: "public.view" },
-  { href: "/admin/website-analytics", label: "Website Analytics", icon: "⌁", module: "CRM", permission: "analytics.view" },
-  { href: "/admin/projects/website-curation", label: "Website Curation", icon: "✦", module: "CRM", adminOnly: true },
-  { href: "/admin/projects/website-readiness", label: "Website Readiness", icon: "✓", module: "CRM", adminOnly: true },
+  { href: "/admin/public-portfolio", label: "Public Portfolio", icon: "✦", module: "CRM", adminOnly: true },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: "●", module: "CRM", adminOnly: true },
 
   { href: "/admin/proposals", label: "Proposals", icon: "✎", module: "Proposals", permission: "proposals.view" },
@@ -83,18 +81,14 @@ const nav: NavItem[] = [
   { href: "/admin/site-visits", label: "Site Visits", icon: "⌖", module: "Site & Supervision", permission: "site.view" },
 
   { href: "/admin/finance", label: "Billing", icon: "৳", module: "Finance", permission: "finance.view" },
-  { href: "/admin/expenses", label: "Expenses", icon: "◫", module: "Finance", permission: "expenses.view_all" },
   { href: "/admin/accounts/entry", label: "Main Accounts", icon: "▥", module: "Finance", adminOnly: true },
   { href: "/admin/accounts", label: "Ledger", icon: "≡", module: "Finance", permission: "ledger.view" },
   { href: "/admin/accounts/export", label: "Ledger Export", icon: "⇩", module: "Finance", adminOnly: true },
-  { href: "/admin/municipality-accounts", label: "Municipality Accounts", icon: "▦", module: "Finance", adminOnly: true },
 
   { href: "/admin/finance/bills", label: "Bills Editor", icon: "৳", module: "Bills & Procurement", adminOnly: true },
-  { href: "/admin/finance/invoices", label: "Invoice Register", icon: "▤", module: "Bills & Procurement", adminOnly: true },
+  { href: "/admin/billing/invoice-center", label: "Invoice Center", icon: "▤", module: "Bills & Procurement", adminOnly: true },
   { href: "/admin/projects/payment-routing", label: "Payment Routing", icon: "↔", module: "Bills & Procurement", adminOnly: true },
 
-  { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", module: "Approvals & Documents", adminOnly: true },
-  { href: "/admin/registers", label: "Document Registry", icon: "▧", module: "Approvals & Documents", permission: "documents.view" },
   { href: "/admin/certificates", label: "Certificates", icon: "⌑", module: "Approvals & Documents", permission: "certificates.view" },
 
   { href: "/admin/employees", label: "Employees", icon: "♙", module: "Team & HR", permission: "employees.view" },

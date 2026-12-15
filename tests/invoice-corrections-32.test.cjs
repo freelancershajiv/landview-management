@@ -7,7 +7,7 @@ const route = read("app/api/billing/allocation-corrections/route.ts");
 const page = read("app/admin/finance/allocation-corrections/page.tsx");
 const policy = read("lib/invoice-correction-policy.ts");
 const history = read("app/api/billing-document-history/route.ts");
-const invoicePage = read("app/admin/finance/invoices/page.tsx");
+const projectPage = read("app/admin/finance/project/page.tsx");
 
 test("correction endpoints require session, finance role, same origin and admin approval", () => {
   assert.match(route, /await requireLocalSession\(request\)/);
@@ -49,8 +49,8 @@ test("ledger verification and history remain reviewable without mutating origina
   assert.match(route, /ledgerAvailable: ledgerRows\.available/);
   assert.match(history, /"billing\.allocation\.correction\.applied"/);
   assert.match(history, /"billing_adjustments"/);
-  assert.match(invoicePage, /Invoice Revisions & Financial Corrections/);
-  assert.match(invoicePage, /allocation-corrections\?projectId=/);
+  assert.match(projectPage, /Review payment allocations/);
+  assert.match(projectPage, /allocation-corrections\?projectId="\+encodeURIComponent\(data\.project\.code\)/);
 });
 test("user must choose a specific recorded allocation and a compatible invoice", () => {
   assert.match(page, /loaded\.allocations\.filter\(\(item\) => item\.effective\)/);

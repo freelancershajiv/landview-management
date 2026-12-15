@@ -42,10 +42,6 @@ export type Capability =
   | "accounts.edit"
   | "accounts.reorder"
   | "accounts.delete"
-  | "municipalityAccounts.view"
-  | "municipalityAccounts.edit"
-  | "municipalityAccounts.transfer"
-  | "analytics.view"
   | "access.manage"
   | "security.manage"
   | "whatsapp.manage"
@@ -87,10 +83,6 @@ const ALL_CAPABILITIES: readonly Capability[] = [
   "accounts.edit",
   "accounts.reorder",
   "accounts.delete",
-  "municipalityAccounts.view",
-  "municipalityAccounts.edit",
-  "municipalityAccounts.transfer",
-  "analytics.view",
   "access.manage",
   "security.manage",
   "whatsapp.manage",
@@ -129,9 +121,6 @@ const ROLE_CAPABILITIES: Record<WorkspaceRole, ReadonlySet<Capability>> = {
     "billing.view",
     "billing.edit",
     "accounts.view",
-    "municipalityAccounts.view",
-    "municipalityAccounts.edit",
-    "analytics.view",
     "whatsapp.manage",
   ]),
 

@@ -22,7 +22,6 @@ const controlLinks = [
   { href: "/admin/access", title: "Permissions", note: "Roles, employee access and module permissions", icon: "⚿" },
   { href: "/admin/security", title: "Security", note: "Login, trusted device and security controls", icon: "◆" },
   { href: "/admin/whatsapp", title: "WhatsApp", note: "Connections, routing and notification controls", icon: "●" },
-  { href: "/admin/registers", title: "Documents", note: "Document registry and controlled records", icon: "▧" },
 ];
 
 function normalizeProjectId(value: unknown) {

@@ -70,11 +70,12 @@ test("ledger and outsourcing remain separate and old financial data is not rewri
 });
 
 test("Invoice Center generation uses the same A4 renderer as export and keeps pagination bounded", () => {
-  const invoice = read("app/admin/finance/invoices/page.tsx");
+  const invoice = read("app/api/d1/document/route.ts");
   const pdf = read("lib/billing-pdf-v4.ts");
   const print = read("components/project-billing-document.tsx");
-  assert.match(invoice, /import ProjectBillingDocument from "@\/components\/project-billing-document-revamp"/);
-  assert.match(invoice, /downloadBillingJpgV4\(result, billingPdfTitle\(result\)\)/);
+  assert.match(invoice, /return printable\(d.invoiceCode,documentPage\(/);
+  assert.match(invoice, /label:"Allocated payments",value:money\(d.paid\)/);
+  assert.match(invoice, /label:"Invoice balance before project credits",value:money\(d.due\)/);
   assert.match(pdf, /await bounded\(waitForImages\(clone\)/);
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
   assert.match(print, /billingPrintPending = true;[\s\S]*?await import\("@\/lib\/billing-pdf-v4"\)/);
@@ -120,15 +121,17 @@ test("Phase 9 rejects incomplete or stale financial snapshots before any archive
   assert.equal(writes, 2);
 });
 
-test("Phase 9 preview downloads its measured snapshot and cached refresh failures disable issuance", () => {
+test("Preview uses measured snapshots and current documents require fresh billing data", () => {
   const pdf = read("lib/billing-pdf-v4.ts");
-  const page = read("app/admin/finance/invoices/page.tsx");
+  const page = read("app/api/d1/document/route.ts");
   assert.match(pdf, /downloadPreviewSnapshot\(snapshot, ready\.css, filename\)/);
   assert.match(pdf, /host = snapshot\.cloneNode\(true\)/);
   assert.match(pdf, /return await downloadMeasuredPages\(pages, filename\)/);
-  assert.match(page, /if \(background\) setResult\(null\)/);
-  assert.doesNotMatch(page, /createVerification\(snapshot, version\)/);
-  assert.match(page, /expectedTotals: \{ net:/);
+  assert.match(page, /await requireReader\(request\)/);
+  assert.match(page, /await d1\("billingDocument",\{accessToken,payment:\{kind,id\}\}\)/);
+  assert.match(page, /if\(!d\)return unavailable\(\{status:404\}\)/);
+  assert.match(page, /catch\(e\)\{return unavailable\(e\);\}/);
+  assert.match(read("lib/d1-documents.ts"), /"Cache-Control":"private, no-store"/);
 });
 
 test("engineering invoice rows show descriptions and amounts without rate or quantity subtext", () => {
