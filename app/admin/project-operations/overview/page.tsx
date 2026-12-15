@@ -17,7 +17,7 @@ function formatTime(value: unknown) {
   if (!Number.isFinite(date.getTime())) return text(value);
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }).format(date);
 }
-function workTotal(project: Row) { return (project.tasks?.length || 0) + (project.todos?.length || 0) + (project.services?.length || 0); }
+function workTotal(project: Row) { return (project.tasks?.length || 0) + (project.services?.length || 0); }
 function attention(project: Row) { return Number(project.overdue || 0) + Number(project.blocked || 0) + Number(project.syncIssues || 0); }
 async function request(url: string, body?: Row) {
   const response = await fetch(url, { method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });

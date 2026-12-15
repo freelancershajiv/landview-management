@@ -1,56 +1,43 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { landViewApi } from "@/lib/api";
+import { useEffect, useState } from "react";
 import EmployeeCommandCenter, { type EmployeeCommandView } from "@/components/employee-command-center";
 import EmployeeTaskCenter from "@/components/employee-task-center";
-import EmployeeTodoCenter from "@/components/employee-todo-center";
-import TodoChecklistCenter from "@/components/todo-checklist-center";
-import TodoCollaborationCenter from "@/components/todo-collaboration-center";
 import EmployeeSiteVisitAssignments from "@/components/employee-site-visit-assignments";
 import EmployeeWhatsAppConnect from "@/components/employee-whatsapp-connect";
 import EmployeeProjectStageStrip from "@/components/employee-project-stage-strip";
-import ChairmanExpenseApproval from "@/components/chairman-expense-approval";
-import EmployeeExpenseCenter from "@/components/employee-expense-center";
 import EmployeeCertificateCenter from "@/components/employee-certificate-center";
 import EmployeeSiteVisitCenter from "@/components/employee-site-visit-center";
 import NewSiteEntryCenter from "@/components/new-site-entry-center";
 
-type TabId = "dashboard" | "todo" | "visits" | "tasks" | "projects" | "workflow" | "new-site" | "records" | "expenses" | "approvals" | "certificates";
+type TabId = "dashboard" | "visits" | "tasks" | "projects" | "workflow" | "new-site" | "records" | "certificates";
 type Tab = { id: TabId; label: string };
 
 const BASE_TABS: Tab[] = [
   { id: "dashboard", label: "Dashboard" },
-  { id: "todo", label: "To Do" },
   { id: "visits", label: "Site Visits" },
   { id: "tasks", label: "Tasks" },
   { id: "projects", label: "Projects" },
   { id: "workflow", label: "Workflow" },
   { id: "new-site", label: "New Site" },
   { id: "records", label: "Field & Files" },
-  { id: "expenses", label: "Expenses" },
   { id: "certificates", label: "Certificates" },
 ];
 
-function text(value: unknown) { return String(value ?? "").trim(); }
 function tabFromHash(hash: string): TabId {
   const value = String(hash || "").replace(/^#/, "").toLowerCase();
-  if (value === "todo" || value === "to-do" || value === "my-todos" || value === "my-todo") return "todo";
   if (value === "tasks" || value === "my-tasks") return "tasks";
   if (value === "projects") return "projects";
   if (value === "new-site" || value === "newsite" || value === "site-entry") return "new-site";
   if (value === "workflow") return "workflow";
   if (value === "visits" || value === "site-visits" || value === "sitevisits") return "visits";
   if (["records", "documents", "attendance"].includes(value)) return "records";
-  if (value === "expenses") return "expenses";
-  if (value === "approvals") return "approvals";
   if (value === "certificates") return "certificates";
   return "dashboard";
 }
 
 export default function EmployeePortalShell() {
   const [active, setActive] = useState<TabId>("dashboard");
-  const [isChairman, setIsChairman] = useState(false);
 
   useEffect(() => {
     const sync = () => setActive(tabFromHash(window.location.hash));
@@ -59,24 +46,9 @@ export default function EmployeePortalShell() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
-  useEffect(() => {
-    void landViewApi.getSession().then((session) => {
-      const u: any = session?.user || {};
-      const id = text(u.employeeId || u.Employee_ID || u.userId || u.User_ID).toUpperCase();
-      const name = text(u.name || u.Name || u.username || u.Username).toLowerCase();
-      setIsChairman(id === "EMP-0001" || name.includes("jamal rony") || name.includes("jamal ahmed bhuiyan"));
-    }).catch(() => setIsChairman(false));
-  }, []);
 
-  useEffect(() => {
-    if (active === "approvals" && !isChairman) window.location.hash = "dashboard";
-  }, [active, isChairman]);
 
-  const tabs = useMemo(() => {
-    const list = [...BASE_TABS];
-    if (isChairman) list.splice(list.findIndex((tab) => tab.id === "certificates"), 0, { id: "approvals", label: "Approvals" });
-    return list;
-  }, [isChairman]);
+  const tabs = BASE_TABS;
 
   const commandView: EmployeeCommandView | null =
     active === "projects" || active === "workflow" || active === "records" ? active : null;
@@ -132,15 +104,12 @@ export default function EmployeePortalShell() {
         <EmployeeWhatsAppConnect />
         <EmployeeCommandCenter view="dashboard" />
       </div>}
-      {active === "todo" && <><EmployeeTodoCenter /><TodoChecklistCenter mode="employee" /><TodoCollaborationCenter mode="employee" /></>}
       {active === "visits" && <EmployeeSiteVisitAssignments />}
       {active === "visits" && <EmployeeProjectStageStrip visitMode />}
       {active === "visits" && <EmployeeSiteVisitCenter />}
       {active === "tasks" && <EmployeeTaskCenter />}
       {commandView && <EmployeeCommandCenter view={commandView} />}
       {active === "new-site" && <NewSiteEntryCenter />}
-      {active === "expenses" && <EmployeeExpenseCenter />}
-      {active === "approvals" && isChairman && <ChairmanExpenseApproval />}
       {active === "certificates" && <EmployeeCertificateCenter />}
     </div>
   </main>;

@@ -176,7 +176,7 @@ export default function AdminDashboardClean() {
 
   const priority = useMemo(() => {
     const alerts = (brief?.actionCenter?.alerts || [])
-      .filter((item) => !["resolved", "dismissed"].includes(txt(item.status).toLowerCase()))
+      .filter((item) => !["resolved", "dismissed"].includes(txt(item.status).toLowerCase()) && !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href || ""))
       .slice(0, 5)
       .map((item) => ({
         id: item.alert_key || item.title || Math.random().toString(),
@@ -186,7 +186,7 @@ export default function AdminDashboardClean() {
         href: item.href && !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href) ? item.href : "/admin/billing/integrity",
       }));
     if (alerts.length) return alerts;
-    return (dashboard?.attention || []).slice(0, 5).map((item, index) => ({
+    return (dashboard?.attention || []).filter(item => !/\/admin\/(?:todo|action-center|expenses|registers|municipality-accounts|municipality-file-pass|management-analytics)(?:[/?#]|$)/.test(item.href || "")).slice(0, 5).map((item, index) => ({
       id: `${item.type || "attention"}-${index}`,
       severity: item.severity || "warning" as Severity,
       title: item.title || "Needs attention",
