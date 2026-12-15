@@ -123,15 +123,41 @@ async function build(db,row){
       const config=await first(db,"SELECT whatsapp_group_updates_enabled,whatsapp_group_target FROM projects WHERE id=?",row.project);
       const target=String(config?.whatsapp_group_target||"").trim();
       if(config?.whatsapp_group_updates_enabled!==1||!target||target!==payload.groupTarget)return null;
-      const e=await first(db,"SELECT serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status FROM project_management_ledger WHERE id=? AND project_id=?",row.reference,row.project);
+      const e=await first(db,"SELECT serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status,received_from,paid_to,supplier,source FROM project_management_ledger WHERE id=? AND project_id=?",row.reference,row.project);
       if(!e||e.approval_status!=="approved")return null;
       const debit=cents(e.debit),credit=cents(e.credit);
       const cheque=String(e.category||"").trim().toLowerCase()==="cheque";
       const actual=credit>0&&debit===0?"expense":debit>0&&credit===0?(cheque?(e.cheque_status==="cashed"?"cheque-cashed":e.cheque_status==="on_hold"?"cheque-on-hold":""):"income"):"";
       const amount=event==="expense"?credit:debit;
       if(actual!==event||!Number.isSafeInteger(amount)||amount<=0||amount!==cents(row.amount))return null;
-      const label={income:"Income received",expense:"Expense recorded","cheque-on-hold":"Cheque on hold","cheque-cashed":"Cheque cashed"}[event];
-      return {...output,groupTarget:target,message:base+"Project Management · "+label+"\n"+money(amount/100)+" · "+e.entry_date+"\nSerial: "+e.serial_no+"\n"+String(e.details||"").slice(0,500)};
+      // Preserve the pre-migration project finance message and cash-balance convention.
+      const balance=await first(db,`WITH classified AS (
+        SELECT *,CASE WHEN entry_date IN ('2025-11-20','2025-11-23') THEN 0 ELSE
+          lower(trim(coalesce(paid_to,supplier,''))) LIKE '%sattapur%' OR lower(coalesce(details,'')) LIKE '%sattapur brick%' END AS sattapur,
+          lower(trim(coalesce(category,'')))='cheque' AND CAST(debit AS REAL)>0 AND
+          (lower(trim(coalesce(cheque_status,'')))='on_hold' OR upper(coalesce(memo,'')) LIKE 'CHEQUE_STATUS:ON_HOLD%') AS held
+        FROM project_management_ledger WHERE project_id=?
+      ) SELECT round(coalesce(sum(CAST(debit AS REAL)-CASE WHEN sattapur AND CAST(credit AS REAL)>0 AND lower(trim(category))='bricks' THEN 0 ELSE CAST(credit AS REAL) END
+        -CASE WHEN sattapur AND CAST(debit AS REAL)>0 THEN CAST(debit AS REAL) ELSE 0 END
+        -CASE WHEN held THEN CAST(debit AS REAL) ELSE 0 END),0),2) AS amount FROM classified`,row.project);
+      if(!Number.isFinite(Number(balance?.amount)))return null;
+      const taka=n=>(n<0?"-":"")+"৳"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+      const clean=v=>String(v??"").replace(/[\r\n]+/g," ").trim();
+      const src=clean(e.source).toLowerCase();
+      const delivery=src==="supplier_delivery",fund=src==="supplier_advance_fund";
+      const title=delivery?"📦 *Supplier Delivery | ":"💰 *Payment Update | ";
+      const label=event==="cheque-cashed"?"Cheque Cashed":event==="cheque-on-hold"?"Cheque On Hold":delivery?"Delivery":fund?"Fund to Supplier":event==="expense"?"Expense":"Income";
+      const date=new Date(e.entry_date+"T00:00:00Z");
+      if(!Number.isFinite(date.getTime()))return null;
+      const dateText=String(date.getUTCDate()).padStart(2,"0")+" "+date.toLocaleString("en-GB",{month:"short",timeZone:"UTC"})+" "+date.getUTCFullYear();
+      const paidTo=clean(e.paid_to??e.supplier),receivedFrom=clean(e.received_from);
+      const party=event==="expense"?paidTo:receivedFrom;
+      const partyLabel=delivery?"Supplier":event==="expense"?"Paid To":"Received From";
+      const message=[title+p.project_code+"*","",label+": "+taka(amount/100),"Date: "+dateText,
+        clean(e.category)?"Category: "+clean(e.category):null,party?partyLabel+": "+party:null,
+        fund&&paidTo?"Paid To: "+paidTo:null,clean(e.details)?"For: "+clean(e.details):null,
+        "","*Current Balance: "+taka(Number(balance.amount))+"*"].filter(v=>v!==null).join("\n").slice(0,4000);
+      return {...output,groupTarget:target,message};
     }
   }
   if(row.kind!=="finance"){
