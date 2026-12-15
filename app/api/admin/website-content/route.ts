@@ -1,15 +1,12 @@
-import { getVercelOidcToken } from "@vercel/oidc";
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession } from "@/lib/local-session";
 import { hasCapability } from "@/lib/permissions";
-import { roleOf } from "@/lib/supabase-data";
+import { roleOf, selectRows, updateRows } from "@/lib/supabase-data";
 import { normalizeWebsiteContent } from "@/lib/website-content";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CONTENT_URL = "https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-website-content";
-const AUDIENCE = "https://supabase.landview.internal";
 const MANAGE_ROLES = new Set(["admin", "manager"]);
 
 function sameOrigin(request: NextRequest) {
@@ -27,26 +24,12 @@ async function manager(request: NextRequest, write = false) {
   return { user };
 }
 
-async function callContent(action: "get" | "update", input: Record<string, unknown> = {}) {
-  const oidc = await getVercelOidcToken({ audience: AUDIENCE });
-  if (!oidc) throw new Error("Vercel OIDC token is unavailable.");
-  const response = await fetch(CONTENT_URL, {
-    method: "POST",
-    headers: { authorization: `Bearer ${oidc}`, "content-type": "application/json" },
-    body: JSON.stringify({ action, ...input }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(12_000),
-  });
-  const json = await response.json().catch(() => null);
-  if (!response.ok || !json?.success) throw new Error(String(json?.error || `Website content service returned HTTP ${response.status}.`));
-  return json;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const auth = await manager(request); if (auth.error) return auth.error;
-    const json = await callContent("get");
-    return NextResponse.json({ success: true, data: normalizeWebsiteContent(json.data), meta: json.meta || {} }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    const [row] = await selectRows("website_content_settings", { filters: { id: "default" }, limit: 1 });
+    if (!row) return NextResponse.json({ success: false, error: "Website content record is missing." }, { status: 404 });
+    return NextResponse.json({ success: true, data: normalizeWebsiteContent(row.content), meta: { updatedAt: row.updated_at, updatedBy: row.updated_by, backend: "cloudflare-d1" } }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not load website content." }, { status: 502 });
   }
@@ -57,11 +40,14 @@ export async function PUT(request: NextRequest) {
     if (!sameOrigin(request)) return NextResponse.json({ success: false, error: "Invalid request origin." }, { status: 403 });
     const auth = await manager(request, true); if (auth.error) return auth.error;
     const body = await request.json() as Record<string, unknown>;
+    if (roleOf(auth.user) !== "admin") return NextResponse.json({ success: false, error: "Admin website management permission is required." }, { status: 403 });
+    if (!body.content || typeof body.content !== "object" || Array.isArray(body.content)) return NextResponse.json({ success: false, error: "Website content is required." }, { status: 400 });
     const content = normalizeWebsiteContent(body.content);
     const user = auth.user as Record<string, unknown>;
     const updatedBy = String(user.name || user.Name || user.username || user.Username || "LAND VIEW Admin");
-    const json = await callContent("update", { content, updatedBy });
-    return NextResponse.json({ success: true, data: normalizeWebsiteContent(json.data), meta: json.meta || {} }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    const [row] = await updateRows("website_content_settings", { id: "default" }, { content, updated_by: updatedBy });
+    if (!row) return NextResponse.json({ success: false, error: "Website content record is missing." }, { status: 404 });
+    return NextResponse.json({ success: true, data: normalizeWebsiteContent(row.content), meta: { updatedAt: row.updated_at, updatedBy: row.updated_by, backend: "cloudflare-d1" } }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not save website content." }, { status: 502 });
   }

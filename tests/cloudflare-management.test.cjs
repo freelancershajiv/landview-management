@@ -96,3 +96,31 @@ test("certificate storage permits issuance only by admin, scoped lifecycle chang
   assert.match(compile({table:"certificate_templates",action:"updateRows",filters:{template_key:"experience"},changes:{label:"Fixture"}},role)[0].sql,/UPDATE "certificate_templates"/);
  }
 });
+
+
+test("phase 7.0.1 restores only supported D1 content and proposal read routes",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ for(const path of ["/api/admin/website-content","/api/proposal-item-discounts"]){
+  for(const method of ["GET","HEAD","POST","PUT","PATCH","DELETE"]){
+   const allowed=["GET","HEAD"].includes(method)||(path==="/api/admin/website-content"&&method==="PUT");
+   assert.equal(m(path,method,true),allowed?"controller":"");
+   assert.equal(m(path,method,false),"");
+   assert.equal(r(path,method,false),"block");
+  }
+ }
+ assert.equal(m("/api/proposal-conversion","POST",true),"");
+ assert.equal(m("/api/admin/whatsapp","POST",true),"");
+ const source=require("node:fs").readFileSync("app/api/admin/website-content/route.ts","utf8");
+ assert.doesNotMatch(source,/supabase\.co|callContent\(/);
+ assert.match(source,/updateRows\("website_content_settings", \{ id: "default" \}/);
+});
+test("website content updates are singleton-scoped, admin-only and cannot insert or delete",async()=>{
+ const {compile}=await gateway;
+ const q={table:"website_content_settings",action:"updateRows",filters:{id:"default"},changes:{content:{headline:"Fixture"},updated_by:"Fixture admin"}};
+ const [s]=compile(q,"admin");
+ assert.match(s.sql,/UPDATE "website_content_settings" SET/);
+ assert.equal(s.args.at(-1),"default");
+ for(const role of ["manager","employee","client"])assert.throws(()=>compile(q,role));
+ for(const invalid of [{...q,filters:{}},{...q,filters:{id:"other"}},{...q,inFilters:{id:["other"]}},{...q,changes:{...q.changes,id:"other"}},{...q,changes:{content:"raw",updated_by:"Fixture"}},{...q,changes:{content:{},updated_by:"Fixture"}},{...q,action:"deleteRows"},{...q,action:"insertRows",rows:[{id:"default"}]}])assert.throws(()=>compile(invalid,"admin"));
+});

@@ -6,7 +6,7 @@ import { access, d1Read } from "@/lib/d1-server";
 export async function managementData(action:string,input:Record<string,any>) {
   // Public and cached pages keep using their narrow, original read service.
   if (process.env.VERCEL_ENV !== "production" || input.filters?.public_display===true ||
-      ["website_content_settings","website_testimonials","compliance_public_credentials"].includes(input.table) ||
+      ["website_testimonials","compliance_public_credentials"].includes(input.table) ||
       (action==="insertRows"&&input.table==="website_leads") ||
       (await headers()).get("x-landview-management")!=="1") return d1Read(action,input);
   const token=(await cookies()).get(access)?.value;

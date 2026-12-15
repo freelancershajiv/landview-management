@@ -92,6 +92,8 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+      - name: Cloudflare management routing and permissions regression gate
+        run: node --test tests/cloudflare-management.test.cjs
 
       - name: WhatsApp service syntax
         run: node --check whatsapp-service/server.mjs
