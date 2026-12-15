@@ -5,6 +5,7 @@ import DeveloperCreditFooter from "@/components/developer-credit-footer";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearStoredSession, type SessionUser } from "@/lib/api";
+import { signOutBrowserSession } from "@/lib/staff-session-client";
 import { roleDefaultPermissions } from "@/lib/role-permissions";
 
 type PermissionMap = Record<string, boolean>;
@@ -349,8 +350,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
 
   async function logout() {
     try {
-      const res=await fetch("/api/d1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),cache:"no-store"});
-      if(!res.ok||!(await res.json()).success)throw Error();
+      await signOutBrowserSession();
       clearStoredSession();
       window.location.replace("/login");
     } catch {

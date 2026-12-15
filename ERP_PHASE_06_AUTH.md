@@ -1,0 +1,5 @@
+# ERP 7.0 Phase 06 — Persistent staff authentication
+
+Rebase prior PR #257 onto the verified WhatsApp production correction. Staff access tokens retain a 15-minute validity; refresh tokens rotate atomically and renew a 400-day inactivity window. Browser cookies are Secure, HttpOnly and SameSite Strict. Password changes, disabled credentials and logout remain authoritative. Clients retain the existing 30-minute project-limited access policy; no long-lived client refresh credentials are issued. No role or financial permissions are broadened.
+
+Use the shared browser session lock for login, refresh and sign-out, and refresh visible staff workspaces without clearing state on transient errors. Preserve the existing removal of obsolete PIN and account-switch controls. Require exact-head isolated authentication tests and production build; compare live ledger Worker modules and preserve all bindings before backend rollout. Do not revoke, extend or edit production session rows manually. No live WhatsApp sends, queue changes, bot calls, account resets or notification setting changes.
