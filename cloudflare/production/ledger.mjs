@@ -6,7 +6,7 @@ import {loadReceiptDocument,loadInvoiceDocument} from "../migration-staging/bill
 import {buildBillEdit} from "../migration-staging/bill-editor.mjs";
 import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
-import {decimal} from "../migration-staging/financial-planner.mjs";
+import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
@@ -84,6 +84,23 @@ function detail(ctx){
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
  drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes}))};
 }
+// A batch issues separate service bills/invoices in one D1 transaction. The original
+// per-service guards and audit records are preserved, with one outer replay key.
+export async function buildServiceBatch(p,ctx,actor){
+ if(p.kind!=="create"||!Array.isArray(p.nextItems)||p.nextItems.length<2||p.nextItems.length>12||p.next!==undefined)throw Error("Invalid bill batch.");
+ const entries=p.nextItems;
+ const category=entries[0]?.category,status=entries[0]?.status,date=entries[0]?.date;
+ if(entries.some(n=>!n||n.category!==category||n.status!==status||n.date!==date))throw Error("Invalid bill batch: use one category, date and status.");
+ if(entries.some(n=>typeof n.service!=="string"||/^3d\b/i.test(n.service.trim())))throw Error("Invalid or disabled service.");
+ const plans=[];
+ for(const next of entries)plans.push(await buildBillEdit({...p,next,submissionKey:crypto.randomUUID()},ctx,actor));
+ // The initial revision guard must run once, before any write. Each child guard
+ // also checks its own event key; generated keys are unique and enforced by SQL.
+ const starts=plans.map(x=>x.statements[0]);
+ const statements=[...starts,...plans.flatMap(x=>x.statements.slice(1))];
+ const results=plans.map(x=>x.result);
+ return {statements,result:{kind:"create",status:results.some(x=>x.status==="ISSUED")?"ISSUED":results.every(x=>x.status==="DRAFT")?"DRAFT":"ADJUSTED",net:decimal(results.reduce((sum,x)=>sum+paisa(x.net),0n)),bills:results,count:results.length}};
+}
 export async function transact(q,kind,p,actor,rollback=false){
  if(actor.role!=="admin"||!actor.userId||!uuid(p.submissionKey))throw Error("Invalid request.");
  const digest=await tokenHash(JSON.stringify([kind,p,actor.userId]));
@@ -101,7 +118,7 @@ export async function transact(q,kind,p,actor,rollback=false){
   const {statements:batch,key,fingerprint,...data}=await buildPaymentTransaction(p,ctx,actor);
   result=data;statements=batch;
  }else if(kind==="reliefSubmit"||kind==="billSubmit"){
-  ({statements,result}=await (kind==="billSubmit"?buildBillEdit:buildRelief)(p,ctx,actor));
+  ({statements,result}=await (kind==="billSubmit"?(p.nextItems!==undefined?buildServiceBatch:buildBillEdit):buildRelief)(p,ctx,actor));
  }else throw Error("Unknown transaction.");
  result={...result,saved:true};
  statements.push({sql:"INSERT INTO billing_commands VALUES(?,?,?,?,?)",params:[p.submissionKey,actor.userId,digest,JSON.stringify(result),new Date().toISOString()]});
@@ -186,9 +203,9 @@ export async function dispatch(env,input,preview,now){
  if(env.MODE!=="live")return fail(503,"Editing is paused for migration.");
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
  if(action==="billingOptions"){
-  const [projects,accounts]=await q({batch:[{sql:"SELECT id,project_code,project_name FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"}]});
+  const [projects,accounts]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"}]});
   if(projects.results.length>5000||accounts.results.length>100)throw Error("Oversized list.");
-  return ok({projects:projects.results,accounts:accounts.results,mode:"live"});
+  return ok({projects:projects.results,accounts:accounts.results,mode:"live",serviceBatch:true});
  }
  if(["billingQuote","reliefQuote","reliefOptions"].includes(action)){
   const ctx=await readPaymentContext(q,p.projectId,p.accountId);
