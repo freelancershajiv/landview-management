@@ -187,3 +187,21 @@ test("Project cheque clearing queues once and delivers only to the configured pr
  assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Current Balance: ৳200,000.00*");
  assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
 });
+
+
+test("Project location routes allow only authenticated management methods after D1 cutover",async()=>{
+ const {managementRoute:m}=await import("../lib/management-routing.mjs");
+ const {liveRoute:r}=await import("../lib/d1-routing.mjs");
+ assert.equal(m("/api/projects/locations","GET",true),"controller");
+ for(const path of ["/api/projects/locations","/api/projects/locations/resolve"]){
+  assert.equal(m(path,"POST",true),"controller");
+  assert.equal(m(path,"POST",false),"");
+  assert.equal(r(path,"POST",false),"block");
+  for(const method of ["PUT","PATCH","DELETE"]){assert.equal(m(path,method,true),"");assert.equal(r(path,method,true),"block");}
+ }
+ assert.equal(m("/api/projects/locations/resolve","GET",true),"");
+ assert.equal(r("/api/projects/locations/resolve","GET",true),"block");
+ assert.equal(m("/api/projects/new","POST",true),"controller");
+ assert.equal(r("/api/bangladesh-locations","GET",true),"pass");
+ assert.equal(m("/api/login-fast","POST",true),"");
+});
