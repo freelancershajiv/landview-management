@@ -2,6 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { clearStoredSession, saveSessionCache } from "@/lib/api";
+import { refreshBrowserSession } from "@/lib/staff-session-client";
 
 type PortalType = "admin" | "employee" | "client";
 const PORTAL_KEY = "land_view_portal_type";
@@ -63,7 +64,7 @@ export default function LoginPage(){
   const [capsLock,setCapsLock] = useState(false);
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
-  const [rememberDevice,setRememberDevice] = useState(false);
+  const rememberDevice = true;
   const [trustedDevice,setTrustedDevice] = useState(false);
   const [quickConfigured,setQuickConfigured] = useState(false);
   const [trustedUntil,setTrustedUntil] = useState<number|null>(null);
@@ -76,11 +77,7 @@ export default function LoginPage(){
 
     async function restoreExistingSession(){
       try{
-        const response = await fetch("/api/session-refresh", {
-          method:"GET",
-          credentials:"same-origin",
-          cache:"no-store",
-        });
+        const response = await refreshBrowserSession();
         const json = await response.json().catch(()=>null);
         if(cancelled || !response.ok || !json?.success || !json?.data?.authenticated || !json?.data?.user) return;
 
@@ -90,7 +87,9 @@ export default function LoginPage(){
 
         saveSessionCache({authenticated:true,user:json.data.user});
         try{ localStorage.setItem(PORTAL_KEY,activePortal); }catch{}
-        window.location.replace(portalPath(activePortal));
+        const next=new URLSearchParams(window.location.search).get("next");
+        const destination=activePortal==="admin"&&next&&/^\/(admin|projectmanagement)(?:\/|\?|$)/.test(next)&&!next.includes("\\")?next:portalPath(activePortal);
+        window.location.replace(destination);
       }catch{
         // No active session (or a transient refresh failure): keep the normal login form available.
       }
@@ -183,7 +182,7 @@ export default function LoginPage(){
           <form className="form" onSubmit={submit}>{error&&<div className="error"><i>!</i><div><strong>Sign in failed</strong><p>{error}</p></div></div>}{trustedDevice&&quickConfigured&&portal==="admin"&&<><button className="pinbtn" type="button" onClick={()=>{setQuickMode(true);setError("");setPin("");}}>PIN LOGIN ON THIS TRUSTED DEVICE</button><div className="trust">Trusted access expires in about {daysLeft||1} day{daysLeft===1?"":"s"}</div></>}
             <label className="field"><span className="fieldrow"><span>{selected.identifier}</span></span><span className="wrap"><input value={userId} onChange={e=>{setUserId((portal==="employee"||portal==="client")?e.target.value.toUpperCase():e.target.value);setError("");}} placeholder={selected.placeholder} autoComplete="username" disabled={loading} autoFocus/></span></label>
             {portal === "client" ? <label className="field"><span className="fieldrow"><span>REGISTERED MOBILE NUMBER</span></span><span className="wrap"><input value={clientMobile} onChange={e=>{setClientMobile(e.target.value);setError("");}} placeholder="01XXXXXXXXX" inputMode="tel" autoComplete="tel" disabled={loading}/></span></label> : <label className="field"><span className="fieldrow"><span>PASSWORD</span>{capsLock&&<span className="caps">CAPS LOCK IS ON</span>}</span><span className="wrap"><input className="password" type={showPassword?"text":"password"} value={password} onChange={e=>{setPassword(e.target.value);setError("");}} onKeyDown={keyState} onKeyUp={keyState} placeholder="Enter your password" autoComplete="current-password" disabled={loading}/><button className="show" type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword?"HIDE":"SHOW"}</button></span></label>}
-            {portal !== "client" && <label className="remember"><input type="checkbox" checked={rememberDevice} onChange={e=>setRememberDevice(e.target.checked)} disabled={loading}/><span><strong>Remember this device</strong><small>For Admin/Manager accounts, keep this browser signed in and refresh the secure backend session automatically until you sign out.</small></span></label>}
+            {portal !== "client" && <div className="remember"><span><strong>Stay signed in</strong><small>Staff sessions renew automatically on this browser. Sign out when using a shared device.</small></span></div>}
             <button className="submit" type="submit" disabled={loading}><span>{loading?"AUTHENTICATING…":`CONTINUE TO ${selected.label.toUpperCase()}`}</span><span>→</span></button><div className="note">{portal==="client"?"Access is limited to the project that matches both details.":"Your account role is verified before workspace access is granted."}</div>
           </form>
         </>}

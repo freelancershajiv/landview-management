@@ -1,7 +1,7 @@
 // Isolated preview auth service. Never bind the business database here.
 import { compare, hash as hashPassword } from "./vendor/bcrypt.mjs";
 const DUMMY_HASH="$2y$10$yN9ABgevatwEm/UElVkxC.FGe57LkqGbZzhN38.zr1FV65VpSQTwG";
-const ACCESS_TTL=900, REFRESH_TTL=604800, WINDOW=900, ACCOUNT_LIMIT=8, GLOBAL_LIMIT=120;
+const ACCESS_TTL=900, REFRESH_TTL=400*24*60*60, WINDOW=900, ACCOUNT_LIMIT=8, GLOBAL_LIMIT=120;
 const encoder=new TextEncoder();
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 const unhex=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
@@ -36,7 +36,7 @@ async function createSession(db,row,now){
  // Recheck active and password-change status inside the insert.
  const session=await db.prepare("INSERT INTO auth_sessions(id,user_key,access_token_hash,refresh_token_hash,credential_version,created_at,expires_at,refresh_expires_at) SELECT ?,user_key,?,?,credential_version,?,?,? FROM auth_credentials WHERE user_key=? AND credential_version=? AND active=1 AND confirmed=1 AND must_change_password=0 RETURNING id").bind(id,accessHash,refreshHash,now,now+ACCESS_TTL,now+REFRESH_TTL,row.user_key,row.credential_version).first();
  if(!session)return respond(401,null,"Invalid credentials or account unavailable.");
- return respond(200,{accessToken:access,refreshToken:refresh,expiresIn:ACCESS_TTL,user:publicIdentity(row),backend:"cloudflare-auth-staging"});
+ return respond(200,{accessToken:access,refreshToken:refresh,expiresIn:ACCESS_TTL,refreshExpiresIn:REFRESH_TTL,user:publicIdentity(row),backend:"cloudflare-auth-staging"});
 }
 export async function authAction(input,db,now=Math.floor(Date.now()/1000)){
  if(!input||typeof input!=="object"||Array.isArray(input))return respond(400,null,"Invalid request.");
@@ -82,11 +82,11 @@ export async function authAction(input,db,now=Math.floor(Date.now()/1000)){
   const oldHash=await hash(input.refreshToken),access=token("lvca_"),refresh=token("lvcr_");
   const [accessHash,refreshHash]=await Promise.all([hash(access),hash(refresh)]);
   // Atomic compare-and-swap: only one concurrent request can rotate this token.
-  const row=await db.prepare("UPDATE auth_sessions SET access_token_hash=?,refresh_token_hash=?,expires_at=MIN(?,refresh_expires_at) WHERE refresh_token_hash=? AND revoked_at IS NULL AND refresh_expires_at>? AND EXISTS(SELECT 1 FROM auth_credentials c WHERE c.user_key=auth_sessions.user_key AND c.credential_version=auth_sessions.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0) RETURNING user_key,expires_at,credential_version").bind(accessHash,refreshHash,now+ACCESS_TTL,oldHash,now).first();
+  const row=await db.prepare("UPDATE auth_sessions SET access_token_hash=?,refresh_token_hash=?,expires_at=?,refresh_expires_at=? WHERE refresh_token_hash=? AND revoked_at IS NULL AND refresh_expires_at>? AND EXISTS(SELECT 1 FROM auth_credentials c WHERE c.user_key=auth_sessions.user_key AND c.credential_version=auth_sessions.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0) RETURNING user_key,expires_at,credential_version").bind(accessHash,refreshHash,now+ACCESS_TTL,now+REFRESH_TTL,oldHash,now).first();
   if(!row)return respond(401,null,"Invalid session.");
   const user=await db.prepare("SELECT user_key,normalized_username,role,full_name,employee_code,active,confirmed,must_change_password FROM auth_credentials WHERE user_key=? AND credential_version=?").bind(row.user_key,row.credential_version).first();
   if(!sessionUser(user))return respond(401,null,"Invalid session.");
-  return respond(200,{accessToken:access,refreshToken:refresh,expiresIn:row.expires_at-now,user:publicIdentity(user),backend:"cloudflare-auth-staging"});
+  return respond(200,{accessToken:access,refreshToken:refresh,expiresIn:row.expires_at-now,refreshExpiresIn:REFRESH_TTL,user:publicIdentity(user),backend:"cloudflare-auth-staging"});
  }
  if(input.action==="logout"){
   const value=validToken(input.refreshToken,"lvcr_")?input.refreshToken:validToken(input.accessToken,"lvca_")?input.accessToken:null;

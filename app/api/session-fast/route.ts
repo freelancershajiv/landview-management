@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { refreshAuthSession, isInvalidRefreshSession } from "@/lib/supabase-auth";
 import { requireLocalSession } from "@/lib/local-session";
 import { access, refresh } from "@/lib/d1-server";
+import { staffAccessMaxAge,staffRefreshCookieAge,staffRenewAfter,staffRenewCookie } from "@/lib/staff-session-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,14 +14,16 @@ const options = (maxAge:number) => ({httpOnly:true,secure:true,sameSite:"strict"
 export async function GET(request:NextRequest) {
   try {
     const user=await requireLocalSession(request,true);
-    if(user)return valid(user);
     const token=request.cookies.get(refresh)?.value;
-    if(!token||!/^lvcr_[a-f0-9]{64}$/.test(token))return expired();
+    const canRefresh=!!token&&/^lvcr_[a-f0-9]{64}$/.test(token);
+    if(user&&(!canRefresh||request.cookies.has(staffRenewCookie)))return valid(user);
+    if(!token||!canRefresh)return expired();
     const result=await refreshAuthSession(token);
     if(!result.user||!/^lvca_[a-f0-9]{64}$/.test(result.accessToken)||!/^lvcr_[a-f0-9]{64}$/.test(result.refreshToken))return expired();
     const res=valid(result.user);
-    res.cookies.set(access,result.accessToken,options(900));
-    res.cookies.set(refresh,result.refreshToken,options(604800));
+    res.cookies.set(access,result.accessToken,options(Math.min(staffAccessMaxAge,result.expiresIn??staffAccessMaxAge)));
+    res.cookies.set(refresh,result.refreshToken,options(staffRefreshCookieAge(result.refreshExpiresIn)));
+    res.cookies.set(staffRenewCookie,"1",options(staffRenewAfter));
     return res;
   }catch(error){
     if(isInvalidRefreshSession(error))return expired();
