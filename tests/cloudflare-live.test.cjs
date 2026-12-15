@@ -439,3 +439,30 @@ test("ERP reports use real outbox state and exact submitted text; never requeue 
 test("WhatsApp ERP reads cannot start or retry a pending delivery",async()=>{
  const {s,db,log,history,post}=await messaging();const {submit}=await import("../cloudflare/production/notify.mjs");await post("billSubmit",bill(s));const row=history()[0];const before=JSON.stringify(history());for(const action of ["erpOverview","erpList","erpGroups","erpAudit","erpDetail"])assert.ok(!(await submit(db,{action,actor:"fixture",id:row.id})).error);assert.equal(JSON.stringify(history()),before);assert.equal(log.length,0);assert.ok((await submit(db,{action:"erpRetry",actor:"fixture",id:row.id,confirmed:true})).error);assert.equal(JSON.stringify(history()),before);
 });
+
+test("Issued certificates use authenticated exact owner references, with no request writes or private data exposure",async()=>{
+ const {dispatch}=await ledger,{env}=await setup(),now=1700000000;
+ const db=env.DB.db;
+ db.exec("CREATE TABLE certificates(certificate_code TEXT,type TEXT,category TEXT,subject TEXT,reference TEXT,status TEXT,issued_at TEXT,deleted_at TEXT,verification_token TEXT,nid_no TEXT); CREATE TABLE employees(employee_code TEXT,status TEXT); INSERT INTO employees VALUES('EMP-0004','Active'),('EMP-0002','Active');");
+ const insert=db.prepare("INSERT INTO certificates VALUES(?,?,?,?,?,'Active','2026-01-01',NULL,'private-token','private-nid')");
+ for(const [id,type,ref] of [["mine","project","LV-900"],["foreign","project","LV-901"],["wrong-type","employee","LV-900"],["staff-mine","employee","EMP-0004"],["staff-other","employee","EMP-0002"],["unlinked","employee",""],["wrong-staff-type","project","EMP-0004"]])insert.run(id,type,type,"Fixture",ref);
+ db.exec("UPDATE certificates SET deleted_at='2026-01-02' WHERE certificate_code='foreign'");
+ const call=(action,input,preview=false)=>dispatch(env,{...input,action},preview,now);
+ const cr=await call("clientLogin",{projectId:"LV-900",mobile:"01700000000"});
+ const ct=(await cr.json()).data.accessToken;
+ const c=await (await call("myCertificates",{accessToken:ct,payment:{projectId:"LV-901",employeeId:"EMP-0004"}})).json();
+ assert.deepEqual(c.data.certificates.map(r=>r.certificateId),["mine"]);
+ assert.equal(c.data.certificates[0].signed,1);
+ assert.doesNotMatch(JSON.stringify(c),/private-token|private-nid|verification_token|nid_no/);
+ assert.equal((await call("myCertificates",{accessToken:ct},true)).status,403);
+ const {hash}=await import("../cloudflare/migration-staging/vendor/bcrypt.mjs");
+ const secret=randomUUID();
+ env.AUTH_DB.prepare("INSERT INTO auth_credentials(user_key,auth_user_id,normalized_username,password_hash,role,full_name,employee_code,active,must_change_password,confirmed) VALUES('staff','2','staff',?,'employee','Fixture','EMP-0004',1,0,1)").bind(await hash(secret,4)).run();
+ const er=await call("signIn",{userId:"staff",password:secret});
+ const et=(await er.json()).data.accessToken;
+ const e=await (await call("myCertificates",{accessToken:et,payment:{employeeId:"EMP-0002"}})).json();
+ assert.deepEqual(e.data.certificates.map(r=>r.certificateId),["staff-mine"]);
+ await call("logout",{accessToken:ct});
+ assert.equal((await call("myCertificates",{accessToken:ct})).status,401);
+ assert.equal(db.prepare("SELECT count(*) n FROM certificates").get().n,7);
+});

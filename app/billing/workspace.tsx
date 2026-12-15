@@ -60,6 +60,23 @@ function Receipts({rows}:{rows:Row[]}){
  <tbody>{match.slice(start,start+25).map(r=><tr key={r.receiptId}><td>{r.projectCode}</td><td>{r.projectName}</td><td>{r.paymentDate}</td><td>{r.paymentMethod}</td><td>{money(r.amount)}</td><td>{money(r.allocated)}</td><td>{money(r.advance)}</td><td><a href={"/api/d1/document?kind=receipt&id="+encodeURIComponent(r.receiptId)} target="_blank" rel="noopener noreferrer">{r.receiptCode}</a></td></tr>)}</tbody></table></div>
  <nav><button disabled={!start} onClick={()=>setPage(start/25-1)}>Previous</button><span>{match.length?start+1:0}–{Math.min(match.length,start+25)} of {match.length}</span><button disabled={start+25>=match.length} onClick={()=>setPage(start/25+1)}>Next</button></nav></section>;
 }
+function IssuedCertificates(){
+ const [rows,setRows]=useState<Row[]|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch(api+"?view=certificates",{credentials:"same-origin",cache:"no-store",signal:controller.signal}).then(async r=>{
+   const j=await r.json();
+   if(!r.ok||!j?.success||!Array.isArray(j.data?.certificates))throw Error(j?.error||"Certificate list unavailable.");
+   if(!controller.signal.aborted){setRows(j.data.certificates);setError("");}
+  }).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Certificate list unavailable.");}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[revision]);
+ return <section className="lvb-card"><h2>Issued certificates</h2><button disabled={loading} onClick={()=>{setLoading(true);setRevision(n=>n+1);}}>Refresh certificates</button>
+ {loading&&<p role="status">Loading certificates…</p>}{error&&<p role="alert">{error}</p>}
+ {rows&&<div className="lvb-table"><table><thead><tr><th>Certificate ID</th><th>Subject</th><th>Status</th><th>Issued</th><th>Access</th></tr></thead><tbody>{rows.map(c=><tr key={c.certificateId}><td>{c.certificateId}</td><td>{c.subject||c.category||c.type}</td><td>{c.status}</td><td>{c.issuedAt}</td><td>{c.verificationUrl?<a href={c.verificationUrl} target="_blank" rel="noreferrer">View certificate</a>:"—"}</td></tr>)}</tbody></table></div>}
+ {!loading&&!error&&rows?.length===0&&<p>No certificates linked to this account yet. Contact administration about previously issued certificates.</p>}
+ </section>;
+}
 function Portal({data}:{data:Row}){
  if(data.assigned)return <section className="lvb-card"><h2>Assigned projects</h2>{!data.assigned.length&&<p>No assigned projects.</p>}{data.assigned.map((p:Row)=><p key={p.project_code}>{p.project_code} · {p.project_name} · {p.lifecycle_phase}</p>)}</section>;
  return <section className="lvb-card"><h2>{data.project} · {data.name}</h2><p>{data.stage}</p><h2>Amount due · {money(data.due)}</h2><h3>Invoices</h3>{data.invoices.map((i:Row)=><p key={i.code}>{i.date} · {i.code} · {money(i.amount)}</p>)}<h3>Receipts</h3>{data.receipts.map((r:Row)=><p key={r.receipt_code}>{r.payment_date} · {money(r.amount)} · {r.receipt_path?<a href={r.receipt_path} rel="noreferrer" target="_blank">{r.receipt_code}</a>:r.receipt_code}</p>)}</section>;
@@ -114,6 +131,6 @@ export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{l
  return <main className="lvb lvb-work">{!embedded&&<header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a>{docs&&<a href="/admin">Management dashboard</a>}<span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
  {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>}
  {error&&<p role="alert">{error}</p>}
- {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications initialCode={fixedProjectId}/>:selected==="directory"?<Directory onSave={load} initialType={embedded?(location.pathname.endsWith("/public-testimonials")?"testimonial":"content"):"project"}/>:selected==="payment"?<Payment onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:<InvoiceCenter preview={{live:true,documents:docs,receipts:docs?data.receipts:undefined,scoped:!!fixedProjectId,report:invoiceCenter,loading:busy,onRefresh:load}}/>}
+ {!user.finance?<><Portal data={data}/><IssuedCertificates key={String(user.userId||user.name||user.role)}/></>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications initialCode={fixedProjectId}/>:selected==="directory"?<Directory onSave={load} initialType={embedded?(location.pathname.endsWith("/public-testimonials")?"testimonial":"content"):"project"}/>:selected==="payment"?<Payment onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:<InvoiceCenter preview={{live:true,documents:docs,receipts:docs?data.receipts:undefined,scoped:!!fixedProjectId,report:invoiceCenter,loading:busy,onRefresh:load}}/>}
  </main>;
 }

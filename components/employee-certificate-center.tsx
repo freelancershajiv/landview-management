@@ -15,10 +15,11 @@ export default function EmployeeCertificateCenter(){
   async function load(){
     setNotice("");
     try{
-      const r=await fetch("/api/certificate-portal",{cache:"no-store",credentials:"same-origin"});
+      const r=await fetch("/api/d1?view=certificates",{cache:"no-store",credentials:"same-origin"});
       const j=await r.json();
       if(!r.ok||!j?.success)throw new Error(j?.error||"Could not load certificates.");
-      setCertificates(Array.isArray(j?.data?.certificates)?j.data.certificates:[]);
+      if(!Array.isArray(j?.data?.certificates))throw new Error("Incomplete certificate list.");
+      setCertificates(j.data.certificates);
     }catch(e:any){setNotice(e?.message||"Could not load certificates.");}
   }
   useEffect(()=>{void load();},[]);
