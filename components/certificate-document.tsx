@@ -1,5 +1,5 @@
 import DeveloperCreditLink from "@/components/developer-credit-link";
-import { certificateContent } from "../lib/certificate-content";
+import { certificateContent, certificateCompanyName } from "../lib/certificate-content";
 
 type Certificate = {
   type: "employee" | "intern" | "project" | "building";
@@ -14,7 +14,7 @@ export const certificateStyles = `
 .lv-cert-scroll{overflow-x:auto;width:100%}
 .lv-cert.lv-cert-v2{box-sizing:border-box!important;isolation:isolate;position:relative;display:flex!important;flex-direction:column;width:794px;min-height:1122px;margin:0 auto;background:#fff!important;color:#14243c!important;border:0!important;padding:40px 49px 30px!important;font:13.5px/1.6 Arial,Helvetica,"Certificate Bengali",sans-serif!important;box-shadow:0 12px 40px #243c4922;color-scheme:light;text-align:left;overflow:visible}
 .lv-cert.lv-cert-v2 *{box-sizing:border-box;font-family:inherit;text-shadow:none!important}
-.lv-cert.lv-cert-v2:before{content:"";position:absolute;top:0;left:0;right:0;height:8px;background:linear-gradient(90deg,#14243c 0 72%,#2f753c 72%)}
+.lv-cert-v2 .lv-cert-accent{position:absolute;top:2px;left:0;width:100%;height:8px;display:block;pointer-events:none}
 .lv-cert-v2 .lv-cert-brand{display:flex;align-items:center;justify-content:space-between;padding-bottom:20px;border-bottom:1px solid #d9e0e3;gap:20px}
 .lv-cert-v2 .lv-cert-lockup{display:flex;align-items:center;gap:12px}
 .lv-cert-v2 .lv-cert-logo{display:block;width:58px;height:54px;object-fit:contain;flex:none}
@@ -69,7 +69,7 @@ export const certificateStyles = `
 `;
 
 function EmphasizedText({ value, issued }: { value: string; issued: Certificate }) {
-  const terms = [issued.name, issued.position, issued.institution || "", "Land View Engineer & Architects", "LAND VIEW — Engineering & Architectural Consultancy"].filter(Boolean);
+  const terms = [issued.name, issued.position, issued.institution || "", certificateCompanyName, "Land View Engineer & Architects", "LAND VIEW — Engineering & Architectural Consultancy"].filter(Boolean);
   const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp(`(${escaped.join("|")}|\\b\\d{1,2}(?:st|nd|rd|th)? [A-Z][a-z]+ \\d{4}\\b)`, "gi");
   return <>{value.split(pattern).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part)}</>;
@@ -100,8 +100,9 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
 
   return <div className="lv-cert-scroll"><article className="lv-cert lv-cert-v2" id="landview-certificate-document">
     <style>{certificateStyles}</style>
+    <svg className="lv-cert-accent" viewBox="0 0 794 8" preserveAspectRatio="none" aria-hidden="true"><rect width="572" height="8" fill="#14243c"/><rect x="572" width="222" height="8" fill="#2f753c"/></svg>
     <header className="lv-cert-brand">
-      <div className="lv-cert-lockup"><img className="lv-cert-logo" src="/land-view-logo.svg" alt="LAND VIEW logo"/><div className="lv-cert-brandwords"><strong>LAND <span>VIEW</span></strong><small>ENGINEERS AND ARCHITECTS</small></div></div>
+      <div className="lv-cert-lockup"><img className="lv-cert-logo" src="/land-view-logo.svg" alt="LAND VIEW logo"/><div className="lv-cert-brandwords"><strong>LAND <span>VIEW</span></strong><small>ARCHITECTS &amp; ENGINEERS</small></div></div>
       <div className="lv-cert-slogan">Build a safer<br/>tomorrow</div>
     </header>
     <section className={issued.reference ? "lv-cert-ref" : "lv-cert-ref lv-cert-ref-short"}>
@@ -115,7 +116,7 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
       <div className="lv-cert-concern">TO WHOM IT MAY CONCERN</div>
     </section>
     <div className="lv-cert-body">
-      {content.opening !== "complete" && <p>This is to certify that <strong>{issued.name}</strong>{issued.address && <>, of {issued.address}</>}{content.opening === "continuation" ? <>, <EmphasizedText value={content.continuation} issued={issued}/></> : issued.type === "employee" ? <>, has served in the capacity of <strong>{issued.position}</strong> at <strong>LAND VIEW — Engineering &amp; Architectural Consultancy</strong>.</> : issued.type === "intern" ? <>, has completed practical training / internship with <strong>LAND VIEW — Engineering &amp; Architectural Consultancy</strong>{issued.position ? <> in the role of <strong>{issued.position}</strong></> : null}.</> : <> is the {issued.position.toLowerCase()} associated with the subject stated below.</>}</p>}
+      {content.opening !== "complete" && <p>This is to certify that <strong>{issued.name}</strong>{issued.address && <>, of {issued.address}</>}{content.opening === "continuation" ? <>, <EmphasizedText value={content.continuation} issued={issued}/></> : issued.type === "employee" ? <>, has served in the capacity of <strong>{issued.position}</strong> at <strong>{certificateCompanyName}</strong>.</> : issued.type === "intern" ? <>, has completed practical training / internship with <strong>{certificateCompanyName}</strong>{issued.position ? <> in the role of <strong>{issued.position}</strong></> : null}.</> : <> is the {issued.position.toLowerCase()} associated with the subject stated below.</>}</p>}
       {showEmployeeIdentity && <div className="lv-cert-identity">
         <div><b>Father's Name:</b><span>{issued.fatherName || "—"}</span></div>
         <div><b>Mother's Name:</b><span>{issued.motherName || "—"}</span></div>
@@ -132,7 +133,7 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
     </div>
     <section className="lv-cert-signatures">
       <div className="lv-cert-verify">{issued.qrUrl && <img src={issued.qrUrl} alt="Certificate verification QR"/>}<div><strong>{issued.qrUrl ? "Verify Certificate" : "Verification unavailable"}</strong><span>{issued.qrUrl ? <>Scan to check authenticity<br/>and current status.</> : "QR becomes available after issuance."}</span></div></div>
-      <div className="lv-cert-signatory"><strong>Authorized Signatory</strong><span>LAND VIEW — Engineers and Architects</span></div>
+      <div className="lv-cert-signatory"><strong>Authorized Signatory</strong><span>{certificateCompanyName}</span></div>
     </section>
     <footer className="lv-cert-footer">
       <div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>Feni Sadar, Feni, Bangladesh<br/>info@landview.com.bd</div>
