@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Arch Md Shajiv Ahammad | Architectural Designer & Website Developer",
-  description: "Professional profile of Md Shajiv Ahammad, Architectural Designer & Consultant at LAND VIEW Engineers & Architects in Feni, Bangladesh, and credited website developer.",
+  description: "Professional profile of Md Shajiv Ahammad, Architectural Designer & Consultant at LAND VIEW Architects & Engineers in Feni, Bangladesh, and credited website developer.",
   alternates: { canonical: DEVELOPER_PROFILE_PATH },
   openGraph: {
     type: "profile",
@@ -55,7 +55,7 @@ export default async function ShajivProfessionalPage() {
           <span className="shajiv-eyebrow">LAND VIEW · ARCHITECTURE & DIGITAL WORK</span>
           <h1 id="shajiv-title">Arch Md <span>Shajiv Ahammad</span></h1>
           <p className="shajiv-role">{position}</p>
-          <p className="shajiv-intro">An architectural design professional at LAND VIEW Engineers &amp; Architects in Feni, Bangladesh, working in architectural planning, drawing coordination and digital tools that support the firm’s project workflows.</p>
+          <p className="shajiv-intro">An architectural design professional at LAND VIEW Architects &amp; Engineers in Feni, Bangladesh, working in architectural planning, drawing coordination and digital tools that support the firm’s project workflows.</p>
           <div className="shajiv-profile-chips"><span>Feni, Bangladesh</span><span>Architecture &amp; Design</span><span>LAND VIEW Website Developer</span></div>
           <div className="shajiv-contact-numbers" aria-label="Phone contact numbers">
             <a className="shajiv-contact-number" href="tel:+8801902500400" aria-label="Call official number +88 01902 500 400">

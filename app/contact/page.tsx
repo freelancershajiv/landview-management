@@ -7,9 +7,9 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Contact LAND VIEW | Architecture & Engineering Consultancy in Feni",
-  description: "Discuss your building project with LAND VIEW Engineers & Architects in Feni, Bangladesh. Submit a project enquiry, contact architecture or engineering, send details on WhatsApp or get office directions.",
+  description: "Discuss your building project with LAND VIEW Architects & Engineers in Feni, Bangladesh. Submit a project enquiry, contact architecture or engineering, send details on WhatsApp or get office directions.",
   alternates: { canonical: "/contact" },
-  openGraph: { title: "Start a Project with LAND VIEW Engineers & Architects", description: "Share your project location, building type, proposed floors and required services with LAND VIEW in Feni, Bangladesh.", url: `${siteUrl}/contact`, siteName: business.name, type: "website" },
+  openGraph: { title: "Start a Project with LAND VIEW Architects & Engineers", description: "Share your project location, building type, proposed floors and required services with LAND VIEW in Feni, Bangladesh.", url: `${siteUrl}/contact`, siteName: business.name, type: "website" },
   twitter: { card: "summary_large_image", title: "Start a Project with LAND VIEW", description: "Architecture, engineering, approval and site-support enquiries from Feni, Bangladesh." },
 };
 

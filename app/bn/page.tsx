@@ -6,7 +6,7 @@ import "../public-home-v2.css";
 
 export const metadata: Metadata = {
   title: { absolute: "ফেনিতে আর্কিটেকচার ও স্ট্রাকচারাল ডিজাইন | LAND VIEW" },
-  description: "ফেনি ভিত্তিক LAND VIEW Engineers & Architects বাংলাদেশে আর্কিটেকচারাল ডিজাইন, স্ট্রাকচারাল ডিজাইন, 3D ডিজাইন, সাইট সুপারভিশন, এস্টিমেট, সার্ভে ও সয়েল টেস্ট সেবা প্রদান করে।",
+  description: "ফেনি ভিত্তিক LAND VIEW Architects & Engineers বাংলাদেশে আর্কিটেকচারাল ডিজাইন, স্ট্রাকচারাল ডিজাইন, 3D ডিজাইন, সাইট সুপারভিশন, এস্টিমেট, সার্ভে ও সয়েল টেস্ট সেবা প্রদান করে।",
   alternates: {
     canonical: `${siteUrl}/bn`,
     languages: {
@@ -29,6 +29,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 export default async function BanglaPage(){
   const snapshot=await getPublicHomeInitialData();
-  const pageSchema={"@context":"https://schema.org","@type":"WebPage",name:"LAND VIEW Engineers & Architects — বাংলা",url:`${siteUrl}/bn`,inLanguage:"bn-BD",about:{"@id":`${siteUrl}/#organization`}};
+  const pageSchema={"@context":"https://schema.org","@type":"WebPage",name:"LAND VIEW Architects & Engineers — বাংলা",url:`${siteUrl}/bn`,inLanguage:"bn-BD",about:{"@id":`${siteUrl}/#organization`}};
   return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:jsonLd(pageSchema)}}/><PublicHome {...(snapshot||{})} locale="bn"/></>;
 }

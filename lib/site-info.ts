@@ -1,6 +1,7 @@
 export const siteUrl = "https://www.landview.com.bd";
+export const publicBusinessName = "LAND VIEW Architects & Engineers";
 export const business = {
-  name: "LAND VIEW Engineers & Architects",
+  name: publicBusinessName,
   email: "landviewcivil@gmail.com",
   telephone: "+8801408080400",
   architecturePhone: "+8801902500400",
@@ -20,6 +21,7 @@ export const businessSchema = {
   "@type": "ProfessionalService",
   "@id": `${siteUrl}/#organization`,
   name: business.name,
+  alternateName: "LAND VIEW",
   url: siteUrl,
   logo: `${siteUrl}/land-view-logo.png`,
   image: `${siteUrl}/land-view-logo.png`,

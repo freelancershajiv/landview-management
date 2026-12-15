@@ -33,14 +33,14 @@ function markerState(row: Record<string, any>): MarkerState {
 }
 
 export const metadata: Metadata = {
-  title: "Interactive Project Map | LAND VIEW Engineers & Architects",
+  title: "Interactive Project Map | LAND VIEW Architects & Engineers",
   description: "Explore published LAND VIEW architecture and engineering projects across Bangladesh with project photos, locations, stages and services on an interactive map.",
   alternates: { canonical: "https://www.landview.com.bd/projects/map" },
   openGraph: {
     title: "LAND VIEW Interactive Project Map",
     description: "Select a LAND VIEW project marker to see its photo, location, project stage, services and full project page.",
     url: "https://www.landview.com.bd/projects/map",
-    siteName: "LAND VIEW Engineers & Architects",
+    siteName: "LAND VIEW Architects & Engineers",
     type: "website",
   },
   twitter: {

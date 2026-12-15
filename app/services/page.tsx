@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "Explore LAND VIEW architecture, structural engineering, 3D visualization, building services, costing, approval support, survey, soil investigation and site supervision services in Feni and across Bangladesh.",
   keywords: ["architect in Feni", "structural engineer Feni", "building design Feni", "engineering consultant Feni", "architectural design Feni", "plan approval Feni", "soil test Feni", "digital survey Feni"],
   alternates: { canonical: "https://www.landview.com.bd/services" },
-  openGraph: { title: "Architecture & Engineering Services in Feni | LAND VIEW", description: "Coordinated building consultancy from design and engineering through approval support and construction-stage services.", url: "https://www.landview.com.bd/services", siteName: "LAND VIEW Engineers & Architects", type: "website" },
+  openGraph: { title: "Architecture & Engineering Services in Feni | LAND VIEW", description: "Coordinated building consultancy from design and engineering through approval support and construction-stage services.", url: "https://www.landview.com.bd/services", siteName: "LAND VIEW Architects & Engineers", type: "website" },
   twitter: { card: "summary_large_image", title: "Architecture & Engineering Services in Feni | LAND VIEW", description: "Explore architectural design, structural engineering, approval and building consultancy services from LAND VIEW in Feni." },
   robots: { index: true, follow: true },
 };
@@ -57,12 +57,11 @@ export default async function ServicesPage() {
   const locale = await publicRequestLocale();
   const t = (text: string) => locale === "bn" ? banglaServiceCopy[text] || banglaPublicCopy[text] || text : text;
   const schema = { "@context": "https://schema.org", "@type": "ItemList", name: "LAND VIEW architecture and engineering services", itemListElement: publicServices.map((service, index) => ({ "@type": "ListItem", position: index + 1, name: service.name, url: `https://www.landview.com.bd/services/${service.slug}` })) };
-  const businessSchema = { "@context": "https://schema.org", "@type": "ProfessionalService", "@id": "https://www.landview.com.bd/#organization", name: "LAND VIEW Engineers & Architects", url: "https://www.landview.com.bd", email: "landviewcivil@gmail.com", telephone: "+8801408080400", address: { "@type": "PostalAddress", streetAddress: "F. Rahman AC Market (2nd Floor), S.S.K Road", addressLocality: "Feni Sadar", addressRegion: "Feni", postalCode: "3900", addressCountry: "BD" }, areaServed: [{ "@type": "City", name: "Feni" }, { "@type": "Country", name: "Bangladesh" }] };
+
 
   return (
     <div className="sv2-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(businessSchema) }} />
 
 
       <section className="sv2-hero">
@@ -70,7 +69,7 @@ export default async function ServicesPage() {
           <div>
             <span className="sv2-kicker">{t("LAND VIEW SERVICES · FENI, BANGLADESH")}</span>
             <h1>{t("From first concept to")}<em>{t("construction support.")}</em></h1>
-            <p>{t("LAND VIEW Engineers & Architects provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.")}</p>
+            <p>{t("LAND VIEW Architects & Engineers provides coordinated architectural, structural and technical building consultancy for residential, commercial and other suitable projects. Choose individual services or discuss a coordinated scope for the full project journey.")}</p>
             <div className="sv2-actions"><a className="sv2-btn sv2-btn-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer">{t("WhatsApp Project Enquiry")}</a><Link className="sv2-btn sv2-btn-outline" href="/projects">{t("Explore Projects")}</Link></div>
           </div>
           <aside className="sv2-hero-card">

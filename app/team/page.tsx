@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Our Architecture & Engineering Team | LAND VIEW",
-  description: "Meet the LAND VIEW Engineers & Architects team in Feni, Bangladesh, including architecture, structural engineering, electrical engineering, project management and site supervision professionals.",
+  description: "Meet the LAND VIEW Architects & Engineers team in Feni, Bangladesh, including architecture, structural engineering, electrical engineering, project management and site supervision professionals.",
   alternates: { canonical: "/team" },
   openGraph: {
     title: "LAND VIEW Architecture & Engineering Team",
