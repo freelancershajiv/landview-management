@@ -47,7 +47,7 @@ export async function due(db,id){
 // ERP reads are bounded and never expose invite codes, media blobs or session secrets.
 const erpEvent="CASE WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
 const safeGroup=v=>/^name\s*:/i.test(String(v||""))?String(v).replace(/^name\s*:/i,"").trim():v?"Configured invite (hidden)":"Not configured";
-const cleanTarget=(job)=>job.groupTarget?safeGroup(job.groupTarget):job.kind==="visit"?"Site visit group":job.group?"Finance group":job.to?"Verified client":"Unknown";
+const cleanTarget=(job)=>job.groupTarget?safeGroup(job.groupTarget):job.group|| (job.kind==="visit"?"Site visit group":job.to?"Verified client":"Unknown");
 async function erp(db,input){
  const {action,actor}=input;
  if(!actor)return {error:"Administrator session required."};
@@ -266,10 +266,11 @@ export async function bot(db,input){
       await change("status='suppressed',claim=NULL,note='Delivery details changed',payload=NULL");
       return {ok:false};
     }
-    const confirmed=await first(db,"UPDATE wa_outbox SET status='sending',changed=unixepoch() WHERE id=? AND claim=? AND status='reserved' AND changed>=unixepoch()-300 AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 RETURNING id",id,claim);
-    // Observability must never change existing send authorization or retry semantics.
-    if(confirmed){try{await run(db,"INSERT INTO wa_message_archive(id,body,target) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",id,live.message,cleanTarget(live));}catch{/* archive failure cannot trigger replay */}}
-    return {ok:!!confirmed};
+    const result=await db.batch([
+      db.prepare("UPDATE wa_outbox SET status='sending',changed=unixepoch() WHERE id=? AND claim=? AND status='reserved' AND changed>=unixepoch()-300 AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 RETURNING id").bind(id,claim),
+      db.prepare("INSERT INTO wa_message_archive(id,body,target) SELECT id,?,? FROM wa_outbox WHERE id=? AND claim=? AND status='sending' ON CONFLICT(id) DO NOTHING").bind(live.message,cleanTarget(live),id,claim)
+    ]);
+    return {ok:!!result[0].results?.length};
   }
   if(action==="sent"&&/^[A-Za-z0-9_-]{6,160}$/.test(input.mid)){
     if(row.status==="sent"&&row.provider===input.mid)return {ok:true};
