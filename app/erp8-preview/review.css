@@ -1,0 +1,24 @@
+@media screen{
+.lv8-review-entry{min-height:100vh;display:grid;place-items:center;padding:24px;background:#f1f5f3;color:#20362d}
+.lv8-review-entry-card{max-width:440px;background:white;padding:32px;border:1px solid #dfe6e0;border-radius:16px;text-align:center;display:grid;gap:14px;justify-items:center}
+.lv8-review-entry-card p{line-height:1.5;margin:0}
+.lv8-review-entry-card button{border:0;border-radius:8px;background:#17694f;color:white;padding:14px 20px;font-weight:700;cursor:pointer}
+.lv8-review{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr);background:#f1f5f3;color:#20362d}
+.lv8-review-side{position:sticky;top:0;height:100vh;padding:18px 12px;background:#15392e;color:#edf6f0;overflow:auto;z-index:60}
+.lv8-review-brand{display:flex;align-items:center;gap:9px;padding:6px 4px 18px}
+.lv8-review-brand img{background:white;border-radius:7px;padding:4px;object-fit:contain}
+.lv8-review-brand strong,.lv8-review-brand small{display:block;color:#edf6f0!important}
+.lv8-review-brand small{font-size:10px}.lv8-review-side>p{font-size:11px;color:#b8d5c7;padding:10px 6px}
+.lv8-review-side nav{display:grid;gap:5px}.lv8-review-side nav button{background:transparent!important;color:#edf6f0!important;text-align:left;min-height:39px;border:0;border-radius:7px;padding:10px;cursor:pointer}
+.lv8-review-side nav button:hover,.lv8-review-side nav button[aria-current]{background:#2d5f4d!important}
+.lv8-review-main{min-width:0}.lv8-review-top{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;background:#fff;border-bottom:1px solid #dfe6e0;flex-wrap:wrap}
+.lv8-review-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lv8-review-controls label{display:flex;align-items:center;gap:6px;font-size:12px}
+.lv8-review-controls :is(select,button),.lv8-review-menu{color:#20362d;background:white;border:1px solid #cddbd2;border-radius:7px;min-height:38px;padding:6px 10px}
+.lv8-review-menu{display:none}.lv8-review-banner{padding:9px 18px;margin:0;background:#e0eee6;color:#15392e;font-size:12px;line-height:1.4}
+.lv8-review .lv8-review-dashboard{position:relative!important;display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:14px!important;overflow:visible!important;background:var(--lv-surface-page)!important;color:var(--lv-text-primary)!important}
+.lv8-review .lv8-review-dashboard .lv-clean-dashboard{padding:4px!important}
+html[data-theme="dark"] .lv8-review{background:#091222;color:#edf6f0}
+html[data-theme="dark"] .lv8-review-top{background:#101e33;color:#edf6f0;border-color:#26313b}
+html[data-theme="dark"] .lv8-review-controls :is(select,button){background:#172942;color:#edf6f0;border-color:#425364}
+@media(max-width:850px){.lv8-review{grid-template-columns:minmax(0,1fr)}.lv8-review-side{display:none;position:fixed;left:0;top:0;width:min(275px,85vw);height:100dvh;z-index:80}.lv8-review-side.open{display:block}.lv8-review-menu{display:inline-block}.lv8-review .lv8-review-dashboard{padding:8px!important}}
+}

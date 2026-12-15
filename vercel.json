@@ -8,7 +8,8 @@
       "main": true,
       "white-theme-preview": true,
       "restore-management-d1": true,
-      "*": false
+      "*": false,
+      "erp-8-visual-review": true
     }
   },
   "crons": []

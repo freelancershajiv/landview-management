@@ -87,6 +87,15 @@ function rateLimitResponse(request: NextRequest, path: string) {
 export function proxy(request: NextRequest) {
   const host = normalizeHost(request.headers.get("host"));
   const path = request.nextUrl.pathname;
+  // This dedicated review branch never serves authenticated production APIs.
+  if(process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="erp-8-visual-review"){
+    const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow, noarchive"};
+    if(!trustedVercelHosts().has(host))return new NextResponse(null,{status:404,headers});
+    if(path.startsWith("/api/")||!["GET","HEAD"].includes(request.method))return NextResponse.json({success:false,error:"Visual review only."},{status:403,headers});
+    if(path==="/"||path==="/login"||/^\/(?:admin|employee|client|account|projectmanagement|billing)(?:\/|$)/.test(path))return NextResponse.redirect(new URL("/erp8-preview",request.url),{headers});
+    if(path==="/erp8-preview")return NextResponse.next({headers});
+  }
+
 
   const limited=rateLimitResponse(request,path);
   if(limited)return limited;
