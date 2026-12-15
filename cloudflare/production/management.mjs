@@ -67,9 +67,10 @@ export function compile(q,role){
     requireValid(Number.isSafeInteger(limit)&&limit>0&&limit<=100000&&Number.isSafeInteger(offset)&&offset>=0);
     return [{sql:"SELECT "+columns+" FROM "+name+where+" ORDER BY "+order.join(",")+","+field(meta.key)+" LIMIT ? OFFSET ?",args:[...args,limit,offset]}];
   }
-  requireValid(editable.has(table)&&(role==="admin"||pm.has(table)));
+  const appendAudit=table==="app_audit_log"&&action==="insertRows";
+  requireValid(appendAudit||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
-    requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key")));
+    requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
     if(action==="deleteRows"){
       requireValid(!["projects","employees","clients"].includes(table));
       return [{sql:"DELETE FROM "+name+where+" RETURNING *",args}];
