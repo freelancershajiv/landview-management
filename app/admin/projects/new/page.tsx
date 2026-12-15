@@ -310,7 +310,7 @@ export default function NewProjectPage() {
       const json = await response.json();
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "Could not create the project."));
       const createdId = text(json.data?.Project_ID);
-      setMessage({ kind: "ok", text: `${createdId} was created successfully in Supabase. Add its structured address next so it can be filtered by Division, District, Upazila, local body and Ward on the public map.`, id: createdId });
+      setMessage({ kind: "ok", text: `${createdId} was created successfully in Cloudflare D1. Add its structured address next so it can be filtered by Division, District, Upazila, local body and Ward on the public map.`, id: createdId });
       setExistingIds((current) => new Set([...current, createdId]));
       setForm({ ...emptyForm, Start_Date: new Date().toISOString().slice(0, 10) });
       setLocationMessage("");
@@ -334,7 +334,7 @@ export default function NewProjectPage() {
       <section className="new-project-card">
         <div className="new-project-head"><strong>Project ID method</strong><small>Automatic is the normal choice. Manual is for an intentionally unused LV number that you know will never belong to its original lost project.</small></div>
         <div className="id-mode-grid">
-          <button className={`id-mode ${mode === "automatic" ? "active" : ""}`} aria-pressed={mode === "automatic"} type="button" onClick={() => setMode("automatic")}><b>Automatic ID</b><span>Uses the next number after the highest project currently in Supabase. Current preview: {nextId || "calculating…"}</span></button>
+          <button className={`id-mode ${mode === "automatic" ? "active" : ""}`} aria-pressed={mode === "automatic"} type="button" onClick={() => setMode("automatic")}><b>Automatic ID</b><span>Uses the next number after the highest project currently in the project database. Current preview: {nextId || "calculating…"}</span></button>
           <button className={`id-mode ${mode === "manual" ? "active" : ""}`} aria-pressed={mode === "manual"} type="button" onClick={() => setMode("manual")}><b>Manual ID</b><span>Enter an unused gap such as LV-72. Existing IDs are blocked and cannot be overwritten.</span></button>
         </div>
         <div className="id-preview">

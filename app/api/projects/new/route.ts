@@ -128,6 +128,12 @@ export async function POST(request: NextRequest) {
       public_map_enabled: Boolean(locationTag),
       updated_at: new Date().toISOString(),
     };
+    // D1 imports preserve NOT NULL columns without Postgres defaults.
+    // Choose the first unfinished lifecycle stage; never omit lifecycle_phase.
+    baseRow.lifecycle_phase =
+      baseRow.design_stage_status !== "Completed" ? "Design Stage" :
+      baseRow.approval_stage_status !== "Completed" ? "Approval Stage" :
+      baseRow.supervision_stage_status !== "Completed" ? "Supervision / Construction Stage" : "Completed";
     const floors = integerOrNull(body.Number_of_Stories || body.numberOfStories);
     if (floors !== null) baseRow.floors = floors;
 
