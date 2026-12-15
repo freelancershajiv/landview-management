@@ -27,6 +27,22 @@ async function address(sock,job,siteGroup){
     if(!info?.id?.endsWith('@g.us')||!groups[info.id])throw noDelivery()
     return info.id
   }
+  if(job.kind==='finance'&&job.groupTarget){
+    const target=String(job.groupTarget).trim()
+    const groups=await sock.groupFetchAllParticipating()
+    if(/^name\s*:/i.test(target)){
+      const name=target.replace(/^name\s*:/i,'').trim().toLowerCase()
+      if(!name)throw noDelivery()
+      const ids=Object.entries(groups).filter(([jid,g])=>jid.endsWith('@g.us')&&String(g.subject||'').trim().toLowerCase()===name)
+      if(ids.length!==1)throw noDelivery()
+      return ids[0][0]
+    }
+    const code=invite(target)
+    if(!/^[A-Za-z0-9_-]{15,40}$/.test(code))throw noDelivery()
+    const info=await sock.groupGetInviteInfo(code)
+    if(!info?.id?.endsWith('@g.us')||!groups[info.id])throw noDelivery()
+    return info.id
+  }
   if(job.kind==='finance'){
     if(job.group!=='LAND VIEW Finance')throw noDelivery()
     const groups=await sock.groupFetchAllParticipating()
