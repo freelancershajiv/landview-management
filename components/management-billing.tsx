@@ -17,11 +17,11 @@ const tools: Record<string,string>={
   "invoice-center":"invoices","invoices":"invoices","bills":"bill","service-payments":"payment","writeoffs":"relief",
   "full-bill-editor":"bill","direct-bill":"bill","add-bill":"bill","reports":"monthly"
 };
-// Render the existing D1 posting and notification tools within the original sidebar.
+// Embed D1 billing and directory tools only. WhatsApp routes must render their own page.
 export default function ManagementBilling({children}:{children:ReactNode}){
   const path=usePathname();
   const match=/^\/admin\/(?:billing|finance)\/([^/]+)\/?$/.exec(path);
-  const tool=/^\/admin\/(website|public-testimonials)\/?$/.test(path)?"directory":/^\/admin\/whatsapp(?:\/|$)/.test(path)?"whatsapp":match?tools[match[1]]:undefined;
+  const tool=/^\/admin\/(website|public-testimonials)\/?$/.test(path)?"directory":match?tools[match[1]]:undefined;
   if(!tool)return <>{children}</>;
   return <Suspense fallback={<p>Loading…</p>}><ScopedTool path={path} tool={tool}/></Suspense>;
 }
