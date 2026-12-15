@@ -210,10 +210,18 @@ export async function dispatch(env,input,preview,now){
  if(action==="directory")return ok(await readDirectory(db));
  if(env.MODE!=="live")return fail(503,"Editing is paused for migration.");
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
+ if(action==="serviceLibrarySave"){
+  const {category,name,unit,default_rate,active,sort_order}=p||{};
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||typeof name!=="string"||!name.trim()||name!==name.trim()||name.length>250||/^3d\b/i.test(name)||typeof unit!=="string"||!unit.trim()||unit.length>80||typeof default_rate!=="string"||default_rate.length>18||default_rate!==""&&(!/^\d{1,12}(?:\.\d{1,2})?$/.test(default_rate)||paisa(default_rate)<=0n)||![0,1].includes(active)||!Number.isInteger(sort_order)||sort_order<0||sort_order>10000)throw Error("Invalid service library entry.");
+  await q({batch:[{sql:"INSERT INTO billing_service_library(category,name,unit,default_rate,active,sort_order,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(category,name) DO UPDATE SET unit=excluded.unit,default_rate=excluded.default_rate,active=excluded.active,sort_order=excluded.sort_order,updated_at=excluded.updated_at,updated_by=excluded.updated_by",params:[category,name,unit.trim(),default_rate===""?"":decimal(paisa(default_rate)),active,sort_order,new Date().toISOString(),actor.userId]}]});
+  const [library]=await q({sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"});
+  if(library.results.length>500)throw Error("Service library too large.");
+  return ok({library:library.results});
+ }
  if(action==="billingOptions"){
-  const [projects,accounts]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"}]});
-  if(projects.results.length>5000||accounts.results.length>100)throw Error("Oversized list.");
-  return ok({projects:projects.results,accounts:accounts.results,mode:"live",serviceBatch:true});
+  const [projects,accounts,library]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"},{sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"}]});
+  if(projects.results.length>5000||accounts.results.length>100||library.results.length>500)throw Error("Oversized list.");
+  return ok({projects:projects.results,accounts:accounts.results,mode:"live",serviceBatch:true,library:library.results});
  }
  if(["billingQuote","reliefQuote","reliefOptions"].includes(action)){
   const ctx=await readPaymentContext(q,p.projectId,p.accountId);
@@ -239,7 +247,7 @@ async function serve(req,env,ctx){
  const input=JSON.parse(body);
  try{return await dispatch(env,input,preview,now);}
  catch(e){
-  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote"].includes(input?.action)){
+  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave"].includes(input?.action)){
    const msg=String(e?.message??"");
    const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
    return fail(409,safe?msg.slice(0,175):"Unable to confirm this change. Check the current balances and details before retrying.");
