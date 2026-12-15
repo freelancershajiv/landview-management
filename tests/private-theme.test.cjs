@@ -57,3 +57,17 @@ test("private theme solid action color pairs meet WCAG AA", () => {
     ["body dark","#dfe5e9","#11171d"]
   ]) assert.ok(ratio(fg,bg)>=4.5,name+" has insufficient contrast");
 });
+
+test("Executive sidebar and balance card use explicit screen-only contrasting pairs",()=>{
+  const shell=read("components/management-shell-v5.tsx");
+  const dashboard=read("components/admin-dashboard-clean.tsx");
+  assert.match(shell,/id="admin-mobile-navigation"/);
+  assert.match(dashboard,/id="lv8-current-balance" className="lv-clean-kpi lv8-balance"/);
+  const scope=theme.slice(theme.indexOf("/* Executive Edition: own both surface"));
+  assert.ok(scope.startsWith("/* Executive Edition: own both surface"));
+  assert.match(scope,/html body \.portal-admin #admin-mobile-navigation\.primary-nav/);
+  assert.match(scope,/background:var\(--lv8-nav-bg\)!important;color:var\(--lv8-nav-fg\)!important/);
+  assert.match(scope,/html body \.portal-admin #lv8-current-balance :is\(span,small,b,strong,svg,path\)/);
+  assert.match(scope,/-webkit-text-fill-color:currentColor!important/);
+  for(const [fg,bg] of [["#e4ebe5","#182d25"],["#b7cabd","#182d25"],["#ffffff","#2c4738"],["#dec294","#2c4738"],["#f1f5ed","#235641"],["#d9e9dd","#235641"],["#816436","#f5f5f1"],["#dec294","#111a16"]])assert.ok(ratio(fg,bg)>=4.5,fg+" on "+bg);
+});

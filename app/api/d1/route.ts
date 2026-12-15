@@ -45,7 +45,10 @@ export async function GET(r:NextRequest){
   }
   const {user}=await d1("getUser",{accessToken});
   if(r.nextUrl.searchParams.get("view")==="workspace"){
-   const data=user.finance?await liveWorkspace(accessToken,user.role==="admin"&&user.edit===true):await d1("portal",{accessToken});
+   // An employee with a separate finance grant can still land on the assigned-project dashboard.
+   // Role and identity are determined by the verified D1 user, never by the query parameter.
+   const ownWorkspace=user.role==="client"||(user.role==="employee"&&r.nextUrl.searchParams.get("portal")==="1");
+   const data=user.finance&&!ownWorkspace?await liveWorkspace(accessToken,user.role==="admin"&&user.edit===true):await d1("portal",{accessToken});
    return reply({success:true,user,data});
   }
   return reply({success:true,user});
