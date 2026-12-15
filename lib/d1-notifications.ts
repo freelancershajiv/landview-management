@@ -15,7 +15,7 @@ export async function wakeBot(){
 export async function notifyAdmin(input:Record<string,unknown>,actor:string){
  const key=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
  const action=String(input?.action||"");
- if(!key||!["status","reminder","optIn","optOut","visit"].includes(action))return {error:"Notification service unavailable."};
+ if(!key||!["status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
  const group=String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE||"").trim().replace(/^https?:\/\/chat\.whatsapp\.com\//i,"").split("?")[0];
  const groupHash=group?createHash("sha256").update(group).digest("hex"):"";
  const request=async(body:Record<string,unknown>)=>{
@@ -24,6 +24,8 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const j=await r.json();
    return r.ok&&j.success?j.data:{error:j.error||"Notification service unavailable."};
  };
+ // Pure observability: no Render requests, wake, QR, reset, retry, or toggle.
+ if(["erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return request({action,status:input.status,module:input.module,q:input.q,page:input.page,id:input.id});
  const {projectCode,confirmed,cents,date,summary,image}=input;
  if(action==="optIn"){
    const current=await request({action:"status"});

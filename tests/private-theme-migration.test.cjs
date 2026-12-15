@@ -54,7 +54,9 @@ test("WhatsApp pages inherit the central private theme without changing delivery
   const pairing = read("components/whatsapp-account-inbox.tsx");
   const operations = read("components/whatsapp-operations-panel.tsx");
   assert.match(layout, /lv-wa-workspace/);
-  assert.match(read("components/whatsapp-dashboard.tsx"), /lv-wa-center-nav/);
+  assert.match(read("components/whatsapp-dashboard.tsx"), /we-side/);
+  assert.match(read("components/whatsapp-dashboard.tsx"), /whatsapp-erp\.css/);
+  assert.match(read("components/whatsapp-erp.css"), /var\(--lv-surface-panel/);
   assert.match(layout, /whatsapp-center.css/);
   for (const selector of [".lv-wa-workspace",".lv-wa-card",".lv-wa-badge",".lv-wa-conversation",".lv-wa-qr-row",".lv-wa-inbox-grid",".lv-wa-operations-page",".lv-wa-tab",".lv-wa-table"]) {
     assert.ok(theme.includes(selector), "Central WhatsApp theme is missing " + selector);
