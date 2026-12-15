@@ -103,3 +103,27 @@ export function verifyCertificate(token: string): CertificatePayload | null {
     return null;
   }
 }
+
+
+// Version 2 links carry only a signed registry reference. The original v1
+// signed certificate remains in D1 and is verified before any details are shown.
+// Domain separation and a 128-bit HMAC tag keep the URL short without exposing
+// the certificate holder's details or accepting unsigned certificate IDs.
+function referenceSignature(id: string) {
+  return createHmac("sha256", secret()).update("landview-certificate-reference/v2:" + id).digest().subarray(0, 16).toString("base64url");
+}
+
+export function signCertificateReference(certificateId: string) {
+  const id = String(certificateId || "").trim().toUpperCase();
+  if (!/^LVC-(?:EMP|INT|PRJ|BLD)-\d{8}-[A-Z0-9]{6}$/.test(id)) throw new Error("Invalid certificate ID.");
+  return "c2." + id.slice(4) + "." + referenceSignature(id);
+}
+
+export function verifyCertificateReference(token: string): string | null {
+  const match = /^c2\.((?:EMP|INT|PRJ|BLD)-\d{8}-[A-Z0-9]{6})\.([A-Za-z0-9_-]{22})$/.exec(String(token || ""));
+  if (!match) return null;
+  const id = "LVC-" + match[1];
+  const supplied = Buffer.from(match[2], "ascii");
+  const expected = Buffer.from(referenceSignature(id), "ascii");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected) ? id : null;
+}
