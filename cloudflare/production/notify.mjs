@@ -114,6 +114,26 @@ async function build(db,row){
     const {summary,image,groupHash}=JSON.parse(row.payload);
     return {...output,groupHash,image,message:base+"Site visit · "+row.reference+"\n"+summary};
   }
+  // Project Management entries are independent of billing payments and receipts.
+  if(row.kind==="finance" && row.payload){
+    const payload=JSON.parse(row.payload);
+    if(payload.type==="project-ledger"){
+      const event=payload.event;
+      if(!["income","expense","cheque-on-hold","cheque-cashed"].includes(event))return null;
+      const config=await first(db,"SELECT whatsapp_group_updates_enabled,whatsapp_group_target FROM projects WHERE id=?",row.project);
+      const target=String(config?.whatsapp_group_target||"").trim();
+      if(config?.whatsapp_group_updates_enabled!==1||!target||target!==payload.groupTarget)return null;
+      const e=await first(db,"SELECT serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status FROM project_management_ledger WHERE id=? AND project_id=?",row.reference,row.project);
+      if(!e||e.approval_status!=="approved")return null;
+      const debit=cents(e.debit),credit=cents(e.credit);
+      const cheque=String(e.category||"").trim().toLowerCase()==="cheque";
+      const actual=credit>0&&debit===0?"expense":debit>0&&credit===0?(cheque?(e.cheque_status==="cashed"?"cheque-cashed":e.cheque_status==="on_hold"?"cheque-on-hold":""):"income"):"";
+      const amount=event==="expense"?credit:debit;
+      if(actual!==event||!Number.isSafeInteger(amount)||amount<=0||amount!==cents(row.amount))return null;
+      const label={income:"Income received",expense:"Expense recorded","cheque-on-hold":"Cheque on hold","cheque-cashed":"Cheque cashed"}[event];
+      return {...output,groupTarget:target,message:base+"Project Management · "+label+"\n"+money(amount/100)+" · "+e.entry_date+"\nSerial: "+e.serial_no+"\n"+String(e.details||"").slice(0,500)};
+    }
+  }
   if(row.kind!=="finance"){
     const to=destination(p);
     if(!to||to!==phone(row.recipient))return null;
@@ -152,7 +172,7 @@ export async function bot(db,input){
     const groupHash=site&&/^[a-f0-9]{64}$/.test(input.groupHash)?input.groupHash:null;
     await run(db,"INSERT INTO wa_heartbeat(sender,connected,verified,sending,seen,group_ok,group_hash) VALUES(?,?,?,?,unixepoch(),?,?) ON CONFLICT(sender) DO UPDATE SET connected=excluded.connected,verified=excluded.verified,sending=excluded.sending,seen=excluded.seen,group_ok=excluded.group_ok,group_hash=excluded.group_hash",code,+connected,+verified,+sending,groupOK,groupHash);
     if(!verified||!sending)return {idle:true,verified};
-    const row=await first(db,"UPDATE wa_outbox SET status='reserved',claim=lower(hex(randomblob(16))),attempts=attempts+1,changed=unixepoch() WHERE id=(SELECT id FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (kind='visit')=? AND (? IS NOT 0 OR kind NOT IN ('finance','visit')) AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 ORDER BY created,rowid LIMIT 1) AND status='pending' RETURNING *",+site,groupOK);
+    const row=await first(db,"UPDATE wa_outbox SET status='reserved',claim=lower(hex(randomblob(16))),attempts=attempts+1,changed=unixepoch() WHERE id=(SELECT id FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (kind='visit')=? AND (? IS NOT 0 OR kind NOT IN ('finance','visit') OR (kind='finance' AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.type')='project-ledger' ELSE 0 END)) AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 ORDER BY created,rowid LIMIT 1) AND status='pending' RETURNING *",+site,groupOK);
     if(!row)return {idle:true,verified};
     const info=await build(db,row);
     if(info&&info.expectedPhone===input.phone)return {job:info};
