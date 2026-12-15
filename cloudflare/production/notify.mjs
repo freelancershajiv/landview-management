@@ -52,14 +52,15 @@ async function erp(db,input){
  const {action,actor}=input;
  if(!actor)return {error:"Administrator session required."};
  if(action==="erpOverview"){
-  const [controls,health,counts,day,history]=await Promise.all([
+  const [controls,health,counts,day,history,employees]=await Promise.all([
    first(db,"SELECT enabled,scheduled_reminders FROM wa_controls WHERE singleton=1"),
    rows(db,"SELECT sender,connected,verified,sending,seen,group_ok FROM wa_heartbeat ORDER BY sender"),
    rows(db,"SELECT "+erpEvent+" module,w.kind,w.status,count(*) n FROM wa_outbox w GROUP BY 1,2,3"),
    first(db,"SELECT count(*) n FROM wa_outbox WHERE status='sent' AND changed>=unixepoch(date('now','+6 hours'))-21600"),
-   rows(db,"SELECT date(changed,'unixepoch','+6 hours') day,status,count(*) n FROM wa_outbox WHERE changed>=unixepoch()-604800 GROUP BY 1,2 ORDER BY 1")
+   rows(db,"SELECT date(changed,'unixepoch','+6 hours') day,status,count(*) n FROM wa_outbox WHERE changed>=unixepoch()-604800 GROUP BY 1,2 ORDER BY 1"),
+   rows(db,"SELECT employee_code FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 100")
   ]);
-  return {controls,health,counts,sentToday:day?.n||0,history,generatedAt:now()};
+  return {controls,health,counts,sentToday:day?.n||0,history,employees,generatedAt:now()};
  }
  if(action==="erpList"){
   const status=String(input.status||"all"),module=String(input.module||"all"),q=String(input.q||"").trim().slice(0,80),page=Math.max(0,Math.min(200,Number.isInteger(input.page)?input.page:0));
