@@ -19,7 +19,19 @@ test("incomplete ledger and inconsistent receipt fail closed",()=>{
  assert.match(read("lib/project-statement-v43.ts"),/money\(receipt\.amount\)-money\(payment\.amount\)/);
 });
 test("project dashboard opens selected billing and overview uses compact response",()=>{
- assert.match(read("app/admin/projects/[projectId]/page.tsx"),/\/admin\/billing\/project\?fileId=\$\{encodeURIComponent\(projectId\)\}/);
+ const dashboard=read("app/admin/projects/[projectId]/page.tsx");
+ const helper=read("app/admin/projects/register-ui.tsx").match(/^export const billingPath=.*$/m);
+ assert.ok(helper,"shared project billing URL helper must exist");
+ const js=ts.transpileModule(helper[0],{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const ctx={module:{exports:{}}};ctx.exports=ctx.module.exports;vm.runInNewContext(js,ctx);
+ const {billingPath}=ctx.module.exports;
+ assert.equal(billingPath("LV-007"),"/admin/billing/project?fileId=LV-007");
+ assert.equal(billingPath("LV-157","invoice-center"),"/admin/billing/invoice-center?fileId=LV-157");
+ assert.equal(billingPath("LV-007&fileId=LV-999"),"/admin/billing/project?fileId=LV-007%26fileId%3DLV-999");
+ assert.match(dashboard,/const id=p\.project_code;/);
+ assert.match(dashboard,/href=\{billingPath\(id\)\}/);
+ assert.match(dashboard,/href=\{billingPath\(id,"invoice-center"\)\}/);
+ assert.match(dashboard,/data\.project\.code===id/);
  assert.match(read("components/billing-project-jump.tsx"),/reports-v44\?view=summary/);
  assert.match(read("app/api/billing/reports-v44/route.ts"),/get\("view"\) === "summary"/);
 });
