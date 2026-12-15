@@ -26,7 +26,8 @@ test("billing V4 has a canonical /admin/billing route with legacy redirects and 
   assert.match(dock, /href: "\/admin\/billing"/);
   assert.match(home, /<BillingProjectJump \/>/);
   assert.match(jump, /\/admin\/billing\/project\?fileId=/);
-  assert.match(project, /link\("\/allocation-corrections"\)/);
+  assert.match(project, /root\+"\/allocation-corrections\?projectId="\+encodeURIComponent\(data\.project\.code\)/);
+  assert.match(project, /link\("\/payment-lifecycle"\)/);
 });
 
 test("full bill submission inserts all service rows as one atomic server-side transaction", () => {
@@ -140,4 +141,24 @@ test("engineering invoice rows show descriptions and amounts without rate or qua
   }
   assert.match(revamp, /<td>\{item\.service \|\| "—"\}<\/td>/);
   assert.match(original, /<td>\{standardServiceLabel\(item\.service\) \|\| item\.service \|\| "—"\}<\/td>/);
+});
+
+
+test("D1 allocation review preserves project scope and fails closed on unsupported financial writes", async () => {
+  const {managementRoute}=await import("../lib/management-routing.mjs");
+  const {liveRoute}=await import("../lib/d1-routing.mjs");
+  const {compile}=await import("../cloudflare/production/management.mjs");
+  const path="/api/billing/allocation-corrections";
+  assert.equal(managementRoute(path,"GET",true),"controller");
+  for(const method of ["POST","PATCH","DELETE"]){
+    assert.equal(managementRoute(path,method,true),"");
+    assert.equal(liveRoute(path,method,true),"block");
+  }
+  const page=read("app/admin/finance/allocation-corrections/page.tsx");
+  assert.match(page,/get\("projectId"\)/);
+  assert.match(page,/next\.projectCode !== normalized/);
+  assert.match(page,/!loaded\?\.correctionsEnabled/);
+  assert.match(page,/disabled=\{!loaded\.correctionsEnabled/);
+  assert.match(read("app/api/billing/allocation-corrections/route.ts"),/correctionsEnabled: false/);
+  assert.throws(()=>compile({table:"payment_invoice_allocations",action:"updateRows",filters:{id:"fixture"},changes:{invoice_id:"other"}},"admin"));
 });
