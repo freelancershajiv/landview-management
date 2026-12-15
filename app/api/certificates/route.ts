@@ -1,3 +1,4 @@
+import { normalizeCertificateCompanyName } from "@/lib/certificate-content";
 import { billingQrSvg } from "@/lib/billing-qr";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -66,7 +67,7 @@ export async function POST(request:NextRequest){
     const input=await request.json();const type=validateType(input?.type);const issuedAt=clean(input?.issuedAt,40)||new Date().toISOString();const key=dateKey(issuedAt)||dateKey(new Date().toISOString());const code=randomBytes(4).toString("hex").slice(0,6).toUpperCase();const certificateId=`LVC-${prefix(type)}-${key}-${code}`;
     const name=clean(input?.name,120),address=clean(input?.address,220),fatherName=clean(input?.fatherName,120),motherName=clean(input?.motherName,120),nidNo=clean(input?.nidNo,40),position=clean(input?.position,120),subject=clean(input?.subject,140),reference=clean(input?.reference,80);
     const institution=clean(input?.institution,180),department=clean(input?.department,160),studentId=clean(input?.studentId,80),supervisor=clean(input?.supervisor,140),trainingArea=clean(input?.trainingArea,300),serviceFrom=clean(input?.serviceFrom,20),serviceTo=clean(input?.serviceTo,20);
-    const description=String(input?.description??"").trim().replace(/\r\n?/g,"\n");if(description.length>3000)return NextResponse.json({success:false,error:"Certificate statement must be 3,000 characters or fewer."},{status:400});
+    const description=normalizeCertificateCompanyName(String(input?.description??"").trim().replace(/\r\n?/g,"\n"));if(description.length>3000)return NextResponse.json({success:false,error:"Certificate statement must be 3,000 characters or fewer."},{status:400});
     const expiresAt=clean(input?.expiresAt,40),category=inferCategory(type,subject,input?.category);const requestId="";if(!name)throw new Error("Certificate name is required.");
     if(type==="intern"&&(!institution||!serviceFrom||!serviceTo))return NextResponse.json({success:false,error:"Institution, internship start date and internship end date are required for intern certificates."},{status:400});
     if(serviceFrom&&serviceTo&&serviceFrom>serviceTo)return NextResponse.json({success:false,error:"End date cannot be earlier than start date."},{status:400});
