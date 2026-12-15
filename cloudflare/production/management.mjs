@@ -82,8 +82,16 @@ export function compile(q,role){
     requireValid(Number.isSafeInteger(limit)&&limit>0&&limit<=100000&&Number.isSafeInteger(offset)&&offset>=0);
     return [{sql:"SELECT "+columns+" FROM "+name+where+" ORDER BY "+order.join(",")+","+field(meta.key)+" LIMIT ? OFFSET ?",args:[...args,limit,offset]}];
   }
-  const appendAudit=table==="app_audit_log"&&action==="insertRows";
-  requireValid(appendAudit||(editable.has(table)&&(role==="admin"||pm.has(table))));
+  const appendAudit=["app_audit_log","certificate_audit"].includes(table)&&action==="insertRows";
+  const certificateUpdate=table==="certificates"&&action==="updateRows"&&
+    typeof q.filters?.certificate_code==="string"&&!!q.filters.certificate_code&&
+    Object.keys(q.changes||{}).every(k=>["status","superseded_by","revoked_at","revoked_reason","deleted_at","deleted_reason","updated_at"].includes(k))&&
+    ["Revoked","Withdrawn",...(role==="admin"?["Superseded"]:[])].includes(q.changes?.status);
+  const certificateInsert=table==="certificates"&&action==="insertRows"&&role==="admin";
+  const templateUpdate=table==="certificate_templates"&&action==="updateRows"&&
+    typeof q.filters?.template_key==="string"&&!!q.filters.template_key&&
+    Object.keys(q.changes||{}).every(k=>["label","subject","default_position","statement","active","updated_at","updated_by"].includes(k));
+  requireValid(appendAudit||certificateUpdate||certificateInsert||templateUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
     requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
     if(action==="deleteRows"){
