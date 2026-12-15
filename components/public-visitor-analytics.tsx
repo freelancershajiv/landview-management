@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { track } from "@vercel/analytics";
 import { publicServices } from "@/lib/public-services";
+import { safePath, type AnalyticsEvent } from "@/lib/visitor-analytics-shared";
 
 const hosts = new Set(["landview.com.bd", "www.landview.com.bd"]);
 const paths = new Set(["/", "/services", "/projects", "/projects/map", "/team", "/contact", "/accreditations", "/feni", "/case-studies", "/guides/building-design-feni", ...publicServices.map(s => "/services/" + s.slug)]);
-const preferenceKey = "landview-analytics-preference-v1";
+const preferenceKey = "landview-analytics-preference-v2";
 const preferenceEvent = "landview-analytics-preference-change";
 
 function publicUrl(value: string) {
@@ -55,16 +56,42 @@ function permitted() {
     return true;
   } catch { return false; }
 }
+function trafficSource() {
+  try {
+    if (!document.referrer) return "direct";
+    const h = new URL(document.referrer).hostname.toLowerCase();
+    if (hosts.has(h)) return "internal";
+    if (/(^|\.)google\.(com|com\.bd|co\.uk)$/.test(h)) return "google";
+    if (/(^|\.)facebook\.com$/.test(h)) return "facebook";
+    if (/(^|\.)instagram\.com$/.test(h)) return "instagram";
+    if (/(^|\.)bing\.com$/.test(h)) return "bing";
+    if (/(^|\.)youtube\.com$/.test(h)) return "youtube";
+    return "other";
+  } catch { return "other"; }
+}
+function record(event: AnalyticsEvent) {
+  if (!permitted()) return;
+  const path = safePath(location.pathname);
+  if (!path) return;
+  void fetch("/api/public/visitor-analytics", {
+    method: "POST", headers: {"content-type":"application/json"},
+    body: JSON.stringify({event, path, source: trafficSource()}),
+    credentials: "omit", keepalive: true, cache: "no-store"
+  }).catch(() => {});
+}
 export default function PublicVisitorAnalytics() {
   const pathname = usePathname();
   const selection = useSyncExternalStore(subscribe, preference, () => "unavailable" as const);
   useEffect(() => {
     if (selection !== "allow" || !permitted()) return;
     const sent = new Set<string>();
+    record("page_view");
     function emit(name: string) {
       if (sent.has(name) || !permitted()) return;
       sent.add(name);
       track(name);
+      const events: Record<string, AnalyticsEvent> = {"Contact phone click":"phone","Contact email click":"email","WhatsApp inquiry click":"whatsapp","Scrolled 50 percent":"scroll50","Scrolled 90 percent":"scroll90","Page open 30 seconds":"engaged30"};
+      if (events[name]) record(events[name]);
     }
     function click(e: MouseEvent) {
       if (!permitted() || !(e.target instanceof Element)) return;
@@ -109,7 +136,7 @@ export default function PublicVisitorAnalytics() {
     }} />}
     {selection === "ask" ? (
       <aside aria-label={bn ? "ওয়েবসাইট বিশ্লেষণ" : "Website analytics preferences"} style={{ padding: "1rem", borderTop: "1px solid currentColor", textAlign: "center", fontSize: "0.875rem" }}>
-        <p>{bn ? "ওয়েবসাইট উন্নত করতে আমরা Vercel-এর মাধ্যমে পৃষ্ঠা পরিদর্শন, আনুমানিক অঞ্চল, ডিভাইসের ধরন, স্ক্রল এবং যোগাযোগের বাটনে ক্লিকের পরিসংখ্যান সংগ্রহ করতে পারি। ফর্মের তথ্য বা ব্যক্তিগত পোর্টালের কার্যকলাপ সংগ্রহ করা হয় না। আপনার অনুমতি ঐচ্ছিক।" : "With your permission, LAND VIEW uses Vercel Analytics to measure public page visits, approximate region, device type, scroll depth and contact clicks. We do not record form entries or private portal activity. Analytics is optional."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
+        <p>{bn ? "ওয়েবসাইট উন্নত করতে আমরা LAND VIEW-এর নিজস্ব সমষ্টিগত বিশ্লেষণ ও Vercel-এর মাধ্যমে পৃষ্ঠা পরিদর্শন, আনুমানিক দেশ, ডিভাইসের ধরন, ট্রাফিক উৎস, স্ক্রল এবং যোগাযোগের বাটনে ক্লিকের পরিসংখ্যান সংগ্রহ করতে পারি। ফর্মের তথ্য বা ব্যক্তিগত পোর্টালের কার্যকলাপ সংগ্রহ করা হয় না। আপনার অনুমতি ঐচ্ছিক।" : "With your permission, LAND VIEW uses its own aggregate analytics and Vercel Analytics to measure public page visits, approximate country, device category, traffic source, scroll depth and contact clicks. We do not record form entries or private portal activity. Analytics is optional."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
         <button type="button" onClick={() => choose("allow")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি দিন" : "Allow analytics"}</button>
         <button type="button" onClick={() => choose("deny")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি নয়" : "Decline"}</button>
       </aside>
