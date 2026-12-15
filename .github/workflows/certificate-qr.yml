@@ -1,0 +1,24 @@
+name: Certificate QR verification
+on:
+  pull_request:
+    paths:
+      - 'lib/certificate-verification.ts'
+      - 'lib/billing-qr.ts'
+      - 'app/api/certificates/route.ts'
+      - 'app/certificate/verify/**'
+      - 'tests/certificate-compact-qr.test.cjs'
+      - '.github/workflows/certificate-qr.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/certificate-compact-qr.test.cjs
