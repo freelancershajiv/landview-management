@@ -6,8 +6,8 @@ const PROXY_SECRET = process.env.LAND_VIEW_PROXY_SECRET || "";
 
 // v2 auth cookies are persistent across browser restarts. Successful token
 // refreshes renew their lifetime; explicit logout still clears them immediately.
-export const SESSION_COOKIE = "landview_session_v2";
-export const REFRESH_COOKIE = "landview_refresh_v2";
+export const SESSION_COOKIE = "__Host-landview_access";
+export const REFRESH_COOKIE = "__Host-landview_refresh";
 export const QUICK_USER_COOKIE = "landview_quick_user_v2";
 export const REMEMBER_COOKIE = "landview_remember_device_v2";
 export const DEVICE_COOKIE = "landview_device";
@@ -116,6 +116,16 @@ function clearTokenCache(token: string) {
 }
 
 async function readSupabaseAuthUser(token: string, strict=false): Promise<WorkspaceUser | null> {
+  // Opaque Cloudflare sessions have no local claims. Always check them at the authority.
+  if (/^lvc[ac]_[a-f0-9]{64}$/.test(token)) {
+    try {
+      const data=await supabaseAuthGateway<{authenticated:boolean;user:WorkspaceUser}>("getUser",{accessToken:token});
+      return data?.authenticated && data.user ? data.user : null;
+    } catch(error) {
+      if(strict && ![400,401,403].includes(Number((error as {status?:number})?.status))) throw error;
+      return null;
+    }
+  }
   const expiry=accessTokenExpiresAt(token);
   if(expiry<=Date.now())return null;
   const key = cacheKey(token);
@@ -165,15 +175,7 @@ export async function requireOriginalLocalSession(request: NextRequest, strict=f
 export async function requireLocalSession(request: NextRequest, strict=false): Promise<WorkspaceUser | null> {
   const original = await requireOriginalLocalSession(request,strict);
   if (!original) return null;
-  if (roleOf(original) !== "admin") return original;
-
-  // Admin API routes must always authenticate with the original Admin identity.
-  // The acting EMP-0002 cookie is only for viewing/using employee-side pages and
-  // must never make Admin APIs reject the same signed-in Admin as an employee.
-  if (request.nextUrl.pathname.startsWith("/api/admin/")) return original;
-
-  const acting = readSignedActingWorkspaceUser(request.cookies.get(ACTING_USER_COOKIE)?.value);
-  return acting || original;
+  return original;
 }
 
 export async function revokeLocalSession(token: string) {

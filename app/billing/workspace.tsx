@@ -63,7 +63,7 @@ function Portal({data}:{data:Row}){
  if(data.assigned)return <section className="lvb-card"><h2>Assigned projects</h2>{!data.assigned.length&&<p>No assigned projects.</p>}{data.assigned.map((p:Row)=><p key={p.project_code}>{p.project_code} · {p.project_name} · {p.lifecycle_phase}</p>)}</section>;
  return <section className="lvb-card"><h2>{data.project} · {data.name}</h2><p>{data.stage}</p><h2>Amount due · {money(data.due)}</h2><h3>Invoices</h3>{data.invoices.map((i:Row)=><p key={i.code}>{i.date} · {i.code} · {money(i.amount)}</p>)}<h3>Receipts</h3>{data.receipts.map((r:Row)=><p key={r.receipt_code}>{r.payment_date} · {money(r.amount)} · {r.receipt_path?<a href={r.receipt_path} rel="noreferrer" target="_blank">{r.receipt_code}</a>:r.receipt_code}</p>)}</section>;
 }
-export default function Workspace({live}:{live:boolean}){
+export default function Workspace({live,embedded,fixedProjectId,onBusyChange}:{live:boolean;embedded?:string;fixedProjectId?:string;onBusyChange?:(v:boolean)=>void}){
  const [user,setUser]=useState<Row|null>(null),[data,setData]=useState<Row|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(""),[tab,setTab]=useState("invoices");
  const load=useCallback(async()=>{
   setError("");setBusy(true);
@@ -75,6 +75,9 @@ export default function Workspace({live}:{live:boolean}){
    }
    const j=await r.json();
    if(!r.ok||!j?.success||!j.data||!j.user)throw Error(j?.error||"Workspace unavailable.");
+   if(["admin","manager"].includes(j.user.role)&&!new URLSearchParams(location.search).has("tab")&&location.pathname==="/billing"){
+    window.location.replace("/admin");return;
+   }
    setUser(j.user);setData(j.data);
   }catch(e){setError(e instanceof Error?e.message:"Workspace unavailable.");}finally{setBusy(false);}
  },[]);
@@ -90,10 +93,12 @@ export default function Workspace({live}:{live:boolean}){
  if(!user||!data)return busy?<p className="lvb-load">Loading LAND VIEW…</p>:<>{error&&<p className="lvb-load" role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}<Login load={load} live={live}/></>;
  const docs=["admin","manager"].includes(user.role);
  const tabs=[["invoices","Invoice Center"],["monthly","Monthly ledger"],...(docs?[["receipts","Receipts"]]:[]),...(user.edit?[["payment","Record payment"],["bill","Bill editor"],["relief","Discounts & write-offs"],["whatsapp","WhatsApp"],["directory","Projects & website"]]:[])];
- const selected=tabs.some(([id])=>id===tab)?tab:"invoices";
- return <main className="lvb lvb-work"><header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a><span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
- {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>
+ const selected=embedded||(tabs.some(([id])=>id===tab)?tab:"invoices");
+ if(embedded&&!tabs.some(([id])=>id===embedded))return <p>This account does not have permission for this action.</p>;
+ const invoiceCenter=fixedProjectId&&data.invoiceCenter?{...data.invoiceCenter,rows:data.invoiceCenter.rows.filter((r:Row)=>r.projectCode===fixedProjectId)}:data.invoiceCenter;
+ return <main className="lvb lvb-work">{!embedded&&<header className="lvb-card"><div className="lvb-bar"><a href="/billing" className="lvb-brand"><img width="42" height="42" alt="" src="/land-view-logo.svg"/>LAND VIEW</a>{docs&&<a href="/admin">Management dashboard</a>}<span>{user.name} · {user.role}</span><button disabled={busy} onClick={()=>void load()}>Refresh</button><button disabled={busy} onClick={()=>void logout()}>Sign out</button></div>
+ {user.finance&&<nav>{tabs.map(([id,name])=><button key={id} aria-pressed={selected===id} onClick={()=>{setTab(id);history.replaceState(null,"","/billing?tab="+id);}}>{name}</button>)}</nav>}</header>}
  {error&&<p role="alert">{error}</p>}
- {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load}/>:<InvoiceCenter preview={{live:true,documents:docs,report:data.invoiceCenter,loading:busy,onRefresh:load}}/>}
+ {!user.finance?<Portal data={data}/>:selected==="monthly"?<Reports preview={{live:true,report:data.report,loading:busy,onRefresh:load}}/>:selected==="receipts"?<Receipts rows={data.receipts}/>:selected==="whatsapp"?<Notifications/>:selected==="directory"?<Directory onSave={load}/>:selected==="payment"?<Payment onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:selected==="relief"||selected==="bill"?<Edit key={selected} mode={selected} onSave={load} fixedProjectId={fixedProjectId} onBusyChange={onBusyChange}/>:<InvoiceCenter preview={{live:true,documents:docs,report:invoiceCenter,loading:busy,onRefresh:load}}/>}
  </main>;
 }

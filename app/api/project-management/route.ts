@@ -18,7 +18,7 @@ const num = (value: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 const clean = (value: unknown, max = 1000) => String(value ?? "").trim().slice(0, max);
-const jsonHeaders = { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase" };
+const jsonHeaders = { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1" };
 
 function emptySupplierWorkspace() {
   return {

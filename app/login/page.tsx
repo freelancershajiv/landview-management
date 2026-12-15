@@ -33,25 +33,25 @@ async function quickPost(action:string, body:Record<string,unknown> = {}){
 }
 
 async function fastStaffLogin(userId:string,password:string,rememberDevice:boolean){
-  const response = await fetch("/api/login-fast", {
+  const response = await fetch("/api/d1", {
     method:"POST", headers:{"Content-Type":"application/json"}, cache:"no-store", credentials:"same-origin",
-    body:JSON.stringify({userId,password,rememberDevice}),
+    body:JSON.stringify({action:"signIn",userId,password,rememberDevice}),
   });
   let json:any;
   try { json = await response.json(); } catch { throw new Error("The login service returned an invalid response."); }
   if(!response.ok || !json?.success) throw new Error(String(json?.error || json?.message || "Sign in failed."));
-  return json.data || {};
+  return json;
 }
 
 async function clientLogin(projectId:string,mobile:string){
-  const response = await fetch("/api/client-access", {
+  const response = await fetch("/api/d1", {
     method:"POST", headers:{"Content-Type":"application/json"}, cache:"no-store", credentials:"same-origin",
-    body:JSON.stringify({action:"login",projectId,mobile}),
+    body:JSON.stringify({action:"clientLogin",projectId,mobile}),
   });
   let json:any;
   try { json=await response.json(); } catch { throw new Error("The client login service returned an invalid response."); }
   if(!response.ok || !json?.success) throw new Error(String(json?.error || "Project ID or mobile number did not match our records."));
-  return json.data || {};
+  return json;
 }
 
 export default function LoginPage(){

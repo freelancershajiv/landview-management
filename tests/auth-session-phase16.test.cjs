@@ -10,7 +10,7 @@ function load(path,imports={},globals={}){
   return module.exports;
 }
 function token(exp){return ["e30",Buffer.from(JSON.stringify({exp})).toString("base64url"),"c2ln"].join(".")}
-function request(value){return {cookies:{get:name=>name==="landview_session_v2"?{value}:undefined},nextUrl:{pathname:"/api/admin/test"}}}
+function request(value){return {cookies:{get:name=>name==="__Host-landview_access"?{value}:undefined},nextUrl:{pathname:"/api/admin/test"}}}
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
 test("expired and malformed access tokens never call upstream",async()=>{
   let calls=0;
@@ -50,11 +50,11 @@ test("strict validation preserves transient failures instead of triggering refre
 });
 test("refresh requests share only same-token in-flight work and recover after failure",async()=>{
   let calls=0;const queue=[];
-  const auth=load("lib/supabase-auth.ts",{"@vercel/oidc":{getVercelOidcToken:async()=>"test"}},{fetch:async()=>{calls++;const d=deferred();queue.push(d);return d.promise}});
+  const auth=load("lib/supabase-auth.ts",{"@/lib/d1-server":{d1:async()=>{calls++;const d=deferred();queue.push(d);return d.promise}}});
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const a=auth.refreshAuthSession("one"),b=auth.refreshAuthSession("one"),c=auth.refreshAuthSession("two");
   await tick();assert.equal(calls,2);
-  const ok=()=>new Response(JSON.stringify({success:true,data:{accessToken:"new",refreshToken:"next",user:{role:"admin"}}}));
+  const ok=()=>({accessToken:"new",refreshToken:"next",user:{role:"admin"}});
   queue[0].resolve(ok());queue[1].resolve(ok());await Promise.all([a,b,c]);
   const fail=auth.refreshAuthSession("one");await tick();assert.equal(calls,3);queue[2].reject(new Error("temporary failure"));await assert.rejects(fail,/temporary/);
   const retry=auth.refreshAuthSession("one");await tick();assert.equal(calls,4);queue[3].resolve(ok());await retry;
@@ -73,4 +73,12 @@ test("auth edge distinguishes expired user JWT from transport verification failu
   const a=await send(true);assert.equal(a.status,401);assert.equal((await a.json()).code,"invalid_session");assert.equal(upstreamCalls,1);
   const b=await send(false);assert.equal(b.status,401);assert.equal((await b.json()).code,"gateway_auth");assert.equal(upstreamCalls,1);
   upstreamStatus=503;upstreamCode="unavailable";const c=await send(true);assert.equal(c.status,500);
+});
+
+test("opaque D1 management sessions are checked again on every request", async()=>{
+  let n=0;
+  const auth=load("lib/local-session.ts",{"@/lib/supabase-auth":{supabaseAuthGateway:async()=>({authenticated:++n===1,user:{role:"admin"}})}});
+  const req=request("lvca_"+"b".repeat(64));
+  assert.equal((await auth.requireLocalSession(req)).role,"admin");
+  assert.equal(await auth.requireLocalSession(req),null);
 });

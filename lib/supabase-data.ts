@@ -1,4 +1,4 @@
-import {d1Read} from "@/lib/d1-server";
+import {managementData} from "@/lib/d1-management";
 
 import { projectBillIncomeCategory } from "@/lib/billing-payment-policy";
 import { mergeRolePermissions } from "@/lib/role-permissions";
@@ -40,7 +40,7 @@ function currentProjectStage(row: Row) {
 
 export async function supabaseGateway(action: string, input: Row = {}, timeoutMs = 15000) {
   void timeoutMs;
-  return d1Read(action,input);
+  return managementData(action,input);
 }
 
 export async function selectRows(table: string, options: Row = {}) {
@@ -195,14 +195,8 @@ async function billTotals(projectId?: string) {
   return { bills, map };
 }
 
-// The grouped RPC retains the legacy effective-record policy. Receivable authority remains separate.
+// Keep the original effective-record rules when reading the D1 ledger.
 async function dashboardBillingSummary() {
-  let result: Row;
-  try {
-    result = await supabaseGateway("legacyBillingSummary");
-  } catch (error) {
-    // Compatibility during a rolling gateway deployment; do not mask other errors.
-    if (!/Unsupported Supabase data action: legacyBillingSummary/.test(String(error))) throw error;
     const [{ bills, map }, payments] = await Promise.all([
       billTotals(), selectRows("payments", {select:"transaction_type,affects_business_balance,approval_status,status,amount",limit:5000}),
     ]);
@@ -210,20 +204,6 @@ async function dashboardBillingSummary() {
     return { map, billCount: bills.length, paymentCount: valid.length,
       totalBill: bills.reduce((s,b)=>s+num(b.net_amount ?? (num(b.amount)-num(b.discount))),0),
       totalPaid: valid.reduce((s,p)=>s+num(p.amount),0) };
-  }
-  if (!result || !Array.isArray(result.projects) ||
-      !Number.isSafeInteger(result.billCount) || result.billCount < 0 ||
-      !Number.isSafeInteger(result.paymentCount) || result.paymentCount < 0 ||
-      typeof result.totalBill !== "number" || !Number.isFinite(result.totalBill) ||
-      typeof result.totalPaid !== "number" || !Number.isFinite(result.totalPaid)) {
-    throw new Error("Invalid billing summary from data gateway.");
-  }
-  const map = new Map<string,number>();
-  for (const row of result.projects) {
-    if (!row || typeof row.project_id !== "string" || typeof row.billed !== "number" || !Number.isFinite(row.billed) || map.has(row.project_id)) throw new Error("Invalid project billing summary.");
-    map.set(row.project_id,row.billed);
-  }
-  return {map, billCount:result.billCount as number, paymentCount:result.paymentCount as number, totalBill:result.totalBill as number, totalPaid:result.totalPaid as number};
 }
 function projectFromInput(input: Row, existing: Row = {}) {
   const projectId = normalizeProjectCode(pick(input,"Project_ID","projectId","project_id","project_code") || existing.project_code);

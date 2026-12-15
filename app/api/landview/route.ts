@@ -44,7 +44,7 @@ function originAllowed(request: NextRequest) {
   } catch { return false; }
 }
 function ok(data: unknown, extraHeaders: Record<string,string> = {}) {
-  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase", ...extraHeaders } });
+  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1", ...extraHeaders } });
 }
 function fail(error: unknown, status = 500) {
   const message = error instanceof Error ? error.message : String(error || "Request failed.");
@@ -372,13 +372,13 @@ export async function GET(request: NextRequest) {
   const action = text(request.nextUrl.searchParams.get("action"), 80);
   const input = Object.fromEntries(request.nextUrl.searchParams.entries());
   try {
-    if (action === "health") return ok({ ok:true, backend:"supabase" });
+    if (action === "health") return ok({ ok:true, backend:"cloudflare-d1" });
     if (action === "getPublicTeam") {
       const rows=await selectRows("employees",{filters:{public_display:true},order:"display_order:asc",limit:1000});
       return ok(rows.map(r=>({Name:r.name||"",Position:r.public_title||r.designation||"",Department:r.department||"",Bio:r.public_bio||"",Photo_URL:r.photo_url||"",LinkedIn_URL:r.linkedin_url||"",Display_Order:r.display_order??0})));
     }
     const user = await requireUser(request);
-    if (action === "getSession") return ok({ authenticated:true, user, backend:"supabase-auth" }, { "X-Landview-Auth":"supabase" });
+    if (action === "getSession") return ok({ authenticated:true, user, backend:"cloudflare-d1" }, { "X-Landview-Auth":"cloudflare-d1" });
     const extra = await extraGet(request, action, input, user);
     if (extra !== undefined) return ok(await extra);
     return ok(await handleLandviewDataAction(action, input, user));
@@ -391,17 +391,16 @@ export async function POST(request: NextRequest) {
   try { input = await request.json(); } catch { return fail(new Error("Invalid request."), 400); }
   const action = text(input.action, 80);
   try {
-    if (action === "login") {
-      const data=await supabaseAuthGateway<{accessToken:string;refreshToken:string;user:Row}>("signIn", { userId:text(input.userId||input.username), password:String(input.password||"") });
-      const maxAge=sessionMaxAge(false); const response=ok({user:data.user,remembered:false,backend:"supabase-auth"},{"X-Landview-Auth":"supabase"});
-      response.cookies.set(SESSION_COOKIE,data.accessToken,cookieOptions(maxAge)); response.cookies.set(REFRESH_COOKIE,data.refreshToken,cookieOptions(maxAge)); response.cookies.set(QUICK_USER_COOKIE,signWorkspaceUser(data.user),cookieOptions(maxAge)); response.cookies.set(ACTING_USER_COOKIE,"",cookieOptions(0)); return response;
-    }
+    if (action === "login") return fail(new Error("Use the LAND VIEW sign-in page."),403);
     if (action === "logout") {
-      const token=request.cookies.get(SESSION_COOKIE)?.value||""; if(token) await revokeLocalSession(token); const response=ok({loggedOut:true}); clearAuth(response); return response;
+      const token=request.cookies.get(SESSION_COOKIE)?.value;
+      const refreshToken=request.cookies.get(REFRESH_COOKIE)?.value;
+      if(token||refreshToken)await supabaseAuthGateway("logout",{accessToken:token,refreshToken}).catch(()=>null);
+      const response=ok({loggedOut:true}); clearAuth(response); return response;
     }
     if (QUICK_ACTIONS.has(action)) {
-      if (action === "quickPinStatus") return ok({ configured:false, trusted:false, backend:"supabase-auth" });
-      throw new Error("Quick PIN access has been retired during the Supabase Auth cutover. Use your LAND VIEW password.");
+      if (action === "quickPinStatus") return ok({ configured:false, trusted:false, backend:"cloudflare-d1" });
+      throw new Error("Quick PIN access has been retired during the database migration. Use your LAND VIEW password.");
     }
     const user = await requireUser(request);
     const accessToken = request.cookies.get(SESSION_COOKIE)?.value || "";

@@ -1,7 +1,4 @@
-import { getVercelOidcToken } from "@vercel/oidc";
-
-const ACTION_CENTER_URL = "https://jupzgjlizxivhbmuigua.supabase.co/functions/v1/landview-action-center";
-const AUDIENCE = "https://supabase.landview.internal";
+import {selectRows,updateRows} from "@/lib/supabase-data";
 
 type Row = Record<string, any>;
 
@@ -38,25 +35,19 @@ export type ActionCenterData = {
   generatedAt: string;
 };
 
-async function invoke(body: Row) {
-  const oidc = await getVercelOidcToken({ audience: AUDIENCE });
-  if (!oidc) throw new Error("Vercel OIDC token is unavailable for the LAND VIEW Action Center.");
-  const response = await fetch(ACTION_CENTER_URL, {
-    method: "POST",
-    headers: { authorization: `Bearer ${oidc}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(25_000),
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload?.success) {
-    throw new Error(String(payload?.error || `Action Center returned HTTP ${response.status}.`));
-  }
-  return payload.data;
-}
-
 export async function scanOrganizationHealth(): Promise<ActionCenterData> {
-  return await invoke({ action: "scan" }) as ActionCenterData;
+  const rows=await selectRows("organization_alerts",{order:"last_detected_at:desc",limit:5000}) as OrganizationAlert[];
+  const alerts=rows.filter(r=>r.condition_active===true&&!["resolved","dismissed"].includes(r.status));
+  const counts={
+    critical:alerts.filter(r=>r.severity==="critical").length,
+    warning:alerts.filter(r=>r.severity==="warning").length,
+    info:alerts.filter(r=>r.severity==="info").length,
+    acknowledged:alerts.filter(r=>r.status==="acknowledged").length,
+    total:alerts.length
+  };
+  const score=Math.max(0,100-counts.critical*16-counts.warning*7-counts.info*2);
+  return {score,status:counts.critical?"critical":counts.warning?"warning":"healthy",counts,alerts,
+    metrics:{source:"saved-alerts"},generatedAt:rows[0]?.last_detected_at||""};
 }
 
 export async function mutateOrganizationAlert(input: {
@@ -66,5 +57,13 @@ export async function mutateOrganizationAlert(input: {
   assignedTo?: string;
   note?: string;
 }) {
-  return await invoke({ action: "mutate", ...input }) as OrganizationAlert;
+  const {actor,operation,assignedTo,note,alertKey}=input;
+  const when=new Date().toISOString();
+  const changes=operation==="assign"?{assigned_to:assignedTo||null}:
+    operation==="acknowledge"?{status:"acknowledged",acknowledged_by:actor,acknowledged_at:when}:
+    operation==="reopen"?{status:"open",resolved_at:null,resolved_by:null,resolution_note:null}:
+    {status:operation==="resolve"?"resolved":"dismissed",resolved_at:when,resolved_by:actor,resolution_note:note||null};
+  const rows=await updateRows("organization_alerts",{alert_key:alertKey},changes);
+  if(!rows[0])throw Error("Alert not found.");
+  return rows[0] as OrganizationAlert;
 }

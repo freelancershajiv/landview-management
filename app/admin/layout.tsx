@@ -1,3 +1,4 @@
+import ManagementBilling from "@/components/management-billing";
 import ManagementShellV5 from "@/components/management-shell-v5";
 import AdminMobileDock from "@/components/admin-mobile-dock";
 import PortalPreloader from "@/components/portal-preloader";
@@ -44,7 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <ProjectManagementEnhancements />
     <AdminProjectMapDrawer />
     <ManagementRolePolicyEnforcer role={role} />
-    <ManagementShellV5 initialUser={session.user}>{children}</ManagementShellV5>
+    <ManagementShellV5 initialUser={session.user}><ManagementBilling>{children}</ManagementBilling></ManagementShellV5>
     <ProjectOutsourcingShortcut />
     <OutsourcingProjectFirstCleanup />
     <OutsourcingVendorLedgerInlineBridge />

@@ -6,8 +6,10 @@ const ts=require('typescript');
 const {NextRequest}=require('next/server');
 const routing={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/d1-routing.mjs','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module:routing,exports:routing.exports});
+const management={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/management-routing.mjs','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module:management,exports:management.exports,Set});
 const moduleProxy={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require:name=>name==="@/lib/d1-routing.mjs"?routing.exports:require(name),URL,process:{env:{}}});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('proxy.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{module:moduleProxy,exports:moduleProxy.exports,require:name=>name==="@/lib/d1-routing.mjs"?routing.exports:name==="@/lib/management-routing.mjs"?management.exports:require(name),URL,Headers,process:{env:{}}});
 function route(path,host='www.landview.com.bd',token=''){
  return moduleProxy.exports.proxy(new NextRequest(`https://${host}${path}`,{headers:{host,...(token?{cookie:`__Host-landview_access=${token}`}:{})}}));
 }
@@ -20,7 +22,7 @@ test('app public service URLs redirect to canonical website while sessions stay 
 });
 test('portals and verification records are noindex but marketing pages remain indexable',()=>{
  for(const path of ['/client','/admin','/employee','/account','/projectmanagement','/login','/certificate/verify/abc','/verify/abc']) {
-  assert.equal(route(path,'app.landview.com.bd','test').headers.get('x-robots-tag'),'noindex, nofollow');
+  assert.match(route(path,'app.landview.com.bd','test').headers.get('x-robots-tag'),/^noindex, nofollow(, noarchive)?$/);
  }
  for(const path of ['/','/services','/contact','/projects','/team']) assert.equal(route(path).headers.get('x-robots-tag'),null);
 });
@@ -62,4 +64,14 @@ test('account and project finance stay on app host; public routes remain canonic
   assert.match(loggedOut.headers.get('location'),/\/login\?next=/);
  }
  for(const path of ['/bn','/feni','/guides/building-design-feni','/case-studies','/team/md-shajiv-ahammad']) assert.equal(route(path,'app.landview.com.bd').headers.get('location'),'https://www.landview.com.bd'+path);
+});
+
+test('management returns to the original private pages on the app host and does not reopen old jobs',()=>{
+ for(const path of ['/admin','/projectmanagement/income','/admin/billing/invoice-center']){
+  assert.equal(route(path,'app.landview.com.bd','test').headers.get('location'),null);
+  assert.match(route(path,'app.landview.com.bd').headers.get('location'),/\/login\?next=/);
+ }
+ assert.equal(route('/api/management-dashboard','app.landview.com.bd').status,401);
+ assert.equal(route('/api/management-dashboard','www.landview.com.bd').status,410);
+ assert.equal(route('/api/cron/invoice-reminders','app.landview.com.bd','test').status,410);
 });

@@ -273,7 +273,7 @@ export async function GET(request: NextRequest) {
       projectStages: stageCounts,
       websiteLeadSummary: leads,
       recentProjects,
-      backend: "supabase-postgresql",
+      backend: "cloudflare-d1",
       generatedAt: new Date().toISOString(),
     };
 
@@ -282,7 +282,7 @@ export async function GET(request: NextRequest) {
       {
         headers: {
           "Cache-Control": "private, no-store, max-age=0",
-          "X-Landview-Data": "supabase",
+          "X-Landview-Data": "cloudflare-d1",
           "X-Landview-Module": "management-dashboard",
         },
       },
