@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { workScope, workTaskHref } from "@/lib/work-task-links";
 import { useEffect, useMemo, useState } from "react";
 import { getProposalPermissions, listProposals, type ProposalRecord } from "@/lib/proposal-api";
 
@@ -23,11 +22,6 @@ export default function ProposalsPage(){
   {error&&<div className="pr-error">{error}</div>}
   <section className="pr-metrics"><div className="pr-metric"><span>Total proposals</span><strong>{rows.length}</strong></div><div className="pr-metric"><span>Active pipeline</span><strong>{active}</strong></div><div className="pr-metric"><span>Filtered value</span><strong>{money(total)}</strong></div></section>
   <div className="pr-tools"><input type="search" placeholder="Find proposal, client, phone, project or employee…" value={query} onChange={e=>setQuery(e.target.value)}/><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option>{statuses.map(s=><option key={s}>{s}</option>)}</select></div>
-  <section className="pr-panel"><div className="pr-table-wrap"><table className="pr-table"><thead><tr><th>Proposal</th><th>Prospective client</th><th>Project</th><th>Assigned</th><th>Net proposal</th><th>Status</th><th>Updated</th><th>Follow-up</th></tr></thead><tbody>{filtered.map(row=><tr key={row.Proposal_ID}><td><Link className="pr-id" href={`/admin/proposals/${encodeURIComponent(String(row.Proposal_ID||""))}`}>{row.Proposal_ID}</Link><span className="pr-sub">{row.Prospect_ID||""}</span></td><td><span className="pr-name">{row.Client_Name}</span><span className="pr-sub">{row.Phone}{row.Email?` · ${row.Email}`:""}</span></td><td><span className="pr-name">{row.Project_Title||row.Project_Type||"Proposal services"}</span><span className="pr-sub">{row.Project_Location||row.Address||"—"}</span></td><td>{row.Assigned_To||"—"}</td><td><strong>{money(row.Net_Amount)}</strong></td><td><span className={`pr-status ${String(row.Status||"Draft").replace(/\s+/g,"")}`}>{row.Status||"Draft"}</span></td><td>{dateText(row.Updated_At||row.Created_At)}</td><td>{(() => {
-    const scope = workScope("proposal", row.Proposal_ID);
-    return scope && !["Accepted", "Rejected", "Expired", "Converted"].includes(String(row.Status || "Draft"))
-      ? <Link href={workTaskHref(scope)}>Open follow-up tasks</Link>
-      : "—";
-  })()}</td></tr>)}{!filtered.length&&!loading&&<tr><td colSpan={8}><div className="pr-empty">No proposals match this view.</div></td></tr>}{loading&&<tr><td colSpan={8}><div className="pr-empty">Loading proposals…</div></td></tr>}</tbody></table></div></section>
+  <section className="pr-panel"><div className="pr-table-wrap"><table className="pr-table"><thead><tr><th>Proposal</th><th>Prospective client</th><th>Project</th><th>Assigned</th><th>Net proposal</th><th>Status</th><th>Updated</th><th>Follow-up</th></tr></thead><tbody>{filtered.map(row=><tr key={row.Proposal_ID}><td><Link className="pr-id" href={`/admin/proposals/${encodeURIComponent(String(row.Proposal_ID||""))}`}>{row.Proposal_ID}</Link><span className="pr-sub">{row.Prospect_ID||""}</span></td><td><span className="pr-name">{row.Client_Name}</span><span className="pr-sub">{row.Phone}{row.Email?` · ${row.Email}`:""}</span></td><td><span className="pr-name">{row.Project_Title||row.Project_Type||"Proposal services"}</span><span className="pr-sub">{row.Project_Location||row.Address||"—"}</span></td><td>{row.Assigned_To||"—"}</td><td><strong>{money(row.Net_Amount)}</strong></td><td><span className={`pr-status ${String(row.Status||"Draft").replace(/\s+/g,"")}`}>{row.Status||"Draft"}</span></td><td>{dateText(row.Updated_At||row.Created_At)}</td><td><Link href={`/admin/proposals/${encodeURIComponent(String(row.Proposal_ID||""))}`}>Open proposal</Link></td></tr>)}{!filtered.length&&!loading&&<tr><td colSpan={8}><div className="pr-empty">No proposals match this view.</div></td></tr>}{loading&&<tr><td colSpan={8}><div className="pr-empty">Loading proposals…</div></td></tr>}</tbody></table></div></section>
   </div>
 }
