@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf, userIdOf } from "@/lib/local-session";
 import { mergeRolePermissions, roleDefaultPermissions } from "@/lib/role-permissions";
-import { selectRows, updateRows } from "@/lib/supabase-data";
+import { selectRows } from "@/lib/supabase-data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -96,33 +96,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  if (!sameOrigin(request)) return json({ success: false, error: "Invalid request origin." }, 403);
-  try {
-    const user = await requireUser(request);
-    const input = await request.json() as Row;
-    const proposalId = text(input.proposalId || input.Proposal_ID, 200);
-    if (!proposalId) throw new Error("Proposal ID is required.");
-    await requireProposalAccess(user, proposalId, true);
-
-    const incoming = Array.isArray(input.items) ? input.items as Row[] : [];
-    const current = await selectRows("proposal_items", { filters: { proposal_code: proposalId }, order: "sort_order:asc", limit: 1000 });
-    const byId = new Map(current.map((row: Row) => [text(row.item_code), row]));
-
-    await Promise.all(incoming.map(async (item: Row) => {
-      const itemId = text(item.Item_ID || item.item_code, 200);
-      const stored = byId.get(itemId);
-      if (!itemId || !stored) return;
-      const amount = Math.max(0, numberOf(stored.amount));
-      const discount = Math.min(amount, Math.max(0, numberOf(item.Discount ?? item.discount)));
-      const netAmount = Math.max(0, amount - discount);
-      await updateRows("proposal_items", { proposal_code: proposalId, item_code: itemId }, { discount, net_amount: netAmount, updated_at: new Date().toISOString() });
-    }));
-
-    const updated = await selectRows("proposal_items", { filters: { proposal_code: proposalId }, order: "sort_order:asc", limit: 1000 });
-    return json({ success: true, data: updated.map(legacyDiscount) });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not save service discounts.";
-    return json({ success: false, error: message }, /session/i.test(message) ? 401 : /permission/i.test(message) ? 403 : /not found/i.test(message) ? 404 : 400);
-  }
+export async function POST() {
+  return json({success:false,error:"Service discounts are saved atomically with the proposal. Reopen the proposal editor."},410);
 }

@@ -1,3 +1,4 @@
+import { managementData } from "@/lib/d1-management";
 import { NextRequest, NextResponse } from "next/server";
 import {
   ACTING_USER_COOKIE,
@@ -83,7 +84,7 @@ function proposalLegacy(row: Row) {
   };
 }
 function proposalItemLegacy(row: Row) {
-  return { Item_ID: row.item_code, Proposal_ID: row.proposal_code, Service: row.service || "", Description: row.description || "", Quantity: num(row.quantity) || 1, Unit: row.unit || "Job", Rate: num(row.rate), Amount: num(row.amount), Sort_Order: row.sort_order ?? 0, Status: row.status || "Active", Notes: row.notes || "", Category: row.category || "" };
+  return { Item_ID: row.item_code, Proposal_ID: row.proposal_code, Service: row.service || "", Description: row.description || "", Quantity: num(row.quantity) || 1, Unit: row.unit || "Job", Rate: num(row.rate), Amount: num(row.amount), Discount: num(row.discount), Net_Amount: num(row.net_amount), Sort_Order: row.sort_order ?? 0, Status: row.status || "Active", Notes: row.notes || "", Category: row.category || "" };
 }
 function activityLegacy(row: Row) {
   return { Activity_ID: row.activity_code, Proposal_ID: row.proposal_code || "", Prospect_ID: row.prospect_code || "", Action: row.action || "", From_Status: row.from_status || "", To_Status: row.to_status || "", Performed_By: row.performed_by || "", Performed_At: row.performed_at || "", Details: row.details || "", User_ID: row.user_key || "", Role: row.role || "", Reference: row.reference || "" };
@@ -129,161 +130,23 @@ async function listProposals(user: Row) {
   const visible = access.all || access.permissions["proposals.view_all"] ? rows : rows.filter(row => text(row.assigned_to) === employee || text(row.created_by) === userIdOf(user));
   return visible.map(proposalLegacy);
 }
-async function saveProposal(user: Row, input: Row) {
-  const record = (input.record && typeof input.record === "object" ? input.record : input) as Row;
-  const existingId = text(input.id || record.Proposal_ID);
-  if (!await hasPermission(user, existingId ? "proposals.edit" : "proposals.create")) throw new Error(`Permission required: ${existingId ? "proposals.edit" : "proposals.create"}`);
-  const proposalCode = existingId || await nextProposalCode();
-  let prospectCode = text(record.Prospect_ID);
-  if (!prospectCode) prospectCode = await nextProspectCode();
-  const now = new Date().toISOString();
-  const prospect = {
-    prospect_code: prospectCode, client_name: text(record.Client_Name) || "Prospective Client", phone: text(record.Phone) || null, email: text(record.Email) || null,
-    address: text(record.Address) || null, source: text(record.Source) || null, referred_by: text(record.Referred_By || record.referredBy) || null, ref_contact: text(record.Ref_Contact || record.refContact) || null,
-    assigned_to: text(record.Assigned_To) || null, status: "Prospect", notes: text(record.Notes) || null,
-    created_by: userIdOf(user), created_at: text(record.Created_At) || now, updated_at: now,
-  };
-  await upsertRows("prospective_clients", prospect, "prospect_code");
-  const itemRows = Array.isArray(input.items) ? input.items : Array.isArray(record.items) ? record.items : [];
-  const gross = itemRows.reduce((sum: number, item: Row) => sum + num(item.Amount || (num(item.Quantity || 1) * num(item.Rate))), 0);
-  const discount = num(record.Discount);
-  const proposal = {
-    proposal_code: proposalCode, prospect_code: prospectCode, client_name: text(record.Client_Name), phone: text(record.Phone) || null, email: text(record.Email) || null, address: text(record.Address) || null,
-    project_title: text(record.Project_Title) || null, project_location: text(record.Project_Location) || null, project_type: text(record.Project_Type) || null, plot_area: text(record.Plot_Area) || null, floors: text(record.Floors) || null,
-    gross_amount: num(record.Gross_Amount) || gross, discount, net_amount: num(record.Net_Amount) || Math.max(0, (num(record.Gross_Amount) || gross) - discount), validity_days: Math.trunc(num(record.Validity_Days) || 30),
-    valid_until: text(record.Valid_Until) || null, status: text(record.Status) || "Draft", assigned_to: text(record.Assigned_To) || null, notes: text(record.Notes) || null, converted_project_code: text(record.Converted_Project_ID) || null,
-    created_by: text(record.Created_By) || userIdOf(user), created_at: text(record.Created_At) || now, updated_at: now, last_printed_at: text(record.Last_Printed_At) || null,
-  };
-  await upsertRows("proposals", proposal, "proposal_code");
-  await deleteRows("proposal_items", { proposal_code: proposalCode });
-  if (itemRows.length) {
-    await insertRows("proposal_items", itemRows.map((item: Row, index: number) => ({ item_code: text(item.Item_ID) || randomCode("PI"), proposal_code: proposalCode, service: text(item.Service), description: text(item.Description) || null, quantity: num(item.Quantity) || 1, unit: text(item.Unit) || "Job", rate: num(item.Rate), amount: num(item.Amount) || (num(item.Quantity) || 1) * num(item.Rate), sort_order: Number(item.Sort_Order ?? index + 1), status: text(item.Status) || "Active", notes: text(item.Notes) || null, category: text(item.Category) || null, taxable: bool(item.Taxable), created_by: userIdOf(user), created_at: now, updated_at: now })));
-  }
-  await insertRows("proposal_activity", { activity_code: randomCode("PA"), proposal_code: proposalCode, prospect_code: prospectCode, action: existingId ? "Updated" : "Created", from_status: null, to_status: proposal.status, performed_by: text(user.name || user.Name) || userIdOf(user), performed_at: now, details: `${itemRows.length} service item(s); net BDT ${proposal.net_amount}`, user_key: userIdOf(user), role: roleOf(user), reference: null });
-  return proposalBundle(proposalCode);
-}
 async function proposalAction(user: Row, input: Row) {
   const op = text(input.op).toLowerCase();
-  if (op === "save") return saveProposal(user, input);
+  if (op === "save") {
+    const record = (input.record && typeof input.record === "object" ? input.record : input) as Row;
+    if (!await hasPermission(user, record.Proposal_ID ? "proposals.edit" : "proposals.create")) throw new Error("Proposal permission required.");
+    const result = await managementData("proposalSave", { input: { record, items: input.items || record.items } });
+    return proposalBundle(result.proposalId);
+  }
   const id = text(input.id);
   if (!id) throw new Error("Proposal ID is required.");
-  if (op === "print") {
-    if (!await hasPermission(user, "proposals.print")) throw new Error("Permission required: proposals.print");
-    const current = await proposalBundle(id); const before = text(current.proposal.Status);
-    await updateRows("proposals", { proposal_code: id }, { last_printed_at: new Date().toISOString(), status: before === "Draft" || before === "Prepared" ? "Sent" : before, updated_at: new Date().toISOString() });
-    await insertRows("proposal_activity", { activity_code: randomCode("PA"), proposal_code: id, prospect_code: current.proposal.Prospect_ID || null, action: "Printed / PDF", from_status: before, to_status: before === "Draft" || before === "Prepared" ? "Sent" : before, performed_by: text(user.name || user.Name) || userIdOf(user), performed_at: new Date().toISOString(), details: "Proposal printed or saved as PDF.", user_key: userIdOf(user), role: roleOf(user), reference: null });
+  if (op === "status" || op === "print") {
+    if (!await hasPermission(user, op === "print" ? "proposals.print" : "proposals.edit")) throw new Error("Proposal permission required.");
+    await managementData("proposalStatus", { input: { proposalCode: id, op, status: input.status || input.Status || input.toStatus || input.To_Status, expectedUpdatedAt: input.expectedUpdatedAt } });
     return proposalBundle(id);
   }
-  if (op === "status") {
-    if (!await hasPermission(user, "proposals.edit")) throw new Error("Permission required: proposals.edit");
-    const current = await proposalBundle(id); const next = text(input.status || input.Status || input.toStatus || input.To_Status) || text(current.proposal.Status);
-    await updateRows("proposals", { proposal_code: id }, { status: next, updated_at: new Date().toISOString() });
-    await insertRows("proposal_activity", { activity_code: randomCode("PA"), proposal_code: id, prospect_code: current.proposal.Prospect_ID || null, action: "Status", from_status: current.proposal.Status || null, to_status: next, performed_by: text(user.name || user.Name) || userIdOf(user), performed_at: new Date().toISOString(), details: text(input.details) || null, user_key: userIdOf(user), role: roleOf(user), reference: null });
-    return proposalBundle(id);
-  }
-  if (op === "convert") {
-    if (!await hasPermission(user, "proposals.convert")) throw new Error("Permission required: proposals.convert");
-    const projectId = normalizeProjectCode(input.projectId || input.Project_ID || input.convertedProjectId || "");
-    if (!projectId) throw new Error("A valid Project ID is required, for example LV-281.");
-    const current = await proposalBundle(id);
-    const proposal = current.proposal as Row;
-    const existingProjects = await selectRows("projects", { filters: { project_code: projectId }, limit: 1 });
-    if (existingProjects.length && text(existingProjects[0].reclassified_proposal_code) !== id) {
-      throw new Error(`${projectId} already exists. Choose an unused Project ID.`);
-    }
-    const now = new Date().toISOString();
-    if (!existingProjects.length) {
-      const rawPlot = text(proposal.Plot_Area);
-      const rawFloors = text(proposal.Floors);
-      const plot = rawPlot ? num(rawPlot) : null;
-      const floors = rawFloors ? Math.trunc(num(rawFloors)) : null;
-      await insertRows("projects", {
-        project_code: projectId,
-        project_name: text(proposal.Project_Title) || text(proposal.Client_Name) || projectId,
-        client_name_snapshot: text(proposal.Client_Name) || null,
-        phone_number_snapshot: text(proposal.Phone) || null,
-        referred_by: text(proposal.Referred_By) || null,
-        ref_contact: text(proposal.Ref_Contact) || null,
-        project_type: text(proposal.Project_Type) || null,
-        location: text(proposal.Project_Location) || null,
-        plot_area: plot !== null && plot >= 0 ? plot : null,
-        floors: floors !== null && floors >= 0 ? floors : null,
-        project_area_text: rawPlot || null,
-        number_of_stories_text: rawFloors || null,
-        start_date: now.slice(0, 10),
-        design_bill: 0,
-        status: "Running",
-        notes: `Converted from proposal ${id}${text(proposal.Notes) ? `\n${text(proposal.Notes)}` : ""}`,
-        public_display: false,
-        record_type: "project",
-        reclassified_proposal_code: id,
-        created_at: now,
-        updated_at: now,
-      });
-    }
-
-    // Carry the accepted proposal's service lines into the project's canonical billing records.
-    // This makes a proposal-to-project conversion immediately visible in Admin → Billing → Invoice.
-    const createdProject = existingProjects[0] || (await selectRows("projects", { filters: { project_code: projectId }, limit: 1 }))[0];
-    if (createdProject?.id) {
-      const proposalItems = await selectRows("proposal_items", { filters: { proposal_code: id }, order: "sort_order:asc", limit: 1000 });
-      const existingConvertedBills = await selectRows("bills", { filters: { project_id: createdProject.id, created_via: "Proposal Conversion" }, limit: 1000 });
-      const existingKeys = new Set(existingConvertedBills.map((b) => text(b.legacy_source_id || b.idempotency_key)));
-      const billRows = proposalItems
-        .filter((item) => text(item.status).toLowerCase() !== "cancelled")
-        .filter((item) => !existingKeys.has(text(item.item_code)))
-        .map((item) => {
-          const service = text(item.service) || text(item.description) || "Service";
-          const sourceCategory = text(item.category).toLowerCase();
-          const category = /design\\s*books?/.test(service) || /design\\s*books?/.test(text(item.description))
-            ? "Engineering Bill"
-            : sourceCategory === "engineering" || sourceCategory === "engineering bill"
-              ? "Engineering Bill"
-              : sourceCategory === "supervision" || sourceCategory === "supervision bill"
-                ? "Supervision Bill"
-                : "Other Services Bill";
-          const amount = num(item.amount) || num(item.quantity) * num(item.rate);
-          return {
-            bill_code: randomCode("BILL"),
-            project_id: createdProject.id,
-            bill_date: now.slice(0, 10),
-            billing_category: category,
-            category,
-            description: `[${category}] ${service}${text(item.description) && text(item.description).toLowerCase() !== service.toLowerCase() ? ` — ${text(item.description)}` : ""}`,
-            amount,
-            discount: 0,
-            net_amount: amount,
-            status: "Open",
-            notes: `Converted from proposal ${id}`,
-            created_via: "Proposal Conversion",
-            source_created_by: text(item.created_by) || userIdOf(user),
-            source_created_at: text(item.created_at) || now,
-            source_updated_at: now,
-            legacy_source_id: text(item.item_code) || null,
-            idempotency_key: text(item.item_code) || randomCode("PBI"),
-            unit_price: num(item.rate),
-            quantity: num(item.quantity) || 1,
-            created_at: now,
-            updated_at: now,
-          };
-        })
-        .filter((row) => row.amount > 0);
-      if (billRows.length) await insertRows("bills", billRows);
-    }
-
-    await updateRows("proposals", { proposal_code: id }, { status: "Converted", converted_project_code: projectId, updated_at: now });
-    const prior = await selectRows("proposal_activity", { filters: { proposal_code: id, action: "Converted to Project", reference: projectId }, limit: 1 });
-    if (!prior.length) {
-      await insertRows("proposal_activity", {
-        activity_code: randomCode("PA"), proposal_code: id, prospect_code: text(proposal.Prospect_ID) || null,
-        action: "Converted to Project", from_status: text(proposal.Status) || "Accepted", to_status: "Converted",
-        performed_by: text(user.name || user.Name) || userIdOf(user), performed_at: now,
-        details: `Created project ${projectId} from accepted proposal.`, user_key: userIdOf(user), role: roleOf(user), reference: projectId,
-      });
-    }
-    return proposalBundle(id);
-  }
-  throw new Error("Unsupported proposal operation.");
+  if (op === "convert") throw new Error("Use the transactional proposal conversion endpoint.");
+  throw new Error("Unsupported proposal action.");
 }
 
 async function financeSheet(tab: string) {

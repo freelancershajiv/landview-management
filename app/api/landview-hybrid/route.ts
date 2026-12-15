@@ -167,6 +167,7 @@ export async function GET(request: NextRequest) {
     try { return ok(await supabaseGateway("health")); }
     catch (error) { return NextResponse.json({success:false,error:error instanceof Error?error.message:"Supabase health check failed."},{status:503}); }
   }
+  if (action === "getErpRecords" && ["proposalsv2","workspacepermissionsv2"].includes(String(request.nextUrl.searchParams.get("module") || "").toLowerCase())) return legacyGET(request);
   if (GOOGLE_GET_ACTIONS.has(action)) return legacyGET(request);
   if (action !== "getSession" && !SUPABASE_DATA_GET_ACTIONS.has(action)) {
     return NextResponse.json({ success:false, error:`Unsupported LAND VIEW read action: ${action}` }, { status:400 });
@@ -204,6 +205,7 @@ export async function POST(request: NextRequest) {
     clearSessionCookies(response);
     return response;
   }
+  if (["createErpRecord","updateErpRecord"].includes(action) && String(input.module || "").toLowerCase() === "proposalsv2") return legacyPOST(request);
   if (GOOGLE_POST_ACTIONS.has(action)) return legacyPOST(request);
 
   const isInvoiceGeneration = action === "createInvoice";

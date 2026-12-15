@@ -109,7 +109,10 @@ test("phase 7.0.1 restores only supported D1 content and proposal read routes",a
    assert.equal(r(path,method,false),"block");
   }
  }
- assert.equal(m("/api/proposal-conversion","POST",true),"");
+ assert.equal(m("/api/proposal-conversion","POST",true),"controller");
+ assert.equal(m("/api/proposal-conversion","GET",true),"controller");
+ assert.equal(m("/api/proposal-conversion","DELETE",true),"");
+ assert.equal(m("/api/proposal-conversion","POST",false),"");
  assert.equal(m("/api/admin/whatsapp","POST",true),"");
  const source=require("node:fs").readFileSync("app/api/admin/website-content/route.ts","utf8");
  assert.doesNotMatch(source,/supabase\.co|callContent\(/);
