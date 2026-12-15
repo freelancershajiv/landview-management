@@ -118,10 +118,10 @@ test("invoice print locks immediately, rejects duplicates, and cleans up a faile
 });
 
 test("document generator and measured A4 export use the same renderer, including JPEGs", () => {
-  const page = fs.readFileSync(path.join(__dirname, "../app/admin/finance/invoices/page.tsx"), "utf8");
   const pdf = fs.readFileSync(path.join(__dirname, "../lib/billing-pdf-v4.ts"), "utf8");
-  assert.match(page, /import ProjectBillingDocument from "@\/components\/project-billing-document-revamp"/);
-  assert.match(page, /downloadBillingJpgV4\(result, billingPdfTitle\(result\)\)/);
+  assert.match(pdf, /function downloadBillingJpgV4\([^\n]+\n\s*const ready = await prepareBillingV4\(result\)/);
+  assert.match(pdf, /function downloadBillingPdfV4\([^\n]+\n\s*const ready = await prepareBillingV4\(result\)/);
+  assert.match(pdf, /await renderPageToJpeg\(page\)/);
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
   assert.match(pdf, /cloneWithEmpty\(source, contents!/);
 });

@@ -39,10 +39,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
 
   { key: "finance.view", label: "Billing · View", group: "Finance" },
   { key: "finance.edit", label: "Billing · Create / Edit", group: "Finance" },
-  { key: "municipality.view", label: "Municipality Accounts · View", group: "Finance" },
-  { key: "municipality.expense_add", label: "Municipality · Add Expense", group: "Finance" },
-  { key: "municipality.edit", label: "Municipality · Edit History", group: "Finance", adminOnly: true },
-  { key: "municipality.send_main", label: "Municipality · Send to Main Ledger", group: "Finance", adminOnly: true },
 
   { key: "accounts.view", label: "Main Accounts · View", group: "Accounts" },
   { key: "accounts.edit", label: "Main Accounts · Create Entries", group: "Accounts", adminOnly: true },
@@ -50,9 +46,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "ledger.edit", label: "Ledger · Edit History", group: "Accounts", adminOnly: true },
   { key: "ledger.reorder", label: "Ledger · Reorder Entries", group: "Accounts", adminOnly: true },
   { key: "ledger.delete", label: "Ledger · Delete / Void", group: "Accounts", adminOnly: true },
-  { key: "expenses.submit", label: "Expenses · Submit Own", group: "Accounts" },
-  { key: "expenses.view_all", label: "Expenses · View All", group: "Accounts" },
-  { key: "expenses.approve", label: "Expenses · Review / Approve", group: "Accounts" },
 
   { key: "employees.view", label: "Employees · View", group: "People" },
   { key: "employees.manage", label: "Employees · Create / Edit / Delete", group: "People", adminOnly: true },
@@ -61,7 +54,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
 
   { key: "public.view", label: "Public Website · View", group: "Website" },
   { key: "public.edit", label: "Public Website · Edit", group: "Website" },
-  { key: "analytics.view", label: "Website Analytics · View", group: "Website" },
   { key: "reports.view", label: "Reports · View / Export", group: "Reports" },
   { key: "access.manage", label: "Access Control · Manage", group: "Administration", adminOnly: true },
 ];
@@ -91,11 +83,9 @@ const MANAGER_DEFAULTS = new Set([
   "proposals.view", "proposals.create", "proposals.edit", "proposals.print", "proposals.view_all", "proposals.convert",
   "certificates.view", "certificates.process",
   "finance.view", "finance.edit",
-  "municipality.view", "municipality.expense_add",
   "accounts.view", "ledger.view",
-  "expenses.view_all", "expenses.approve",
   "employees.view", "attendance.view", "attendance.edit",
-  "public.view", "public.edit", "analytics.view",
+  "public.view", "public.edit",
   "reports.view",
 ]);
 
@@ -105,7 +95,6 @@ const EMPLOYEE_DEFAULTS = new Set([
   "site.view", "site.edit",
   "documents.view",
   "attendance.view",
-  "expenses.submit",
 ]);
 
 export const ROLE_TEMPLATE_SUMMARIES: Array<{
@@ -145,7 +134,14 @@ export function isAdminOnlyPermission(permission: string) {
   return PERMISSION_DEFINITIONS.some((item) => item.key === permission && item.adminOnly === true);
 }
 
+// Historical grants remain in storage. They must not re-enable retired modules.
+const retiredPermissions = new Set([
+  "municipality.view", "municipality.expense_add", "municipality.edit", "municipality.send_main",
+  "expenses.submit", "expenses.view_all", "expenses.approve", "analytics.view",
+]);
+
 export function canRoleOverridePermission(roleValue: unknown, permission: string) {
+  if (retiredPermissions.has(permission)) return false;
   const role = normalizeWorkspaceRole(roleValue);
   if (role === "admin") return false;
   if (role === "client") return false;
@@ -158,7 +154,7 @@ export function mergeRolePermissions(roleValue: unknown, overrides: Record<strin
   const permissions = roleDefaultPermissions(role);
   if (role === "admin") return permissions;
   for (const [key, enabled] of Object.entries(overrides || {})) {
-    if (isAdminOnlyPermission(key) && enabled) continue;
+    if (retiredPermissions.has(key) || (isAdminOnlyPermission(key) && enabled)) continue;
     permissions[key] = Boolean(enabled);
   }
   return permissions;

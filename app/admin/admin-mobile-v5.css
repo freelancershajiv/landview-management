@@ -234,6 +234,11 @@
     padding: 14px 12px 20px !important;
   }
 
+  /* Mobile quick actions already include New Project. Keep Refresh in the header. */
+  .portal-admin.portal-admin .lv-clean-head-actions a[href="/admin/projects/new"] {
+    display: none !important;
+  }
+
   .portal-admin.portal-admin .lv-clean-mobile-quick {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));

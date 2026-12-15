@@ -35,22 +35,17 @@ const nav: NavItem[] = [
 
   { href: "/admin/proposals", label: "Proposals", icon: "✎", section: "Finance & Commercial", permission: "proposals.view" },
   { href: "/admin/finance", label: "Billing", icon: "৳", section: "Finance & Commercial", permission: "finance.view" },
-  { href: "/admin/expenses", label: "Expenses", icon: "◫", section: "Finance & Commercial", permission: "expenses.view_all" },
   { href: "/admin/accounts/entry", label: "Main Accounts", icon: "▥", section: "Finance & Commercial", adminOnly: true },
   { href: "/admin/accounts", label: "Ledger", icon: "≡", section: "Finance & Commercial", permission: "ledger.view" },
   { href: "/admin/finance/bills", label: "Bills Editor", icon: "৳", section: "Finance & Commercial", adminOnly: true },
-  { href: "/admin/finance/invoices", label: "Invoice Register", icon: "▤", section: "Finance & Commercial", adminOnly: true },
+  { href: "/admin/billing/invoice-center", label: "Invoice Center", icon: "▤", section: "Finance & Commercial", adminOnly: true },
   { href: "/admin/accounts/export", label: "Ledger Export", icon: "⇩", section: "Finance & Commercial", adminOnly: true },
-  { href: "/admin/municipality-accounts", label: "Municipality Accounts", icon: "▦", section: "Finance & Commercial", adminOnly: true },
 
   { href: "/admin/employees", label: "Employees", icon: "♙", section: "People & Documents", permission: "employees.view" },
-  { href: "/admin/registers", label: "Document Registry", icon: "▧", section: "People & Documents", permission: "documents.view" },
   { href: "/admin/certificates", label: "Certificates", icon: "⌑", section: "People & Documents", permission: "certificates.view" },
 
   { href: "/admin/website-leads", label: "Website Enquiries", icon: "✦", section: "Website & Communication", permission: "public.view" },
-  { href: "/admin/website-analytics", label: "Website Analytics", icon: "⌁", section: "Website & Communication", permission: "analytics.view" },
-  { href: "/admin/projects/website-curation", label: "Website Curation", icon: "✦", section: "Website & Communication", adminOnly: true },
-  { href: "/admin/projects/website-readiness", label: "Website Readiness", icon: "✓", section: "Website & Communication", adminOnly: true },
+  { href: "/admin/public-portfolio", label: "Public Portfolio", icon: "✦", section: "Website & Communication", adminOnly: true },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: "●", section: "Website & Communication", adminOnly: true },
 
   { href: "/admin/access", label: "Access Control", icon: "⚿", section: "Administration", adminOnly: true },
@@ -58,7 +53,6 @@ const nav: NavItem[] = [
   { href: "/admin/projects/missing-serials", label: "Missing Serials", icon: "#", section: "Administration", adminOnly: true },
   { href: "/admin/projects/payment-routing", label: "Payment Routing", icon: "↔", section: "Administration", adminOnly: true },
   { href: "/admin/projects/reclassify", label: "Project Reclassify", icon: "⇄", section: "Administration", adminOnly: true },
-  { href: "/admin/municipality-file-pass", label: "Municipality File Pass", icon: "✓", section: "Administration", adminOnly: true },
   { href: "/admin/security", label: "Full Session History", icon: "◆", section: "Administration", adminOnly: true },
 
   { href: "/admin/account", label: "My Account", icon: "●", section: "My Account", adminOnly: true, direct: true },

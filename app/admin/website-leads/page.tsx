@@ -320,8 +320,7 @@ export default function WebsiteLeadsPage() {
             <p>Work the enquiry queue from first contact to proposal and real LAND VIEW project. Urgent, overdue and due-today leads are automatically brought to the top.</p>
           </div>
           <div className="wl-actions">
-            <Link className="wl-btn" href="/admin/website-analytics">Conversion Analytics</Link>
-            <Link className="wl-btn" href="/admin/projects/website-curation">Website Curation</Link>
+            <Link className="wl-btn" href="/admin/public-portfolio">Public Portfolio</Link>
             <Link className="wl-btn primary" href="/admin/proposals">Proposals</Link>
           </div>
         </header>

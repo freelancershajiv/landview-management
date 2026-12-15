@@ -26,7 +26,8 @@ test("New Project uses the shared light/dark colors instead of legacy dark-only 
 test("New Project buttons distinguish neutral navigation and solid-red Create actions", () => {
   assert.match(page, /className="new-project-btn primary submit" data-lv-button="primary"/);
   assert.match(page, /className="new-project-btn primary" data-lv-button="primary"/);
-  assert.equal((page.match(/className="new-project-btn" data-lv-button="secondary"/g)||[]).length,6);
+  assert.equal((page.match(/className="new-project-btn" data-lv-button="secondary"/g)||[]).length,5);
+  assert.doesNotMatch(page, /Legacy Projects|projects\/legacy/);
   assert.match(styles,/\.new-project-page \.new-project-btn\s*\{[^}]*background:var\(--lv-control-bg\)[^}]*color:var\(--lv-text-primary\)/);
   assert.match(styles,/\.new-project-page \.new-project-btn\.primary\s*\{[^}]*background:var\(--lv-brand-primary\)[^}]*color:#fff;[^}]*-webkit-text-fill-color:#fff/);
   assert.match(styles,/\.new-project-page \.new-project-btn\.primary:hover:not\(:disabled\)\s*\{[^}]*var\(--lv-brand-primary-hover\)[^}]*color:#fff/);

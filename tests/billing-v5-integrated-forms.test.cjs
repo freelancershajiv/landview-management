@@ -40,11 +40,11 @@ test("engineering auto allocation is explicit, capped and reviewed before save",
 });
 
 test("invoice and receipt tools stay in the selected project",()=>{
-  const invoice=read(root+"invoices/page.tsx");
+  const invoice=read("app/billing/workspace.tsx");
   assert.match(project,/BillingDocumentScope\.Provider value=\{\{projectId:data\.project\.code/);
-  assert.match(invoice,/fixedProjectId && normalizeFileId\(fixedProjectId\) !== id/);
-  assert.match(invoice,/fixedProjectId \? null : readBillingSnapshot/);
-  assert.match(invoice,/More document options/);
+  assert.match(read("components/management-billing.tsx"), /embedded="invoices" fixedProjectId=\{scope\?\.projectId\}/);
+  assert.match(invoice,/rows:data\.invoiceCenter\.rows\.filter\(\(r:Row\)=>r\.projectCode===fixedProjectId\)/);
+  assert.match(read("components/billing-invoice-center.tsx"), /receipts\?\.filter\(r=>r\.projectCode===code\)/);
   assert.match(project,/Verified receipts/);
   assert.match(project,/invoice-center\?q=/);
 });

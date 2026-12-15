@@ -69,11 +69,6 @@ export default function ManagementRolePolicyEnforcer({ role: rawRole }: { role?:
         }
       }
 
-      if (pathname === "/admin/municipality-accounts" || pathname.startsWith("/admin/municipality-accounts/")) {
-        if (!hasCapability(role, "municipalityAccounts.transfer")) hideButtons(["Send to Main Ledger", "Sending…"]);
-        if (!hasCapability(role, "municipalityAccounts.edit")) hideButtons(["Edit"]);
-      }
-
       if ((pathname === "/admin/projects" || pathname.startsWith("/admin/projects/")) && !hasCapability(role, "projects.delete")) {
         hideButtons(["Delete project"]);
       }

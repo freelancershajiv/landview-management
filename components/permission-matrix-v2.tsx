@@ -20,7 +20,6 @@ const permissions:PermissionDef[]=[
   {key:"documents.view",label:"Documents · View",group:"Project records"},{key:"documents.edit",label:"Documents · Upload / Edit",group:"Project records"},
   {key:"site.view",label:"Site Supervision · View",group:"Project records"},{key:"site.edit",label:"Site Supervision · Add / Edit",group:"Project records"},
   {key:"attendance.view",label:"Attendance · View",group:"People operations"},{key:"attendance.edit",label:"Attendance · Edit",group:"People operations"},
-  {key:"expenses.submit",label:"Expenses · Submit",group:"Accounts"},{key:"expenses.view_all",label:"Expenses · View all",group:"Accounts"},{key:"expenses.approve",label:"Expenses · Approve / Reject",group:"Accounts"},
   {key:"public.view",label:"Public Website · View",group:"Website"},{key:"public.edit",label:"Public Website · Edit",group:"Website"},{key:"reports.view",label:"Reports · View / Export",group:"Reports"},
 ];
 const groupOrder=["Workspace tabs","Proposals","Projects","Employees","Certificates","Finance","Accounts","Project records","People operations","Website","Reports"];

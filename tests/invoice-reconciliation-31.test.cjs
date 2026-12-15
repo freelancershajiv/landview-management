@@ -17,11 +17,11 @@ test("project billing reconciliation is read-only and keyed to canonical invoice
 });
 
 test("single-bill PDF requires allocation review when paid amounts lack payment proof", () => {
-  const screen = read("app/admin/finance/invoices/page.tsx");
+  const screen = read("components/billing-invoice-center.tsx");
   const print = read("components/project-billing-document-revamp.tsx");
   const original = read("components/project-billing-document.tsx");
-  assert.match(screen, /const allocationReview = Math\.abs\(linkedAmount - paid\) > 0\.01/);
-  assert.match(screen, /allocationReview,\n\s*allocatedAmount: linkedAmount/);
+  assert.match(screen, /row\.status==="review"\)\?<span>\{row\.status==="review"\?"Review required"/);
+  assert.match(screen, /items\.some\(r=>r\.status==="review"\)\?"Review required"/);
   assert.match(print, /const fullyPaid = !reviewNeeded && due <= 0\.009/);
   assert.match(print, /PAYMENT ALLOCATION REVIEW REQUIRED/);
   assert.match(original, /result\.document\?\.allocationReview \? "Allocation review required"/);
@@ -37,10 +37,16 @@ test("print includes net amount, received and balance due without exposing payme
   assert.match(print, /data-billing-qr/);
 });
 
-test("the screen provides payment evidence, avoids categorizing advances as invoice receipts", () => {
-  const page = read("app/admin/finance/invoices/page.tsx");
+test("the invoice center separates unallocated advances from invoice receipts", async () => {
+  const { fixture, pay, snapshot } = require("./helpers/invoice-snapshot.cjs");
+  const data = fixture();
+  pay(data, 1500);
+  pay(data, 2000, "iB");
+  const { rows } = await snapshot(data);
+  assert.equal(rows.find(r => r.invoiceId === "iA").allocated, 0);
+  assert.equal(rows.find(r => r.invoiceId === "iB").allocated, 2000);
   const panel = read("components/invoice-payment-reconciliation-panel.tsx");
-  assert.match(page, /<InvoicePaymentReconciliationPanel data=\{reconciliation\}/);
+  assert.match(read("components/billing-invoice-center.tsx"), /data-mobile-label="Paid">\{money\(row.allocated\)\}/);
   assert.match(panel, /invoice-linked payments/);
   assert.match(panel, /payment\.paymentCode/);
   assert.match(panel, /Unallocated payments/);

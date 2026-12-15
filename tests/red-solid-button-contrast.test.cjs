@@ -181,10 +181,6 @@ test("audited Admin red-filled routes consistently inherit white text in both th
     ".ab-btn.primary"
   ],
   [
-    "app/admin/finance/outsourcing/new/page.tsx",
-    ".po-btn.primary"
-  ],
-  [
     "app/admin/finance/direct-bill/direct-full-bill-workspace.tsx",
     ".db-btn.primary"
   ],

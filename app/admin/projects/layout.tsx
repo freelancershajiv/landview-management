@@ -8,8 +8,7 @@ export default function ProjectsLayout({ children }: { children: React.ReactNode
       <Link className="projects-section-link primary" data-lv-button="primary" href="/admin/projects/new">+ New Project</Link>
       <Link className="projects-section-link missing" href="/admin/projects/missing-serials">Missing Serials</Link>
       <Link className="projects-section-link" href="/admin/projects/locations">Locations</Link>
-      <Link className="projects-section-link website" href="/admin/projects/website-readiness">Website Readiness</Link>
-      <Link className="projects-section-link website" href="/admin/projects/website-curation">Website Curation</Link>
+      <Link className="projects-section-link website" href="/admin/public-portfolio">Public Portfolio</Link>
       <Link className="projects-section-link website" href="/admin/website-leads">Website Enquiries</Link>
       <Link className="projects-section-link" href="/admin/projects/reclassify">Move to Proposals</Link>
     </nav>

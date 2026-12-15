@@ -6,7 +6,7 @@ const ts = require("typescript");
 
 const read = (file) => fs.readFileSync(file, "utf8");
 const exportCode = read("lib/billing-pdf-v4.ts");
-const financePage = read("app/admin/finance/invoices/page.tsx");
+const livePrint = read("lib/d1-documents.ts");
 const printDocument = read("components/project-billing-document.tsx");
 const printCss = read("app/admin/finance/invoices/invoice-revamp-print-fix.css");
 const receipt = read("components/receipt-print-actions.tsx");
@@ -59,8 +59,8 @@ test("V4 invoice export uses one measured print collection and preserves financi
   assert.doesNotMatch(exportCode, /insertRows|updateRows|deleteRows|fetch\("\/api\/billing\/write/);
   assert.match(printDocument, /prepareBillingV4\(result\)/);
   assert.match(printCss, /body:has\(\[data-lv-v4-print\]\)/);
-  assert.match(financePage, /A4 Preview/);
-  assert.match(financePage, /Download PDF/);
+  assert.match(livePrint, /documentA4Css/);
+  assert.match(livePrint, /window\.print\(\)">Print \/ Save PDF/);
 });
 
 test("V4 verified receipts reuse the issued read-only token validation", () => {

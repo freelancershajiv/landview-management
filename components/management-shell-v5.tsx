@@ -19,6 +19,7 @@ type NavItem = {
   label: string;
   icon: string;
   permission?: string;
+  alternatePermission?: string;
   adminOnly?: boolean;
 };
 
@@ -87,9 +88,8 @@ const SIDEBAR: SidebarEntry[] = [
     icon: "⌁",
     items: [
       { href: "/admin/website-leads", label: "Website Leads", icon: "✦", permission: "public.view" },
-      { href: "/admin/projects/website-curation", label: "Website Projects", icon: "▣", permission: "public.edit" },
-      { href: "/admin/public-testimonials", label: "Testimonials", icon: "❝", permission: "public.view" },
-      { href: "/admin/projects/website-readiness", label: "Website Readiness", icon: "✓", permission: "public.view" },
+      { href: "/admin/public-portfolio", label: "Public Portfolio", icon: "▣", permission: "public.view", alternatePermission: "public.edit" },
+      { href: "/admin/website", label: "Website Content", icon: "⌁", permission: "public.view" },
     ],
   },
   {
@@ -203,7 +203,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
   const canSee = (item: NavItem) => {
     if (item.adminOnly) return isAdmin;
     if (all) return true;
-    return Boolean(item.permission && permissions[item.permission]);
+    return Boolean((item.permission && permissions[item.permission]) || (item.alternatePermission && permissions[item.alternatePermission]));
   };
 
   const visibleSidebar = useMemo(() => SIDEBAR.flatMap((entry): SidebarEntry[] => {
@@ -265,7 +265,7 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     return group?.kind === "group" ? group.label : "";
   }, [activeItem]);
 
-  const routeAllowed = !activeItem || (activeItem.adminOnly ? isAdmin : (all || Boolean(activeItem.permission && permissions[activeItem.permission])));
+  const routeAllowed = !activeItem || canSee(activeItem);
 
   useEffect(() => {
     let cancelled = false;

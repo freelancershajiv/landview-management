@@ -63,7 +63,7 @@ test("old bookmarks go directly to Projects and preserve only valid IDs as desti
 
 test("no standalone Workflow route, board, employee tab, dashboard card or active shortcut", () => {
   const surfaces = [
-    "app/login/page.tsx", "app/client/page.tsx", "app/admin/finance/invoices/page.tsx",
+    "app/login/page.tsx", "app/client/page.tsx", "components/billing-invoice-center.tsx",
     "components/management-shell-v5.tsx", "components/admin-dashboard-clean.tsx",
     "components/project-management-redesign.tsx", "components/linked-work-action.tsx",
     "components/proposal-status-controls.tsx", "components/employee-portal-shell.tsx",
