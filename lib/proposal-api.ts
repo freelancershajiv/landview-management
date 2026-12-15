@@ -145,7 +145,7 @@ export async function getProposal(id: string): Promise<ProposalBundle> {
   return mergeDiscounts(bundle, await loadItemDiscounts(id));
 }
 
-export async function saveProposal(record: ProposalRecord, items: ProposalItem[], submissionKey = crypto.randomUUID()): Promise<ProposalBundle> {
+export async function saveProposal(record: ProposalRecord, items: ProposalItem[], submissionKey: string = crypto.randomUUID()): Promise<ProposalBundle> {
   const normalizedItems = items.map(normalizeItemAmounts);
   const gross=Math.round(normalizedItems.reduce((s,x)=>s+x.Amount,0)*100)/100;
   const discount=Math.round(Number(record.Discount||0)*100)/100;

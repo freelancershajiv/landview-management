@@ -231,7 +231,7 @@ function proposalInput(input,p,actor,code,prospectCode,at){
 export async function saveProposalTransaction(db,input,actor){
  const r=input?.record,codeInput=clean(r?.Proposal_ID,200);let p=null,items=[];
  const submissionKey=clean(input?.submissionKey,80);
- if(!/^[a-f0-9-]{36}$/i.test(submissionKey))fail("Valid proposal submission key required.");
+ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(submissionKey))fail("Valid proposal submission key required.");
  const commandKey="PS-"+submissionKey;
  // The key is retained by the client across an uncertain save result.
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([r,input.items,input.sourceLeadId??null])))),x=>x.toString(16).padStart(2,"0")).join("");
@@ -279,7 +279,8 @@ export async function proposalStatusTransaction(db,input,actor){
  if(!printing&&!statuses.has(next))fail("Invalid proposal status.");
  if(next==="Accepted")planAcceptedProposal({...p,status:"Accepted"},items);
  const at=stamp(p.updated_at),batch=snapshot(db,p,items);
- batch.push(printing?db.prepare("UPDATE proposals SET status=?,last_printed_at=?,updated_at=? WHERE proposal_code=?").bind(next,at,at,p.proposal_code):db.prepare("UPDATE proposals SET status=?,updated_at=? WHERE proposal_code=?").bind(next,at,p.proposal_code));
+ const phase=next==="Converted"?p.lifecycle_phase:"Proposal "+next;
+ batch.push(printing?db.prepare("UPDATE proposals SET status=?,last_printed_at=?,lifecycle_phase=?,lifecycle_changed_at=?,lifecycle_changed_by=?,updated_at=? WHERE proposal_code=?").bind(next,at,phase,at,actor.userId,at,p.proposal_code):db.prepare("UPDATE proposals SET status=?,lifecycle_phase=?,lifecycle_changed_at=?,lifecycle_changed_by=?,updated_at=? WHERE proposal_code=?").bind(next,phase,at,actor.userId,at,p.proposal_code));
  batch.push(activity(db,p,actor,at,printing?"Printed / PDF":"Status",next,{status:next}),clearGuard(db));
  await db.batch(batch);return {proposalId:p.proposal_code};
 }

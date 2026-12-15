@@ -94,7 +94,7 @@ export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
     if(editing)return setError("Save your changes before printing.");
     if(!canPrint)return setError("Your account does not have Print / Save PDF permission.");
     setError("");setPrinting(true);
-    try{const printed=await printBillingPdf(toFinanceInvoice(bundle,record.Proposal_ID));if(!printed)return;setStage(3);void updateProposalAction(record.Proposal_ID,"print").catch(()=>setMessage("Print activity could not be recorded. The saved proposal is unchanged."))}
+    try{const printed=await printBillingPdf(toFinanceInvoice(bundle,record.Proposal_ID));if(!printed)return;setStage(3);void updateProposalAction(record.Proposal_ID,"print").then(data=>{setBundle(data);setRecord({...data.proposal,Discount:additionalDiscountFromBundle(data)})}).catch(()=>setMessage("Print activity could not be recorded. The saved proposal is unchanged."))}
     catch(e){setError(e instanceof Error?e.message:"Could not print proposal.")}finally{setPrinting(false)}
   }
 
