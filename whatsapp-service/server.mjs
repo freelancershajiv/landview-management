@@ -1,3 +1,4 @@
+import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
@@ -613,6 +614,7 @@ async function drainSiteOutbox() {
 }
 
 function scheduleSiteDrain(delay = 0, fallback = false) {
+  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return pollD1()
   if (sendingPaused()) return
   if (siteDrainRunning) { if (!fallback) siteDrainWakePending=true; return }
   if (siteDrainTimer) { if (fallback) return; clearTimeout(siteDrainTimer) }
@@ -1098,6 +1100,7 @@ async function drainClientOutbox() {
 }
 
 function scheduleClientDrain(delay = 0, fallback = false) {
+  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return pollD1()
   if (sendingPaused()) return
   if (clientDrainRunning) { if (!fallback) clientDrainWakePending=true; return }
   if (clientDrainTimer) { if (fallback) return; clearTimeout(clientDrainTimer) }
@@ -1117,15 +1120,14 @@ const siteSession = createManagedSession({
   onMessages: handleClientInbound,
   onOpen: async () => {
     cachedGroup = { target: '', jid: '' }
-    await store('outboxRecoverStale').catch(() => null)
-    scheduleSiteDrain(250)
-    scheduleClientDrain(250)
+    pollD1()
   },
 })
 
 // Client messaging, project updates and EMP-0002 all share the Admin WhatsApp session.
 // Keep this alias so existing /client/* API contracts continue to work without a second login.
 const clientSession = siteSession
+const pollD1=deliveryLoop('EMP-0002',()=>clientSession,logger)
 
 function authorized(req) {
   const header = String(req.get('x-land-view-bot-token') || '').trim()
@@ -1288,6 +1290,5 @@ app.listen(PORT, '0.0.0.0', () => {
   })
   // Wake requests and reconnect hooks remain immediate; this is only the missed-wake fallback.
   // Explicit queue wakes remain immediate; fallback covers missed wake events.
-  setInterval(() => scheduleSiteDrain(0, true), 90_000).unref()
-  setInterval(() => scheduleClientDrain(0, true), 90_000).unref()
+  pollD1()
 })

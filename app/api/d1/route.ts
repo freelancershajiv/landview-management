@@ -1,4 +1,5 @@
-import {NextRequest,NextResponse} from "next/server";
+import {notifyAdmin,wakeBot} from "@/lib/d1-notifications";
+import {NextRequest,NextResponse,after} from "next/server";
 import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
 import {liveWorkspace} from "@/lib/d1-workspace";
 export const dynamic="force-dynamic";
@@ -28,7 +29,7 @@ export async function GET(r:NextRequest){
  try{
   const {user}=await d1("getUser",{accessToken});
   if(r.nextUrl.searchParams.get("view")==="workspace"){
-   const data=user.finance?await liveWorkspace(accessToken):await d1("portal",{accessToken});
+   const data=user.finance?await liveWorkspace(accessToken,user.role==="admin"&&user.edit===true):await d1("portal",{accessToken});
    return reply({success:true,user,data});
   }
   return reply({success:true,user});
@@ -40,15 +41,25 @@ export async function POST(r:NextRequest){
  if(process.env.VERCEL_ENV!=="production")return fail("Sign-in is available on the live website.",403);
  const accessToken=sessionToken(r),refreshToken=r.cookies.get(refresh)?.value;
  try{
-  const body=await r.text(); if(Buffer.byteLength(body)>50000)return fail("Request too large.",413);
+  const body=await r.text(); if(Buffer.byteLength(body)>1200000)return fail("Request too large.",413);
   const input=JSON.parse(body),action=input?.action;
+  if(action!=="whatsapp"&&Buffer.byteLength(body)>50000)return fail("Request too large.",413);
   if(action==="signIn")return session(await d1(action,{userId:input.userId,password:input.password}));
   if(action==="clientLogin")return session(await d1(action,{projectId:input.projectId,mobile:input.mobile}));
   if(action==="refresh")return refreshToken?session(await d1(action,{refreshToken})):fail("Sign in again.",401);
   if(action==="logout"){await d1(action,{refreshToken,accessToken});return clear(reply({success:true}));}
   if(action==="changePassword"){await d1(action,{userId:input.userId,password:input.password,newPassword:input.newPassword});return clear(reply({success:true}));}
   if(!accessToken)return fail("Sign in again.",401);
+  if(action==="whatsapp"){
+   const {user}=await d1("getUser",{accessToken});
+   if(user.role!=="admin"||!user.edit)return fail("Administrator access required.",403);
+   const result=await notifyAdmin(input.payment,user.userId);
+   if(result.error)return fail(result.error,409);
+   return reply({success:true,data:result});
+  }
   if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory"].includes(action))return fail("Unknown action.",400);
-  return reply({success:true,data:await d1(action,{accessToken,payment:input.payment})});
+  const data=await d1(action,{accessToken,payment:input.payment});
+  if(data.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"))after(wakeBot);
+  return reply({success:true,data});
  }catch(e){return e instanceof SyntaxError?fail("Invalid request.",400):handle(e);}
 }

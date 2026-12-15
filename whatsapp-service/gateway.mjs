@@ -1,3 +1,4 @@
+import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
@@ -201,6 +202,7 @@ function normalizedEmployeeId(value) {
 }
 
 const employeeSessions = new Map()
+const pollVisits=deliveryLoop('EMP-0004',()=>employeeSessions.get('EMP-0004'),logger)
 const employeeGroupCache = new Map()
 
 // Fresh device links must negotiate a currently supported WhatsApp Web version.
@@ -422,7 +424,7 @@ function createEmployeeSession(employeeId) {
           })
           if (state.sock !== wa) return
           logger.info({ employeeId }, 'Employee WhatsApp connected')
-          if (employeeId === FINANCE_EMPLOYEE_ID) scheduleFinanceDrain(250)
+          if (employeeId === 'EMP-0004') pollVisits()
         }
         if (connection === 'close') {
           clearTimeout(state.pairingWatchdog)
@@ -734,6 +736,7 @@ async function drainFinanceOutbox() {
 }
 
 function scheduleFinanceDrain(delay = 0, fallback = false) {
+  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return void legacyAdminRequest('/client/wake',{method:'POST'}).catch(()=>{})
   if (sendingPaused()) return
   if (financeDrainRunning) { if (!fallback) financeDrainWakePending=true; return }
   if (financeDrainTimer) { if (fallback) return; clearTimeout(financeDrainTimer) }
@@ -931,6 +934,7 @@ app.use(async (req, res) => {
 let employeeDrainRunning = false
 let employeeDrainWakePending = false
 async function drainEmployeeQueue(fallback = false) {
+  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return pollVisits()
   if (sendingPaused() || shuttingDown) return
   if (employeeDrainRunning) { if (!fallback) employeeDrainWakePending = true; return }
   employeeDrainRunning = true
@@ -946,12 +950,11 @@ async function drainEmployeeQueue(fallback = false) {
 startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
   logger.info({ port: PORT, legacyPort: LEGACY_PORT, adminEmployeeId: ADMIN_EMPLOYEE_ID, financeEmployeeId: FINANCE_EMPLOYEE_ID }, 'LAND VIEW WhatsApp gateway listening')
-  financeStore('recover').catch((error) => logger.error({ err: String(error?.message || error) }, 'Finance outbox recovery failed'))
+  pollVisits()
   if (FINANCE_EMPLOYEE_ID !== ADMIN_EMPLOYEE_ID) {
     const financeSession = employeeSessionFor(FINANCE_EMPLOYEE_ID)
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
-  setInterval(() => scheduleFinanceDrain(0, true), 60000).unref()
-  setInterval(() => void drainEmployeeQueue(true), 60000).unref()
+  // Both foreground and fallback checks now use the D1 queue.
 })
