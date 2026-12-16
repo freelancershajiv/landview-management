@@ -74,7 +74,12 @@ test('Site Visits never substitute the Admin WhatsApp account for an offline emp
   assert.match(publisher, /const result = await sendFromEmployeeWhatsApp\(token, groupInviteCode, payload\)/);
   assert.match(publisher, /status: "failed", reason: `Site Visit was not sent:/);
   const employeeRoute = source('app/api/site-visits/route.ts');
-  assert.match(employeeRoute, /senderEmployeeId: clean\(employees\[0\]\?\.employee_code, 120\)\.toUpperCase\(\)/);
+  assert.match(employeeRoute, /employee_id: employees\[0\]\.id/);
+  assert.match(employeeRoute, /deliverSavedSiteVisit\(visitCode\)/);
+  const claim = source('cloudflare/production/site-visit-delivery.mjs');
+  assert.match(claim, /WHERE id=\? AND lower\(trim\(status\)\)='active'",visit\.employee_id/);
+  assert.match(claim, /AND employee_id=\?/);
+  assert.match(source('lib/d1-site-visit-delivery.ts'), /senderEmployeeId:employee\.employee_code/);
 });
 
 test('Site Visit sender is verified against employee ID and linked mobile number', () => {
@@ -128,16 +133,23 @@ test('admin retry uses the recorded employee and enables the normal client notif
   const route = source('app/api/admin/site-visits/retry-whatsapp/route.ts');
   const list = source('app/api/site-visits/route.ts');
   const ui = source('components/site-visits-admin.tsx');
-  assert.match(route, /roleOf\(user\) !== "admin"/);
-  assert.match(route, /new Set\(\["failed", "skipped"\]\)/);
-  assert.match(route, /visit\.whatsapp_sent_at \|\| visit\.whatsapp_message_id/);
-  assert.match(route, /filters: \{ id: visit\.employee_id \}/);
-  assert.match(route, /senderEmployeeId: employeeCode/);
-  assert.match(route, /updated_at: visit\.updated_at, whatsapp_publish_status: visit\.whatsapp_publish_status/);
-  assert.match(route, /const media = await originalPhotos\(visit\)/);
-  assert.doesNotMatch(route, /groupOnly:\s*true/);
-  assert.match(source('lib/whatsapp-site-visits.ts'), /if \(!options\.groupOnly\) client = await queueClientSiteVisitUpdate/);
-  assert.match(route, /queueClientSiteVisitUpdate\(payload, \{ retryFailed: true \}\)/);
+  assert.match(route, /roleOf\(user\)\s*!==\s*"admin"/);
+  assert.match(route, /body\.destination==="client"\?\{\}:await deliverSavedSiteVisit\(visitId\)/);
+  assert.match(route, /body\.destination==="group"\?undefined:await deliverClientSiteVisit\(visitId\)/);
+  const group = source('cloudflare/production/site-visit-delivery.mjs');
+  assert.match(group, /visit\.whatsapp_sent_at\|\|visit\.whatsapp_message_id/);
+  assert.match(group, /whatsapp_publish_status IN \('skipped','failed'\)/);
+  assert.match(group, /whatsapp_lease_token=\?/);
+  const client = source('cloudflare/production/site-visit-client-delivery.mjs');
+  assert.match(client, /prior\?\.status==="sent"/);
+  assert.match(client, /prior\.recipient!==recipient/);
+  assert.match(client, /recipientFor\(p,visit\)===claim\.recipient/);
+  assert.match(client, /wa_site_visit_client\.status='failed'/);
+  const helper = source('lib/d1-site-visit-client-delivery.ts');
+  assert.match(helper, /originalPhotos\(visit\)/);
+  assert.match(helper, /siteVisitClientCheck/);
+  assert.match(helper, /client-site-visit:"\+visitId/);
+  assert.match(source('whatsapp-service/server.mjs'), /app\.post\('\/client\/send-site-visit'/);
   assert.match(ui, /RETRY CLIENT ONLY/);
   assert.match(list, /WhatsApp_Publish_Status: row\.whatsapp_sent_at \|\| row\.whatsapp_message_id/);
   assert.match(ui, /Needs retry · \{retryCount\}/);
