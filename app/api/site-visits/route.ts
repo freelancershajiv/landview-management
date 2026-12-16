@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
-import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
+import { after } from "next/server";
+import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
@@ -394,8 +394,8 @@ export async function POST(request: NextRequest) {
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "skipped",
-      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
+      whatsapp_publish_status: "queued",
+      whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
       employee_id: employees[0].id,
       visit_date: visitDate,
@@ -425,8 +425,9 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
-    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
-    const whatsAppPublish = {...groupResult,client};
+    after(wakeSiteVisitQueue);
+    const client={status:"queued",reason:"Saved; client notification will be processed separately."};
+    const whatsAppPublish={status:"queued",reason:"Saved; group notification will be processed separately.",mediaCount:0,client};
 
     return ok({
       Visit_ID: visitCode,
