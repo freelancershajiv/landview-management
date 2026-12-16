@@ -7,11 +7,14 @@ test("Phase 10 gallery has nine marked synthetic samples and compact payment row
 
 test("Phase 10 migration uses shared A4 palette for all discovered financial and technical print paths",()=>{
   const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
-  const paths=["app/api/billing/receipt-print/route.ts","lib/project-statement-document-v43.ts","components/certificate-document.tsx","components/project-billing-document.tsx","components/project-billing-document-revamp.tsx","components/detailed-estimate-shell.tsx","components/detailed-estimate-workspace.tsx","components/summary-estimate-finance-workspace.tsx","app/admin/accounts/export/page.tsx","app/projectmanagement/report/page.tsx"];
+  const paths=["app/api/billing/receipt-print/route.ts","lib/project-statement-document-v43.ts","components/project-billing-document.tsx","components/project-billing-document-revamp.tsx","components/detailed-estimate-shell.tsx","components/detailed-estimate-workspace.tsx","components/summary-estimate-finance-workspace.tsx","app/admin/accounts/export/page.tsx","app/projectmanagement/report/page.tsx"];
   for(const p of paths) assert.match(read(p),/@\/lib\/document-a4/,p);
   assert.match(read("app/api/billing/receipt-print/route.ts"),/class="sheet"/);
   assert.match(read("app/api/billing/receipt-print/route.ts"),/class="bottom"/);
   assert.match(read("lib/project-statement-document-v43.ts"),/data-statement-page/);
+  // Certificates retain the separately approved A4 layout and verification QR.
+  assert.match(read("components/certificate-document.tsx"),/@page\{size:A4 portrait;margin:0\}/);
+  assert.match(read("components/certificate-document.tsx"),/width:210mm!important/);
   assert.match(read("components/certificate-document.tsx"),/Certificate Bengali/);
   assert.match(read("components/certificate-document.tsx"),/issued\.qrUrl/);
   assert.match(read("components/project-billing-document.tsx"),/Service Proposal \/ Quotation/);

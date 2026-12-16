@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -97,6 +97,9 @@ jobs:
         run: npx tsc --noEmit
       - name: Cloudflare management routing and permissions regression gate
         run: node --test tests/cloudflare-management.test.cjs
+
+      - name: ERP 9 role capability regression gate
+        run: node --test tests/erp9-role-boundaries.test.cjs
 
       - name: ERP event-driven release policy tests
         run: node --test .github/scripts/erp-phase-release.test.mjs .github/scripts/erp-production-smoke.test.mjs

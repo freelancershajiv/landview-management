@@ -18,11 +18,14 @@ test("all current Billing sections and future statement links use a single finan
   for(const section of ['label: "Overview"','label: "Project Billing"','label: "Outstanding Dues"','label: "Reports"']) assert.ok(nav.includes(section));
   for(const path of ["/workspace","/bills","/project-statement","/writeoffs"]) assert.ok(project.includes('link("'+path+'")'),"Missing contextual billing route "+path);
   assert.match(project,/invoice-center\?q=/);
-  assert.match(project,/import\("\.\.\/invoices\/page"\)/);
+  assert.match(project,/ManageInvoice as Invoice/);
+  assert.match(project,/<Invoice key=\{data\.project\.code\}/);
   assert.match(nav,/path: "\/due-bills"/);
   assert.match(nav,/root\+"\/reconciliation"/);
-  assert.match(project,/import\("\.\.\/service-payments\/receive-payment"\)/);
-  assert.match(project,/import\("\.\.\/full-bill-editor\/full-bill-editor"\)/);
+  assert.match(project,/ManagePayment as ReceivePayment/);
+  assert.match(project,/<ReceivePayment[^>]*fixedProjectId=\{data\.project\.code\}/);
+  assert.match(project,/ManageBill as EditBill/);
+  assert.match(project,/<EditBill[^>]*fixedProjectId=\{data\.project\.code\}/);
   for(const route of ["service-payments","full-bill-editor"]) assert.ok(fs.existsSync("app/admin/finance/"+route+"/page.tsx"));
 });
 

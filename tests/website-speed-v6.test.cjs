@@ -9,8 +9,14 @@ test("homepage renders limited public data on server and caches only published d
   const home = read("components/public-home.tsx");
   assert.match(page,/await getPublicHomeInitialData\(\)/);
   assert.match(page,/<PublicHome \{\.\.\.\(snapshot \|\| \{\}\)\} \/>/);
-  assert.match(loader,/unstable_cache\(/);
-  assert.match(loader,/revalidate: 60/);
+  assert.match(loader,/cache\(async/);
+  assert.doesNotMatch(loader,/unstable_cache\(/);
+  for (const file of ["lib/public-projects-server.ts","lib/public-team-server.ts"]) {
+    const source=read(file);
+    assert.match(source,/unstable_cache\(/);
+    assert.match(source,/revalidate: 60/);
+    assert.match(source,/filters: \{ public_display: true/);
+  }
   assert.match(loader,/\.slice\(0, 6\)/);
   assert.match(loader,/getPublicProjectsForSeo\(\)/);
   assert.match(loader,/getPublicTeamForSeo\(\)/);

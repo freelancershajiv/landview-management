@@ -30,13 +30,14 @@ test("primary A4 print templates have linked attribution and readable fallback U
     "components/project-billing-document.tsx",
     "lib/project-statement-document-v43.ts",
     "app/api/billing/receipt-print/route.ts",
-    "app/api/billing/reports-v44/print/route.ts",
+    "lib/billing-report-document.ts",
     "components/certificate-document.tsx",
     "app/projectmanagement/report/page.tsx",
     "app/admin/accounts/export/page.tsx",
     "components/summary-estimate-workspace.tsx",
   ];
   for (const path of printable) assert.match(source(path), /DeveloperCreditLink|DEVELOPER_CREDIT_HTML/, path);
+  assert.match(source("app/api/billing/reports-v44/print/route.ts"), /documentHtml\(report,/);
   assert.match(source("components/developer-credit-link.tsx"), /DEVELOPER_PROFILE_PRINT_URL/);
   assert.match(source("app/developer-credit.css"), /@media print/);
 });
