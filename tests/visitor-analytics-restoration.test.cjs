@@ -27,12 +27,43 @@ test("public tracking respects visitor choice and excludes private paths and URL
   assert.match(server,/safePath\(ref.pathname\)!==path/);
   assert.match(server,/visitorAnalytics\("record",\{path,event:b.event,source:b.source,device,country\}\)/);
 });
-test("analytics Worker refuses unauthenticated requests and does not write on invalid input", async () => {
+test("analytics Worker verifies production OIDC signature, claims and expiry before database access", async () => {
+  const {webcrypto}=require("node:crypto");
+  if(!globalThis.crypto)globalThis.crypto=webcrypto;
   const {default:worker}=await import("../workers/visitor-analytics/worker.mjs");
-  let writes=0;
-  const env={SERVICE_KEY:"test-only",DB:{prepare(){writes++;throw Error("unexpected database call");}}};
-  const req=(body,auth)=>new Request("https://example.invalid/record",{method:"POST",headers:auth?{authorization:"Bearer test-only"}:{},body:JSON.stringify(body)});
-  assert.equal((await worker.fetch(req({},false),env)).status,401);
-  assert.equal((await worker.fetch(req({event:"secret_input",path:"/"},true),env)).status,400);
-  assert.equal(writes,0);
+  const pair=await webcrypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
+  const jwk=await webcrypto.subtle.exportKey("jwk",pair.publicKey);
+  jwk.kid="unit-test";jwk.alg="RS256";jwk.use="sig";
+  const fetchBefore=globalThis.fetch;
+  globalThis.fetch=async url=>{
+    assert.equal(url,"https://oidc.vercel.com/land-view/.well-known/jwks");
+    return Response.json({keys:[jwk]});
+  };
+  const now=Math.floor(Date.now()/1000);
+  const claims={iss:"https://oidc.vercel.com/land-view",aud:"https://vercel.com/land-view",sub:"owner:land-view:project:landview-management:environment:production",owner_id:"team_kaC6Bl6jIOpm4fgjNsF9lFVg",project_id:"prj_7xFZxWNuu6AkGjkzQat3SbjvGZyH",environment:"production",iat:now,nbf:now,exp:now+3600};
+  const segment=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
+  async function sign(overrides={}){
+    const data=segment({alg:"RS256",kid:jwk.kid})+"."+segment({...claims,...overrides});
+    const sig=await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,Buffer.from(data));
+    return data+"."+Buffer.from(sig).toString("base64url");
+  }
+  let writes=0;let params;
+  const env={DB:{prepare(){return {bind(...args){params=args;return {async run(){writes++;}};}};}}};
+  const req=(body,token)=>new Request("https://example.invalid/record",{method:"POST",headers:token?{authorization:"Bearer "+token}:{},body:JSON.stringify(body)});
+  const event={event:"page_view",path:"/",country:"BD",device:"mobile",source:"direct"};
+  try{
+    assert.equal((await worker.fetch(req(event),env)).status,401);
+    assert.equal((await worker.fetch(req(event,await sign({environment:"preview"})),env)).status,401);
+    assert.equal((await worker.fetch(req(event,await sign({project_id:"other"})),env)).status,401);
+    assert.equal((await worker.fetch(req(event,await sign({exp:now-1})),env)).status,401);
+    const token=await sign();
+    const [a,b,c]=token.split(".");
+    const corrupt=Buffer.from(c,"base64url");corrupt[0]^=1;
+    assert.equal((await worker.fetch(req(event,a+"."+b+"."+corrupt.toString("base64url")),env)).status,401);
+    assert.equal((await worker.fetch(req({event:"secret_input",path:"/"},token),env)).status,400);
+    assert.equal(writes,0);
+    assert.equal((await worker.fetch(req(event,token),env)).status,200);
+    assert.equal(writes,1);
+    assert.deepEqual(params.slice(1),["/","page_view","BD","mobile","direct"]);
+  }finally{globalThis.fetch=fetchBefore;}
 });
