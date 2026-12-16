@@ -1,15 +1,5 @@
-export const STANDARD_SERVICE_ORDER = [
-  "Architectural Design",
-  "Structural Design",
-  "3D Design - Exterior",
-  "3D Design - Interior",
-  "Electrical Design",
-  "Fire Safety Design",
-  "Plumbing Design",
-  "Plan Approval Design",
-  "Estimate & Costing",
-  "Design Books",
-] as const;
+import { SERVICE_MASTER } from "./service-master.mjs";
+export const STANDARD_SERVICE_ORDER = SERVICE_MASTER.map(item => item.name);
 
 type ServiceLike = { Service?: unknown; service?: unknown };
 
