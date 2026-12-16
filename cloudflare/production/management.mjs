@@ -99,7 +99,8 @@ export function compile(q,role){
     Object.keys(q.changes.content).length>0&&JSON.stringify(q.changes.content).length<=100000&&
     typeof q.changes?.updated_by==="string"&&q.changes.updated_by.length>0&&q.changes.updated_by.length<=300&&
     Object.keys(q.changes).every(k=>["content","updated_by"].includes(k));
-  requireValid(appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
+  const manualVisit=table==="site_visits"&&action==="insertRows"&&Array.isArray(q.rows)&&q.rows.length===1&&q.rows[0]?.location_source==="admin_manual"&&q.rows[0]?.location_verification_status==="ADMIN_NOT_REQUIRED"&&q.rows[0]?.whatsapp_publish_status==="skipped"&&q.rows[0]?.status==="Completed"&&typeof q.rows[0]?.employee_id==="string"&&q.rows[0].employee_id.length>0&&q.rows[0]?.location_latitude===null&&q.rows[0]?.location_longitude===null&&q.rows[0]?.whatsapp_message_id==null&&q.rows[0]?.whatsapp_sent_at==null;
+  requireValid(manualVisit||appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
     requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
     if(action==="deleteRows"){

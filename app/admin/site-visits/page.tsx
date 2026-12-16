@@ -1,12 +1,14 @@
 import Link from "next/link";
 import SiteVisitAssignmentsAdmin from "@/components/site-visit-assignments-admin";
 import SiteVisitMediaQueue from "@/components/site-visit-media-queue";
+import AdminSiteVisitEntry from "@/components/admin-site-visit-entry";
 import SiteVisitsAdmin from "@/components/site-visits-admin";
 import { requirePortalSession } from "@/lib/server-auth";
 
 export default async function SiteVisitsPage(){
   const session = await requirePortalSession(["admin","manager"]);
   return <div className="site-visits-page">
+    <AdminSiteVisitEntry />
     <div className="site-visit-schedule-scope">
       <SiteVisitAssignmentsAdmin canAssign={session.role==="admin"} />
     </div>

@@ -155,7 +155,7 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
   const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
 
   const clientOutbox = new Map<string, Row>();
-  if (access.all) {
+  if (access.all && process.env.VERCEL_ENV !== "production") {
     const keys = rows.map(row => `client-site-visit:${row.visit_code}`);
     // Query metadata only; do not load the base64 photo payloads.
     for (let i = 0; i < keys.length; i += 100) {
@@ -244,7 +244,7 @@ export async function GET(request: NextRequest) {
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize) || (page - 1) * pageSize > 1000000) return deny("Invalid pagination.", 400);
       // The optimized conditional snapshot is limited to the same admin/manager
       // all-project scope; employees, clients and project filters retain the legacy path.
-      if (!projectCode && ["admin","manager"].includes(roleOf(user))) {
+      if (process.env.VERCEL_ENV !== "production" && !projectCode && ["admin","manager"].includes(roleOf(user))) {
         const requestedRevision=request.nextUrl.searchParams.get("revision")||"";
         const revision=/^[a-f0-9]{32}$/.test(requestedRevision)?requestedRevision:null;
         let snapshot:Row|null=null;
