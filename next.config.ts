@@ -102,7 +102,6 @@ const nextConfig: NextConfig = {
       { source: "/admin/projects/website-readiness", destination: "/admin/public-portfolio", permanent: false },
       { source: "/admin/projects/website-curation", destination: "/admin/public-portfolio", permanent: false },
       { source: "/admin/public-testimonials", destination: "/admin/website?section=testimonial", permanent: false },
-      { source: "/admin/website-analytics/:path*", destination: "/admin/website-leads", permanent: false },
       { source: "/admin/certificate-requests/:path*", destination: "/admin/certificates", permanent: false },
       { source: "/admin/management-analytics/:path*", destination: "/admin", permanent: false },
       { source: "/admin/action-center/:path*", destination: "/admin/billing/integrity", permanent: false },

@@ -25,7 +25,6 @@ test("retired pages keep working bookmarks without compiling another page", asyn
     ["/billing", ["cloudflare-auth-preview","cloudflare-auth-preview/billing"]],
     ["/admin/billing/integrity", ["admin/action-center"]],
     ["/projectmanagement/expenses", ["projectmanagement/sattapur"]],
-    ["/admin/website-leads", ["admin/website-analytics"]],
     ["/admin/public-portfolio", ["admin/projects/website-curation","admin/projects/website-readiness"]],
     ["/admin/website?section=testimonial", ["admin/public-testimonials"]],
   ];
@@ -38,6 +37,8 @@ test("retired pages keep working bookmarks without compiling another page", asyn
       assert.equal(fs.existsSync("app/" + page + "/page.tsx"), false, page);
     }
   }
+  assert.equal(rules.some(r => !r.has && match(r.source)("/admin/website-analytics")), false, "restored analytics must not redirect");
+  assert.ok(fs.existsSync("app/admin/website-analytics/page.tsx"));
   for (const path of ["app/admin/finance/invoices/invoice.module.css", "app/admin/finance/invoice-center/page.tsx",
     "app/admin/certificates/page.tsx","app/projectmanagement/expenses/page.tsx", "app/admin/public-portfolio/page.tsx"]) {
     assert.ok(fs.existsSync(path), path);
@@ -99,3 +100,6 @@ test("mobile header keeps Refresh and the quick action is the only New Project b
   assert.equal((quick.match(/href="\/admin\/projects\/new"/g) || []).length,1);
   assert.match(css,/\.lv-clean-head-actions a\[href="\/admin\/projects\/new"\]\s*\{\s*display: none !important/);
 });
+
+// Restored analytics checks run within the existing ERP-retirement quality gate.
+require("./visitor-analytics-restoration.test.cjs");

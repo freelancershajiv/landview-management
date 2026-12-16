@@ -8,6 +8,7 @@ const RATE_LIMITED_POSTS: Record<string, { limit: number; windowMs: number }> = 
   "/api/d1": { limit: 120, windowMs: 5 * 60_000 },
   "/api/client-access": { limit: 30, windowMs: 5 * 60_000 },
   "/api/public/enquiry": { limit: 8, windowMs: 10 * 60_000 },
+  "/api/public/visitor-analytics": { limit: 60, windowMs: 5 * 60_000 },
 };
 
 type RateBucket = { count: number; resetAt: number };
