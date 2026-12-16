@@ -121,7 +121,7 @@ test("audited Admin red-filled routes consistently inherit white text in both th
     ".bc-btn.primary"
   ],
   [
-    "app/admin/finance/invoice-center/page.tsx",
+    "components/billing-invoice-center.tsx",
     ".ic-head-actions .ic-primary"
   ],
   [
