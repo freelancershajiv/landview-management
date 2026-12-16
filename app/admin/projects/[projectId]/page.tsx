@@ -21,7 +21,7 @@ function Billing({p}:{p:Project}){
   const t=data?.totals;
   return <section className="pr-box pr-pad">
     <div className="pr-foot"><h2>Billing</h2><div className="pr-tools">
-      <Link href={billingPath(id)}>Manage billing</Link><Link className="pr-main" href={billingPath(id,"invoice-center")}>Invoice Center</Link><button onClick={refresh}>Refresh</button>
+      <Link href={billingPath(id)}>Manage billing</Link><Link className="pr-main" data-lv-button="primary" href={billingPath(id,"invoice-center")}>Invoice Center</Link><button onClick={refresh}>Refresh</button>
     </div></div>
     {state}
     {data&&t&&data.project.code===id&&<>
@@ -88,7 +88,7 @@ function Settings({p,rights,save,busy}:{save:(body:object)=>void;busy:boolean}&P
       <div className="pr-form">{settingsFields.map(([key,name])=><label key={key}>{name}
         {key==="notes"?<textarea name={key} rows={3} defaultValue={String(p[key]??"")}/>:<input name={key} type={key==="start_date"?"date":key.endsWith("_url")?"url":"text"} defaultValue={String(p[key]??"")}/>}
       </label>)}</div>
-      <button className="pr-main" type="submit">{busy?"Saving…":"Save changes"}</button>
+      <button className="pr-main" data-lv-button="primary" type="submit">{busy?"Saving…":"Save changes"}</button>
     </fieldset></form></>:<p>Contact an administrator to change project settings.</p>}
   </section>;
 }
@@ -114,9 +114,9 @@ function Dashboard({code}:{code:string}){
     {state}
     {p&&rights&&<>
       <header><div><small>{p.project_code}</small><h1>{p.project_name||p.client_name_snapshot||code}</h1><p>{p.client_name_snapshot} · {p.location}</p></div>
-        <div className="pr-tools"><Stage value={p.lifecycle_phase}/>{rights.billing&&<Link className="pr-main" href={billingPath(code,"invoice-center")}>Generate invoice</Link>}</div>
+        <div className="pr-tools"><Stage value={p.lifecycle_phase}/>{rights.billing&&<Link className="pr-main" data-lv-button="primary" href={billingPath(code,"invoice-center")}>Generate invoice</Link>}</div>
       </header>
-      <nav className="pr-switch" aria-label="Project tabs">{tabs.map(([k,name])=><Link key={k} href={"?tab="+k} prefetch={false} scroll={false} aria-current={tab===k?"page":undefined} onClick={e=>{if(busy)e.preventDefault();else{setNotice("");setError("");}}}>{name}</Link>)}</nav>
+      <nav className="pr-switch" aria-label="Project tabs">{tabs.map(([k,name])=><Link key={k} href={"?tab="+k} prefetch={false} scroll={false} data-lv-button={tab===k?"primary":"secondary"} aria-current={tab===k?"page":undefined} onClick={e=>{if(busy)e.preventDefault();else{setNotice("");setError("");}}}>{name}</Link>)}</nav>
       {error&&<p role="alert" className="pr-alert">{error} <button onClick={()=>{setError("");refresh();}}>Refresh</button></p>}
       {notice&&<p role="status">{notice}</p>}
       {tab==="billing"&&rights.billing?<Billing p={p}/>:tab==="visits"&&rights.visits?<Visits p={p}/>:tab==="settings"?<>
