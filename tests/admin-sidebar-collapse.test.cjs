@@ -11,7 +11,7 @@ const financeLayout = fs.readFileSync("app/projectmanagement/layout.tsx", "utf8"
 
 test("management sidebar toggle uses the existing accessible navigation and persists user choice", () => {
   assert.match(shell, /sidebarPreference/);
-  assert.match(shell, /sidebarCollapsed = sidebarPreference \?\? workTypesActive/);
+  assert.match(shell, /sidebarCollapsed = sidebarPreference \?\? false/);
   assert.match(shell, /landview\.admin\.sidebarCollapsed\.v1/);
   assert.match(shell, /window\.addEventListener\("storage"/);
   assert.match(shell, /className="lv-desktop-sidebar-toggle"/);
@@ -32,12 +32,13 @@ test("desktop CSS only collapses Admin and Project Management and does not affec
   assert.doesNotMatch(style, /@media print/);
 });
 
-test("Work Types controls the shared sidebar rather than another independent override", () => {
+test("Retired Work Types does not override the shared sidebar preference", () => {
   assert.match(workTypes, /landview:admin-sidebar-state/);
   assert.match(workTypes, /landview:admin-sidebar-request/);
   assert.match(focus, /\.portal-admin\.lv-sidebar-collapsed:has\(\[data-work-type-board="true"\]\)/);
   assert.doesNotMatch(focus, /data-sidebar-hidden/);
-  assert.match(shell, /params\.get\("tab"\) === "disciplines"/);
+  assert.doesNotMatch(shell, /params\.get\("tab"\) === "disciplines"/);
+  assert.match(shell, /sidebarCollapsed = sidebarPreference \?\? false/);
 });
 
 test("existing mobile drawer remains its own responsive navigation", () => {
