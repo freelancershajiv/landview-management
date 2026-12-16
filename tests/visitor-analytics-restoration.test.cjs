@@ -67,3 +67,13 @@ test("analytics Worker verifies production OIDC signature, claims and expiry bef
     assert.deepEqual(params.slice(1),["/","page_view","BD","mobile","direct"]);
   }finally{globalThis.fetch=fetchBefore;}
 });
+
+test("runtime analytics uses Vercel OIDC helper and reports safe diagnostic codes",()=>{
+ const source=read("lib/visitor-analytics-server.ts");
+ assert.match(source,/getVercelOidcToken\(\)/);
+ assert.match(source,/oidc-token-unavailable/);
+ assert.match(source,/worker-unreachable/);
+ assert.match(source,/worker-http-/);
+ assert.doesNotMatch(source,/console\./);
+ assert.match(read("app/admin/website-analytics/page.tsx"),/Connection status:/);
+});
