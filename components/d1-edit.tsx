@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
+import {SERVICE_MASTER,SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
 import {refreshBrowserSession} from "@/lib/staff-session-client";
 type LibraryEntry={category:string;name:string;unit:string;default_rate:string;active:0|1;sort_order:number};
 type Opt={projects:{id:string;project_code:string;project_name:string;project_area_text?:string}[];accounts:{id:string;account_name:string}[];mode:string;serviceBatch?:boolean;library?:LibraryEntry[]};
@@ -81,7 +81,7 @@ export default function Edit({mode,onSave,fixedProjectId,onBusyChange}:{onSave:(
  <p className="font-semibold">2 · Add service subcategories</p>
  <details className="rounded border border-current/20 p-3"><summary className="cursor-pointer text-sm font-semibold">Manage central service library</summary><div className="space-y-2 mt-2">
  <label>Existing service<select className={field} value={library.find(x=>x.name===libraryName)?.name||""} onChange={e=>loadLibraryEntry(e.target.value)}><option value="">New service</option>{library.map(x=><option key={x.name} value={x.name}>{x.name}{x.active?"":" (inactive)"}</option>)}</select></label>
- <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label>Service name<input className={field} value={libraryName} onChange={e=>setLibraryName(e.target.value)} maxLength={250}/></label><label>Suggested unit<input className={field} value={libraryUnit} onChange={e=>setLibraryUnit(e.target.value)} maxLength={80}/></label><label>Default rate (optional)<input className={field} inputMode="decimal" value={libraryRate} onChange={e=>setLibraryRate(e.target.value)}/></label><label>Custom display order<input className={field} inputMode="numeric" disabled={masterRank(category,libraryName)<28} value={libraryOrder} onChange={e=>setLibraryOrder(e.target.value)}/></label></div>
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label>Service name<input className={field} value={libraryName} onChange={e=>setLibraryName(e.target.value)} maxLength={250}/></label><label>Suggested unit<input className={field} value={libraryUnit} onChange={e=>setLibraryUnit(e.target.value)} maxLength={80}/></label><label>Default rate (optional)<input className={field} inputMode="decimal" value={libraryRate} onChange={e=>setLibraryRate(e.target.value)}/></label><label>Custom display order<input className={field} inputMode="numeric" disabled={masterRank(category,libraryName)<SERVICE_MASTER.length} value={libraryOrder} onChange={e=>setLibraryOrder(e.target.value)}/></label></div>
  <label className="flex gap-2 items-center"><input type="checkbox" checked={libraryActive} onChange={e=>setLibraryActive(e.target.checked)}/> Active in service picker</label>
  <p className="text-xs opacity-75">Standard services follow the fixed hierarchy. Display order applies to saved custom services. Deactivation hides the service from the picker; historical bills are unchanged. Editing the name creates a new entry.</p>
  <button type="button" className="rounded border border-current/20 p-2" disabled={busy||!libraryName.trim()||!libraryUnit.trim()} onClick={()=>void saveLibrary()}>Save service setting</button></div></details>

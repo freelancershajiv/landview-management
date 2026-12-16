@@ -7,23 +7,18 @@ import { downloadBillingJpgV4 } from "@/lib/billing-pdf-v4";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getProposal, getProposalPermissions, saveProposal, updateProposalAction, type ProposalBundle, type ProposalItem, type ProposalRecord } from "@/lib/proposal-api";
 import { sortServicesByStandardOrder, standardServiceLabel } from "@/lib/service-order";
+import {SERVICE_MASTER} from "@/lib/service-master.mjs";
 
-const SERVICES=[
-  ["Architectural Design","Engineering"],["Structural Design","Engineering"],["3D Design - Exterior","Engineering"],["3D Design - Interior","Engineering"],
-  ["Electrical Design","Engineering"],["Fire Safety Design","Engineering"],["Plumbing Design","Engineering"],["Plan Approval Design","Engineering"],
-  ["Estimate & Costing","Engineering"],["Design Books","Engineering"],["Re-Design Fees","Engineering"],
-  ["Soil Test","Others"],["Digital Survey","Others"],["Site Visit - Soil Test Day","Others"],["Municipality Land NOC","Others"],
-  ["Fire Service Approval","Others"],["Municipality Approval","Others"],["District Vetting Committee Approval","Others"],
-  ["Consultancy Fees","Others"],["Submission Fees","Others"],["Municipality File Pass","Others"],
-  ["Site Supervision","Supervision"],["Custom Service","Others"],
-] as const;
+const STANDARD_SERVICES=SERVICE_MASTER.map(item=>[item.name,item.category==="Engineering Bill"?"Engineering":item.category==="Supervision Bill"?"Supervision":"Others"] as const);
+// Retain the old labels for editing existing proposals; do not add them to new defaults.
+const SERVICES=[...STANDARD_SERVICES,["Digital Survey","Others"],["Site Visit - Soil Test Day","Others"],["Municipality File Pass","Others"],["Site Supervision","Supervision"],["Custom Service","Others"]] as const;
 
 function money(v:number){return new Intl.NumberFormat("en-BD",{style:"currency",currency:"BDT",maximumFractionDigits:2}).format(Number(v)||0)}
 function dateText(v?:string){if(!v)return "—";const d=new Date(v);return Number.isNaN(d.getTime())?v:d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
 function lineAmount(item:ProposalItem){return Math.max(0,(Number(item.Quantity)||0)*(Number(item.Rate)||0))}
 function normalizeItem(item:ProposalItem):ProposalItem{const amount=lineAmount(item);const discount=Math.min(amount,Math.max(0,Number(item.Discount)||0));return{...item,Amount:amount,Discount:discount,Net_Amount:Math.max(0,amount-discount)}}
 function blankItem(service="Architectural Design",category="Engineering"):ProposalItem{return normalizeItem({Service:service,Description:"",Quantity:1,Unit:"Job",Rate:0,Amount:0,Discount:0,Net_Amount:0,Category:category})}
-function defaultProposalItems():ProposalItem[]{return SERVICES.filter(([service])=>service!=="Custom Service").map(([service,category])=>blankItem(service,category))}
+function defaultProposalItems():ProposalItem[]{return STANDARD_SERVICES.map(([service,category])=>blankItem(service,category))}
 function normalizeAndOrderItems(items:ProposalItem[]){const normalized=items.map(item=>normalizeItem({...item,Service:standardServiceLabel(item.Service)||item.Service}));return sortServicesByStandardOrder(normalized).map((item,index)=>({...normalizeItem(item),Sort_Order:index+1}))}
 function serviceDiscountTotal(items:ProposalItem[]){return items.reduce((sum,item)=>sum+Math.min(lineAmount(item),Math.max(0,Number(item.Discount)||0)),0)}
 function additionalDiscountFromBundle(bundle:ProposalBundle){return Math.max(0,(Number(bundle.proposal.Discount)||0)-serviceDiscountTotal(bundle.items||[]))}
@@ -144,7 +139,7 @@ export default function ProposalWorkspace({proposalId}:{proposalId?:string}){
     <section className="pw-panel"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,marginBottom:12}}><div><h2 style={{margin:0}}>Proposed services & billing</h2><div style={{marginTop:4,color:"#7f8c96",fontSize:9}}>Apply a separate BDT discount to any service. Net is calculated automatically.</div></div><button className="pw-btn" type="button" onClick={addItem}>+ Add service</button></div>
       <div className="pw-items">{items.map((item,index)=>{
         const normalizedService=standardServiceLabel(item.Service)||item.Service;
-        const movableService=normalizedService==="Soil Test"||normalizedService==="Digital Survey"||normalizedService==="Site Visit - Soil Test Day";
+        const movableService=normalizedService==="Soil Test"||normalizedService==="Digital Survey"||normalizedService==="Digital Land Survey"||normalizedService==="Site Visit - Soil Test Day";
         const inEngineering=String(item.Category||"").trim().toLowerCase()==="engineering";
         const amount=lineAmount(item);const itemDiscount=Math.min(amount,Math.max(0,Number(item.Discount)||0));const itemNet=Math.max(0,amount-itemDiscount);
         return <div className="pw-item" key={`${item.Item_ID||normalizedService}-${index}`}>

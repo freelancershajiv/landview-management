@@ -330,6 +330,8 @@ test("Phase 4 proposal planner preserves exact accepted totals, categories and l
  assert.throws(()=>planAcceptedProposal({...p,net_amount:"2.01"},items),/accepted net/);
  assert.throws(()=>planAcceptedProposal(p,[items[0],items[0],items[2]]),/duplicate/);
  assert.throws(()=>planAcceptedProposal(p,[{...items[0],service:"3D Design"},...items.slice(1)]),/Disabled 3D/);
+ for(const service of ["3D Design - Exterior","3D Design - Interior"]){const plan=planAcceptedProposal(p,[{...items[0],service},...items.slice(1)]);assert.equal(plan.lines[0].service,service);assert.equal(plan.net,"2.00");}
+ const {canonicalProjectService}=await import("../cloudflare/production/proposal-task-templates.mjs");assert.equal(canonicalProjectService("3D Design - Interior"),"3D Design - Interior");
  const partial=[{...items[0],discount:"0.50",net_amount:"0.50"},...items.slice(1)];
  assert.equal(planAcceptedProposal(p,partial).net,"2.00");
  assert.throws(()=>planAcceptedProposal({...p,discount:"0.25",net_amount:"2.75"},partial),/discounts do not reconcile/);
