@@ -54,20 +54,21 @@ export async function authAction(input,db,now=Math.floor(Date.now()/1000)){
   const row=await db.prepare("SELECT user_key,normalized_username,password_hash,role,full_name,employee_code,active,confirmed,must_change_password,credential_version FROM auth_credentials WHERE normalized_username=?").bind(username).first();
   const valid=await compare(password,row?.password_hash||DUMMY_HASH);
   if(!valid||!enabled(row))return respond(401,null,"Invalid credentials or account unavailable.");
-  if(row.must_change_password===1)return respond(409,null,"Password change required. Change your password in the Cloudflare preview.");
+  if(row.must_change_password===1)return row.role==="employee"?respond(403,null,"Contact your administrator to reset your password."):respond(409,null,"Password change required.");
   return createSession(db,row,now);
  }
  if(input.action==="changePassword"){
   const username=normalize(input.userId),password=input.password,next=input.newPassword;
   if(!username||username.length>128||typeof password!=="string"||!password||encoder.encode(password).length>72||typeof next!=="string"||Array.from(next).length<12||encoder.encode(next).length>72||!next.trim()||next===password)return respond(400,null,"New password must be different and contain at least 12 characters (maximum 72 UTF-8 bytes).");
   if(!await throttle(db,"global",now,GLOBAL_LIMIT)||!await throttle(db,"login:"+username,now,ACCOUNT_LIMIT))return respond(429,null,"Too many attempts. Try again later.");
-  const row=await db.prepare("SELECT user_key,password_hash,active,confirmed,credential_version FROM auth_credentials WHERE normalized_username=?").bind(username).first();
+  const row=await db.prepare("SELECT user_key,password_hash,role,active,confirmed,credential_version FROM auth_credentials WHERE normalized_username=?").bind(username).first();
   const valid=await compare(password,row?.password_hash||DUMMY_HASH);
   if(!valid||!enabled(row))return respond(401,null,"Invalid credentials or account unavailable.");
+  if(row.role==="employee")return respond(403,null,"Employee passwords are managed by the administrator.");
   const nextHash=await hashPassword(next,10);
   // The credential version invalidates every existing session immediately.
   // Atomic compare-and-swap prevents two concurrent changes from overwriting each other.
-  const updated=await db.prepare("UPDATE auth_credentials SET password_hash=?,must_change_password=0,credential_version=credential_version+1 WHERE user_key=? AND credential_version=? AND active=1 AND confirmed=1 RETURNING user_key").bind(nextHash,row.user_key,row.credential_version).first();
+  const updated=await db.prepare("UPDATE auth_credentials SET password_hash=?,must_change_password=0,credential_version=credential_version+1 WHERE user_key=? AND credential_version=? AND active=1 AND confirmed=1 AND role<>'employee' RETURNING user_key").bind(nextHash,row.user_key,row.credential_version).first();
   if(!updated)return respond(409,null,"Account changed concurrently. Sign in again.");
   return respond(200,{passwordChanged:true,signInRequired:true});
  }
