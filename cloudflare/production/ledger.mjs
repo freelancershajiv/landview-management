@@ -97,7 +97,7 @@ function detail(ctx){
  for(const b of [...ctx.data.bills].sort((a,b)=>String(b.bill_date||"").localeCompare(String(a.bill_date||""))||String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
   if(b.project_id!==ctx.project.id||String(b.status).toLowerCase()!=="issued")continue;
   const category=b.billing_category,service=String(b.description||"").replace(/^\[[^\]]+\]\s*/,"").trim();
-  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||!service||/^3d\b/i.test(service)||seen.has(category+"|"+service))continue;
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||!service||seen.has(category+"|"+service))continue;
   try{if(paisa(b.unit_price)<=0n||paisa(b.quantity)<=0n)continue;}catch{continue;}
   seen.add(category+"|"+service);recentServices.push({category,service,rate:decimal(paisa(b.unit_price)),quantity:decimal(paisa(b.quantity))});if(recentServices.length>=36)break;
  }
@@ -112,7 +112,7 @@ export async function buildServiceBatch(p,ctx,actor){
  const entries=p.nextItems;
  const category=entries[0]?.category,status=entries[0]?.status,date=entries[0]?.date;
  if(entries.some(n=>!n||n.category!==category||n.status!==status||n.date!==date))throw Error("Invalid bill batch: use one category, date and status.");
- if(entries.some(n=>typeof n.service!=="string"||/^3d\b/i.test(n.service.trim())))throw Error("Invalid or disabled service.");
+ if(entries.some(n=>typeof n.service!=="string"||!n.service.trim()))throw Error("Invalid service.");
  const plans=[];
  for(const next of entries)plans.push(await buildBillEdit({...p,next,submissionKey:crypto.randomUUID()},ctx,actor));
  // The initial revision guard must run once, before any write. Each child guard
@@ -226,7 +226,7 @@ export async function dispatch(env,input,preview,now){
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
  if(action==="serviceLibrarySave"){
   const {category,name,unit,default_rate,active,sort_order}=p||{};
-  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||typeof name!=="string"||!name.trim()||name!==name.trim()||name.length>250||/^3d\b/i.test(name)||typeof unit!=="string"||!unit.trim()||unit.length>80||typeof default_rate!=="string"||default_rate.length>18||default_rate!==""&&(!/^\d{1,12}(?:\.\d{1,2})?$/.test(default_rate)||paisa(default_rate)<=0n)||![0,1].includes(active)||!Number.isInteger(sort_order)||sort_order<0||sort_order>10000)throw Error("Invalid service library entry.");
+  if(!["Engineering Bill","Other Services Bill","Supervision Bill"].includes(category)||typeof name!=="string"||!name.trim()||name!==name.trim()||name.length>250||typeof unit!=="string"||!unit.trim()||unit.length>80||typeof default_rate!=="string"||default_rate.length>18||default_rate!==""&&(!/^\d{1,12}(?:\.\d{1,2})?$/.test(default_rate)||paisa(default_rate)<=0n)||![0,1].includes(active)||!Number.isInteger(sort_order)||sort_order<0||sort_order>10000)throw Error("Invalid service library entry.");
   await q({batch:[{sql:"INSERT INTO billing_service_library(category,name,unit,default_rate,active,sort_order,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(category,name) DO UPDATE SET unit=excluded.unit,default_rate=excluded.default_rate,active=excluded.active,sort_order=excluded.sort_order,updated_at=excluded.updated_at,updated_by=excluded.updated_by",params:[category,name,unit.trim(),default_rate===""?"":decimal(paisa(default_rate)),active,sort_order,new Date().toISOString(),actor.userId]}]});
   const [library]=await q({sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"});
   if(library.results.length>500)throw Error("Service library too large.");

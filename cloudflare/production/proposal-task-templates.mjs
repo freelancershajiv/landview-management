@@ -37,6 +37,9 @@ export function canonicalProjectService(value) {
   if (!raw) return "";
   // Issued invoices use Re-Design Fees for this legacy billing label.
   if (/^re[ -]?design[ -]bill$/.test(raw)) return "Re-Design Fees";
+  // Exact titles take priority over fuzzy aliases (notably 3D Interior vs Exterior).
+  const exact = SERVICES.find(service => normalize(service.title) === raw);
+  if (exact) return exact.title;
   for (const service of SERVICES) {
     for (const aliasValue of [service.title, ...service.aliases]) {
       const alias = normalize(aliasValue);

@@ -45,6 +45,9 @@ jobs:
             tests/proposal-billing-conversion.test.cjs \
             tests/invoice-center.test.cjs
 
+      - name: Service Master and combined invoice printing gate
+        run: node --test tests/service-master.test.cjs tests/bulk-invoice-print.test.cjs
+
       - name: Lint new invoice 3.2 modules
         run: npx eslint lib/invoice-correction-policy.ts app/api/billing/allocation-corrections/route.ts app/admin/finance/allocation-corrections/page.tsx
 
