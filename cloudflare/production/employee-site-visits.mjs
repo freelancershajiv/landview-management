@@ -2,7 +2,7 @@
 const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
 const check=value=>{if(!value)throw Error("Invalid employee site visit operation");};
-const projectColumns="id,project_code,project_name,client_name_snapshot,location,status,site_latitude,site_longitude,site_geofence_radius_m,supervision_stage_status";
+const projectColumns="id,project_code,project_name,client_name_snapshot,location,supervision_stage_status AS status,site_latitude,site_longitude,site_geofence_radius_m,supervision_stage_status";
 const insertFields=new Set("visit_code,project_id,employee_id,visit_date,purpose,visit_purpose,visited_by,observations,action_required,status,notes,visit_photo_path,problem_photo_path,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,location_source,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url,created_by,source_created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason".split(","));
 export async function employeeSiteVisitQuery(db,q,actor){
   check(actor?.role==="employee"&&typeof actor.employee_code==="string"&&actor.employee_code.length>0);

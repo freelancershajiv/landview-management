@@ -27,3 +27,18 @@ test("password mutation rejects the authoritative employee role and guards concu
  assert.match(code,/role<>'employee' RETURNING user_key/);
  assert.match(fs.readFileSync("components/executive-role-workspace.tsx","utf8"),/<EmployeeSiteVisitCenter \/>/);
 });
+
+test("employee project lookup matches the deployed D1 schema",async()=>{
+ const {employeeSiteVisitQuery}=await import("../cloudflare/production/employee-site-visits.mjs");
+ const calls=[];const db={prepare(sql){calls.push(sql);return {bind(){return {first:async()=>({id:"own"}),all:async()=>({results:[]})}}}}};
+ await employeeSiteVisitQuery(db,{action:"selectRows",table:"projects"},{role:"employee",employee_code:"EMP-0004"});
+ assert.match(calls.at(-1),/supervision_stage_status AS status/);
+ assert.doesNotMatch(calls.at(-1),/location,status,site_latitude/);
+});
+test("employee project and history loads are independent and mobile layout is scoped",()=>{
+ const source=fs.readFileSync("components/employee-site-visit-center.tsx","utf8");
+ assert.match(source,/Promise\.allSettled/);
+ assert.match(source,/projectResult\.status === "fulfilled"/);
+ assert.match(source,/visitResult\.status === "fulfilled"/);
+ assert.match(fs.readFileSync("app/billing/billing.css","utf8"),/lv8-employee-shell #assigned \.p8-table td:before/);
+});
