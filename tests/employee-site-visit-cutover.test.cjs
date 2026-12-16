@@ -57,3 +57,14 @@ test("manual site visit is enabled for management but cannot mutate existing vis
 });
 
 test("D1 delivery uses scoped claims and never allows uncertain sends to be retried",()=>{const code=fs.readFileSync("cloudflare/production/site-visit-delivery.mjs","utf8");assert.match(code,/whatsapp_publish_status IN \('skipped','failed'\)/);assert.match(code,/whatsapp_lease_token=\?/);assert.match(code,/employee_id=\?/);assert.match(code,/wa_controls/);const helper=fs.readFileSync("lib/d1-site-visit-delivery.ts","utf8");assert.match(helper,/attemptQueuedGroupDelivery/);assert.match(helper,/senderEmployeeId:employee.employee_code/);assert.match(helper,/originalPhotos\(visit\)/);});
+
+test("client site visit notification checks original consent and avoids historic duplicates",async()=>{
+ const {recipientFor,CLIENT_CUTOVER}=await import("../cloudflare/production/site-visit-client-delivery.mjs");
+ const p={whatsapp_updates_enabled:1,whatsapp_number_status:"active",whatsapp_number_checked_at:"2026-12-01T00:00:00Z",phone_number_snapshot:"01700000000",whatsapp_checked_phone:"8801700000000"};
+ assert.equal(recipientFor(p,{created_at:CLIENT_CUTOVER}),"8801700000000");
+ assert.equal(recipientFor({...p,whatsapp_updates_enabled:0},{created_at:CLIENT_CUTOVER}),"");
+ assert.equal(recipientFor({...p,whatsapp_checked_phone:"8801800000000"},{created_at:CLIENT_CUTOVER}),"");
+ assert.equal(recipientFor({...p,whatsapp_number_checked_at:"2026-12-17T00:00:00Z"},{created_at:CLIENT_CUTOVER}),"");
+ const source=fs.readFileSync("cloudflare/production/site-visit-client-delivery.mjs","utf8");assert.match(source,/prior\?\.status==="sent"/);assert.match(source,/wa_site_visit_client\.status='failed'/);assert.match(source,/Date\.parse\(CLIENT_CUTOVER\)/);
+ assert.match(fs.readFileSync("app/api/admin/site-visits/route.ts","utf8"),/Promise\.all\(\[deliverSavedSiteVisit\(visitCode\),deliverClientSiteVisit\(visitCode\)\]\)/);
+});

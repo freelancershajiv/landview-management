@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
@@ -236,7 +237,8 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved.length || saved[0].visit_code !== visitCode) throw new Error("Site Visit save could not be confirmed. Refresh the register before retrying.");
-    const whatsAppPublish = await deliverSavedSiteVisit(visitCode);
+    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
+    const whatsAppPublish = {...groupResult,client};
 
     return ok({
       Visit_ID: visitCode,

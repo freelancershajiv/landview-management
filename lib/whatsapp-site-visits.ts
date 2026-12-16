@@ -43,7 +43,7 @@ export type SiteVisitWhatsAppResult = {
   client?: ClientSiteVisitResult;
 };
 
-export type ClientSiteVisitResult = { status: "sent" | "queued" | "skipped" | "failed" | "suppressed"; reason?: string };
+export type ClientSiteVisitResult = { status: "sent" | "queued" | "skipped" | "failed" | "suppressed" | "review"; reason?: string };
 
 function text(value: unknown, max = 600) {
   return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -150,7 +150,7 @@ export function formatSiteVisitWhatsAppMessage(payload: SiteVisitWhatsAppPayload
   return lines.join("\n").slice(0, 4000);
 }
 
-function formatClientSiteVisitMessage(payload: SiteVisitWhatsAppPayload) {
+export function formatClientSiteVisitMessage(payload: SiteVisitWhatsAppPayload) {
   const lines = [
     "🏗️ *LAND VIEW — PROJECT UPDATE*",
     `A new Site Visit has been recorded for *${text(payload.projectId, 80)}${payload.projectName ? ` — ${text(payload.projectName, 180)}` : ""}*.`,
@@ -210,6 +210,7 @@ function canonicalClientPhone(value: unknown) {
 export function clientSiteVisitDeliveryStatus(project: Record<string, any> | undefined, outbox?: Record<string, any>) {
   if (outbox?.status === "sent" || outbox?.sent_at || outbox?.provider_message_id) return "sent";
   if (outbox?.status === "pending" || outbox?.status === "sending") return outbox.status;
+  if (outbox?.status === "failed") return "failed";
   if (outbox?.status === "suppressed") return "suppressed";
   if (outbox?.status === "review") return "review";
   if (!project) return "unverified";

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
 import { selectRows } from "@/lib/supabase-data";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -13,11 +14,12 @@ export async function POST(request:NextRequest){
  if(!user)return reply({success:false,error:"Session expired."},401);
  if(roleOf(user)!=="admin")return reply({success:false,error:"Admin access required."},403);
  const body=await request.json().catch(()=>({}));
- if(body.destination!=="group")return reply({success:false,error:"Only the employee site visit group is currently supported."},400);
+ if(!["group","client","both"].includes(body.destination))return reply({success:false,error:"Invalid destination."},400);
  const visitId=String(body.visitId||"").trim().slice(0,120);
  if(!visitId)return reply({success:false,error:"Site Visit ID required."},400);
- const result=await deliverSavedSiteVisit(visitId);
+ const result=body.destination==="client"?{}:await deliverSavedSiteVisit(visitId);
+ const client=body.destination==="group"?undefined:await deliverClientSiteVisit(visitId);
  const [visit]=await selectRows("site_visits",{filters:{visit_code:visitId},limit:1});
  const [employee]=visit?.employee_id?await selectRows("employees",{filters:{id:visit.employee_id},limit:1}):[];
- return reply({success:true,data:{...result,senderEmployeeId:employee?.employee_code||""}});
+ return reply({success:true,data:{...result,client,senderEmployeeId:employee?.employee_code||""}});
 }
