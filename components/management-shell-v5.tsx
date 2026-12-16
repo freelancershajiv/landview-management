@@ -89,6 +89,7 @@ const SIDEBAR: SidebarEntry[] = [
     icon: "⌁",
     items: [
       { href: "/admin/website-leads", label: "Website Leads", icon: "✦", permission: "public.view" },
+      { href: "/admin/website-analytics", label: "Visitor Analytics", icon: "◉", permission: "public.view" },
       { href: "/admin/public-portfolio", label: "Public Portfolio", icon: "▣", permission: "public.view", alternatePermission: "public.edit" },
       { href: "/admin/website", label: "Website Content", icon: "⌁", permission: "public.view" },
     ],
