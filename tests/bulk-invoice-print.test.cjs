@@ -1,0 +1,5 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const read=path=>fs.readFileSync(path,"utf8");
+test("project-wide print uses a single authenticated snapshot, all nonempty category invoices and one printable document",()=>{const route=read("app/api/d1/statement/route.ts"),workspace=read("lib/d1-workspace.ts"),ui=read("components/billing-invoice-center.tsx");assert.match(route,/await requireReader\(request\)/);assert.match(route,/all\?\{code,category:"all"\}/);assert.equal((workspace.match(/await d1\("snapshot"/g)||[]).length,1);assert.match(workspace,/billCategories\.flatMap/);assert.match(workspace,/detail&&detail.charges.length/);assert.match(route,/details\.some\(detail=>detail\.charges\.some\(c=>c.review\)\)/);assert.match(route,/details\.map\(detail=>categoryPages\(detail,code,data.report.ageReferenceDate,qrSrc\)\)\.join\(""\)/);assert.match(ui,/kind=all&project=/);assert.match(ui,/Print All Invoices/);assert.doesNotMatch(route,/export async function POST/);});

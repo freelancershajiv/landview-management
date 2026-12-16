@@ -35,18 +35,18 @@ test("mobile images use responsive Drive thumbnails without changing source prov
   assert.match(home,/className="ph-project-cover"[^>]+loading="lazy"/);
 });
 
-test("location consent is a labeled nonmodal region with keyboard operation",()=>{
-  const visitor=read("components/visitor-analytics.tsx");
-  const css=read("components/visitor-analytics.module.css");
-  assert.match(visitor,/role="region" aria-labelledby="lv-location-title" aria-describedby="lv-location-copy"/);
-  assert.match(visitor,/event\.key !== "Escape"/);
-  assert.match(visitor,/panel\?\.contains\(document\.activeElement\)/);
-  assert.match(visitor,/aria-live="polite"/);
-  assert.doesNotMatch(visitor,/aria-modal="true"/);
-  assert.match(css,/min-height: 44px/);
-  assert.match(css,/:focus-visible/);
+test("public analytics consent is labeled, optional and keyboard-operable",()=>{
+  const visitor=read("components/public-visitor-analytics.tsx");
+  assert.match(visitor,/<aside aria-label=/);
+  assert.match(visitor,/<button type="button" onClick=\{\(\) => choose\("allow"\)\}/);
+  assert.match(visitor,/<button type="button" onClick=\{\(\) => choose\("deny"\)\}/);
+  assert.match(visitor,/choose\("ask"\)/);
+  assert.match(visitor,/preference\(\) !== "allow"/);
+  assert.match(visitor,/globalPrivacyControl/);
+  assert.doesNotMatch(visitor,/aria-modal="true"|navigator\.geolocation/);
 });
 test("cache protections from Speed V6 remain unchanged",()=>{
-  assert.match(read("lib/public-home-initial.ts"),/revalidate: 60/);
+  for(const file of ["lib/public-projects-server.ts","lib/public-team-server.ts"]) assert.match(read(file),/revalidate: 60/);
+  assert.doesNotMatch(read("lib/public-home-initial.ts"),/unstable_cache\(/);
   assert.match(read("next.config.ts"),/Cache-Control", value: "private, no-store, max-age=0"/);
 });

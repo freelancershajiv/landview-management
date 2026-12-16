@@ -277,6 +277,35 @@ test("Smart Bill Builder atomically creates independent service bills, preserves
  assert.equal(inv.amount,"5000.00");assert.equal(inv.items[0].service,"Architectural Design");
  const r=await transact(s.q,"billingSubmit",pay(s),actor);assert.equal(r.allocated,"5000.00");
 });
+test("Custom Bangla service names save atomically with standard services and replay safely",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {next,...base}=bill(s);
+ const custom="বিশেষ পরামর্শ";
+ const p={...base,nextItems:[{...next,smartService:true},{...next,smartService:true,service:custom,unitPrice:"1200",quantity:"1",discount:"200"}]};
+ assert.equal((await transact(s.q,"billSubmit",p,actor,true)).rolledBack,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,0);
+ const result=await transact(s.q,"billSubmit",p,actor);
+ assert.equal(result.count,2);
+ const row=db.db.prepare("SELECT service_name,service_key,net_amount FROM invoice_items WHERE service_name=?").get(custom);
+ assert.equal(row.service_name,custom);
+ assert.match(row.service_key,/^custom-[a-f0-9]{64}$/);
+ assert.equal(row.net_amount,"1000.00");
+ assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,2);
+});
+test("Full bills accept custom 3D Design and both standard 3D subcategories",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {next,...base}=bill(s);
+ const names=["3D Design","3D Design - Exterior","3D Design - Interior"];
+ const p={...base,nextItems:names.map(service=>({...next,service,smartService:true,quantity:"1",unitPrice:"15000",discount:"0"}))};
+ assert.equal((await transact(s.q,"billSubmit",p,actor,true)).rolledBack,true);
+ const result=await transact(s.q,"billSubmit",p,actor);
+ assert.equal(result.net,"45000.00");assert.equal(result.count,3);
+ assert.deepEqual(db.db.prepare("SELECT service_name FROM invoice_items ORDER BY service_name").all().map(x=>x.service_name),names);
+ assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,3);
+});
+
 test("New supervision subcategories survive draft issuance and existing invoice document lookup",async()=>{
  const s=await setup(),{transact}=await ledger,db=s.env.DB;
  const p=bill(s);p.next={...p.next,category:"Supervision Bill",service:"Monthly Supervision",status:"Draft",smartService:true};
@@ -285,8 +314,9 @@ test("New supervision subcategories survive draft issuance and existing invoice 
  await transact(s.q,"billSubmit",{...bill(s),kind:"draft_issue",billId:old.id,expectedUpdatedAt:old.updated_at},actor);
  assert.equal(db.db.prepare("SELECT service_name FROM invoice_items").get().service_name,"Monthly Supervision");
  assert.equal(db.db.prepare("SELECT status FROM invoices").get().status,"ISSUED");
- const disabled=bill(s);disabled.next.service="3D Exterior Design";
- await assert.rejects(transact(s.q,"billSubmit",disabled,actor),/disabled service/);
+ const custom=bill(s);custom.next={...custom.next,service:"3D Design",smartService:true};
+ await transact(s.q,"billSubmit",custom,actor);
+ assert.equal(db.db.prepare("SELECT service_name FROM invoice_items WHERE service_name=?").get("3D Design").service_name,"3D Design");
 });
 
 
@@ -300,6 +330,8 @@ test("Phase 4 proposal planner preserves exact accepted totals, categories and l
  assert.throws(()=>planAcceptedProposal({...p,net_amount:"2.01"},items),/accepted net/);
  assert.throws(()=>planAcceptedProposal(p,[items[0],items[0],items[2]]),/duplicate/);
  assert.throws(()=>planAcceptedProposal(p,[{...items[0],service:"3D Design"},...items.slice(1)]),/Disabled 3D/);
+ for(const service of ["3D Design - Exterior","3D Design - Interior"]){const plan=planAcceptedProposal(p,[{...items[0],service},...items.slice(1)]);assert.equal(plan.lines[0].service,service);assert.equal(plan.net,"2.00");}
+ const {canonicalProjectService}=await import("../cloudflare/production/proposal-task-templates.mjs");assert.equal(canonicalProjectService("3D Design - Interior"),"3D Design - Interior");
  const partial=[{...items[0],discount:"0.50",net_amount:"0.50"},...items.slice(1)];
  assert.equal(planAcceptedProposal(p,partial).net,"2.00");
  assert.throws(()=>planAcceptedProposal({...p,discount:"0.25",net_amount:"2.75"},partial),/discounts do not reconcile/);

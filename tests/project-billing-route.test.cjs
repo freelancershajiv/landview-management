@@ -58,7 +58,10 @@ test("project billing routes preserve exact allocations and show collectible due
     "@/lib/invoice-allocation-assessment": loadTs("lib/invoice-allocation-assessment.ts"),
     "@/lib/invoice-project-details": loadTs("lib/invoice-project-details.ts"),
   });
-  const { proxy } = loadTs("proxy.ts");
+  const { proxy } = loadTs("proxy.ts", {
+    "@/lib/management-routing.mjs": await import("../lib/management-routing.mjs"),
+    "@/lib/d1-routing.mjs": await import("../lib/d1-routing.mjs"),
+  });
   const url = (path) => `https://app.landview.com.bd${path}`;
   const directRequest = new NextRequest(url(`/api/project-billing?fileId=${projectId}`));
   assert.equal(proxy(directRequest).headers.get("x-middleware-rewrite"), null);
@@ -81,10 +84,13 @@ test("project billing routes preserve exact allocations and show collectible due
   assert.equal(invoice.totals.paid, 10_000);
   assert.equal(invoice.client.status, "Settled");
 
-  const legacyRequest = new NextRequest(url(`/api/landview?action=getProjectBilling&Project_ID=${projectId}`));
-  const target = proxy(legacyRequest).headers.get("x-middleware-rewrite");
-  assert.equal(new URL(target).pathname, "/api/project-billing");
-  const summary = await GET(new NextRequest(target));
+  // Current D1 routing no longer rewrites the legacy controller to this route.
+  // Verify the canonical summary explicitly and keep the proxy authentication checks.
+  const legacyRequest = new NextRequest(url(`/api/landview?action=getProjectBilling&Project_ID=${projectId}`), {headers:{host:"app.landview.com.bd"}});
+  assert.equal(proxy(legacyRequest).status, 401);
+  const summaryUrl = url(`/api/project-billing?fileId=${projectId}&response=summary`);
+  assert.equal(proxy(new NextRequest(summaryUrl,{headers:{host:"app.landview.com.bd"}})).status,401);
+  const summary = await GET(new NextRequest(summaryUrl));
   assert.equal(summary.status, 200);
   const { data: legacy } = await summary.json();
   assert.equal(legacy.totalBill, 18_000);

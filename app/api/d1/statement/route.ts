@@ -12,13 +12,21 @@ export async function GET(request:NextRequest){
   const code=request.nextUrl.searchParams.get("project"),due=request.nextUrl.searchParams.get("due")==="1";
   const kinds=request.nextUrl.searchParams.getAll("kind");
   const category=billCategories.find(c=>c.key===kinds[0]);
+  const all=kinds[0]==="all";
   const access=await requireReader(request);
-  if(!code||kinds.length>1||(kinds.length&&!category)||(category&&due))return unavailable({status:404});
-  const data=await liveWorkspace(access,false,category?{code,category}:undefined);
+  if(!code||kinds.length>1||(kinds.length&&!category&&!all)||((category||all)&&due))return unavailable({status:404});
+  const data=await liveWorkspace(access,false,all?{code,category:"all"}:category?{code,category}:undefined);
   const p=data.report.projects.find(x=>x.projectCode===code);
   if(!p||due&&p.collectibleDue<=0)return unavailable({status:404});
   const rows=data.invoiceCenter.rows.filter(x=>x.projectCode===code&&(!due||x.invoiceUnallocatedBalance>0)).map(x=>[x.service,x.issueDate||"—",money(x.amount),money(x.allocated),money(x.invoiceUnallocatedBalance)]);
   const qrSrc=verification("/verify/"+signProjectVerification(p.projectCode));
+  if(all){
+    const details=data.categoryBills;
+    if(!details?.length)return unavailable({status:404});
+    // Fail closed rather than silently omit a category requiring financial review.
+    if(details.some(detail=>detail.charges.some(c=>c.review)))return unavailable({status:409});
+    return printable("All invoices · "+code,details.map(detail=>categoryPages(detail,code,data.report.ageReferenceDate,qrSrc)).join(""));
+  }
   if(category){
     const detail=data.categoryBill;
     if(!detail?.charges.length||detail.charges.some(c=>c.review))return unavailable({status:409});

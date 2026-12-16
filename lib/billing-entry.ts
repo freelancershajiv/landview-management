@@ -1,3 +1,5 @@
+import { SERVICE_MASTER } from "./service-master.mjs";
+
 export type BillCategory = "Engineering Bill" | "Supervision Bill" | "Other Services Bill";
 export type BillEntryMode = "quantity_rate" | "flat_amount";
 
@@ -9,31 +11,19 @@ export type BillServiceDefinition = {
 
 export const BILL_CATEGORIES: BillCategory[] = [
   "Engineering Bill",
-  "Supervision Bill",
   "Other Services Bill",
+  "Supervision Bill",
 ];
 
-export const BILL_SERVICE_CATALOG: BillServiceDefinition[] = [
-  { category: "Engineering Bill", service: "Architectural Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Structural Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "3D Design – Exterior", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "3D Design – Interior", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Electrical Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Fire Safety Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Plumbing Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Plan Approval Design", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Estimate & Costing", defaultMode: "flat_amount" },
-  { category: "Engineering Bill", service: "Design Books", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Municipality Land NOC", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Fire Service Approval", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Municipality Approval", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "District Vetting Committee Approval", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Consultancy Fees", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Submission Fees", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Soil Test", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Digital Survey", defaultMode: "quantity_rate" },
-  { category: "Other Services Bill", service: "Municipality File Pass", defaultMode: "quantity_rate" },
-  { category: "Supervision Bill", service: "Site Supervision", defaultMode: "quantity_rate" },
+export const BILL_SERVICE_CATALOG: BillServiceDefinition[] = SERVICE_MASTER.map(item => ({
+  category: item.category as BillCategory,
+  service: item.name,
+  defaultMode: item.category === "Engineering Bill" && item.name !== "Design Books" ? "flat_amount" : "quantity_rate",
+}));
+const LEGACY_BILL_SERVICES: BillServiceDefinition[] = [
+  {category:"Other Services Bill",service:"Digital Survey",defaultMode:"quantity_rate"},
+  {category:"Other Services Bill",service:"Municipality File Pass",defaultMode:"quantity_rate"},
+  {category:"Supervision Bill",service:"Site Supervision",defaultMode:"quantity_rate"},
 ];
 
 function clean(value: unknown) {
@@ -59,7 +49,7 @@ export function normalizeBillCategory(value: unknown): BillCategory {
 
 export function serviceDefinition(value: unknown) {
   const wanted = key(value);
-  return BILL_SERVICE_CATALOG.find((item) => key(item.service) === wanted) || null;
+  return [...BILL_SERVICE_CATALOG,...LEGACY_BILL_SERVICES].find((item) => key(item.service) === wanted) || null;
 }
 
 export function categoryForService(value: unknown, fallback: BillCategory = "Engineering Bill") {

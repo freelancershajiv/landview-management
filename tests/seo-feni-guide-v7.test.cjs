@@ -5,7 +5,7 @@ const read = (file) => fs.readFileSync(file, "utf8");
 
 test("Feni planning guide is indexable, self-canonical, and avoids unsupported promises", () => {
   const page=read("app/guides/building-design-feni/page.tsx");
-  assert.match(page,/title: \{ absolute: "Building Design in Feni: Planning Checklist/);
+  assert.match(page,/title: \{ absolute: "Building Design in Feni \| Plans, Soil & Approval \| LAND VIEW"/);
   assert.match(page,/const canonical = "https:\/\/www\.landview\.com\.bd\/guides\/building-design-feni"/);
   assert.match(page,/alternates: \{ canonical \}/);
   assert.match(page,/robots: \{ index: true, follow: true \}/);

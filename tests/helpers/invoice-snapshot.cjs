@@ -9,6 +9,7 @@ function load(name) {
   if (name === "server-only" || name === "@/lib/supabase-data") return {};
   if (name === "node:crypto") return require(name);
   if (name === "./service-order") name = "@/lib/service-order";
+  if (name === "./service-master.mjs") return require("../../lib/service-master.mjs");
   if (!name.startsWith("@/lib/")) throw Error("Unexpected dependency " + name);
   if (cache.has(name)) return cache.get(name);
   const source = fs.readFileSync(path.join(__dirname, "../..", name.slice(2) + ".ts"), "utf8");

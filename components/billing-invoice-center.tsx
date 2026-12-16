@@ -216,6 +216,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </div>
             </div>
             {preview?.live&&preview.documents&&<div className="ic-bill-types" role="group" aria-label={code+" category invoices"}>
+              {report.complete&&projectRows.length>0&&!projectRows.some(r=>r.status==="review")?<a className="ic-due-action" target="_blank" rel="noopener noreferrer" aria-label={code+" · Print all category invoices"} href={"/api/d1/statement?kind=all&project="+encodeURIComponent(code)}>Print All Invoices <span aria-hidden="true">↗</span></a>:<span aria-disabled="true">Print All Invoices<small>Review required</small></span>}
               {billCategories.map(({key,label})=>{
                 const items=projectRows.filter(r=>r.category===key);
                 const reason=!items.length?"No bills":items.some(r=>r.status==="review")?"Review required":"";

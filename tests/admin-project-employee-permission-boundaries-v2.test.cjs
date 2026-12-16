@@ -46,14 +46,36 @@ test("project reference image mutations require management roles and same-origin
   }
 });
 
-test("employee WhatsApp control resolves employee identity from authenticated session", () => {
+test("employee WhatsApp control resolves employee identity from authenticated session", async () => {
+  const ts=require("typescript");
+  const {NextRequest,NextResponse}=require("next/server");
   const src=read("app/api/employee-whatsapp/route.ts");
-  assert.match(src,/readSignedWorkspaceUser\(/);
-  assert.match(src,/if \(!user\) user = await requireLocalSession\(request\)/);
-  assert.match(src,/role !== "employee" && role !== "manager"/);
-  assert.match(src,/employeeId \}/);
-  const post=src.split("export async function POST")[1]||"";
-  assert.match(post,/sameOrigin\(request\)/);
-  assert.match(post,/await currentEmployee\(request\)/);
-  assert.doesNotMatch(post,/body\?\.employeeId/);
+  const output=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  let user=null;
+  let identityCalls=0;
+  const deps={
+    "next/server":{NextRequest,NextResponse},
+    "@/lib/local-session":{requireLocalSession:async()=>user,roleOf:u=>u.role,userIdOf:u=>u.userId},
+    "@/lib/employee-whatsapp-identity":{employeeWhatsAppIdentity:async()=>{identityCalls++;return {active:false}},normalizeWhatsAppPhone:x=>x},
+    "@/lib/supabase-data":{selectRows:async()=>[]}
+  };
+  const exports={};
+  new Function("exports","require",output)(exports,name=>{if(!(name in deps))throw Error(name);return deps[name]});
+  const origin="https://app.landview.com.bd";
+  const send=(body,from=origin)=>exports.POST(new NextRequest(origin+"/api/employee-whatsapp",{method:"POST",headers:{origin:from,"content-type":"application/json"},body:JSON.stringify(body)}));
+  assert.equal((await send({action:"reset"})).status,401);
+  user={role:"employee",employeeId:"EMP-0004"};
+  assert.equal((await send({action:"reset",employeeId:"EMP-0001"})).status,403);
+  assert.equal((await send({action:"reset"},"https://other.example")).status,403);
+  assert.equal((await exports.GET(new NextRequest(origin+"/api/employee-whatsapp?employeeId=EMP-0001"))).status,403);
+  user={role:"client",employeeId:"EMP-0004"};
+  assert.equal((await send({action:"reset"})).status,403);
+  user={role:"manager",employeeId:"EMP-0004"};
+  assert.equal((await send({action:"reset",employeeId:"EMP-0001"})).status,403);
+  assert.equal(identityCalls,0);
+  user={role:"employee",employeeId:"EMP-0004"};
+  assert.equal((await send({action:"reset"})).status,409);
+  assert.equal(identityCalls,1);
+  user={role:"admin"};
+  assert.equal((await send({action:"reset",employeeId:"EMP-9999"})).status,400);
 });

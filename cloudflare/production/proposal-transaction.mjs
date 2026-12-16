@@ -1,6 +1,9 @@
 // Phase 4 D1 proposal transactions. All financial and project writes use guarded batches.
 import {paisa,decimal} from "../migration-staging/financial-planner.mjs";
 import {canonicalProjectService,responsibilityTasksForService,taskKeyPart} from "./proposal-task-templates.mjs";
+import {SERVICE_MASTER} from "../../lib/service-master.mjs";
+const approved3D=new Set(SERVICE_MASTER.filter(x=>x.category==="Engineering Bill"&&/^3D Design - /.test(x.name)).map(x=>x.name));
+const blocked3D=(service,category)=>/^3d\b/i.test(service)&&!(category==="Engineering Bill"&&approved3D.has(service));
 export class ProposalTransactionError extends Error {}
 const fail=message=>{throw new ProposalTransactionError(message);};
 const active=row=>!["cancelled","canceled","inactive","void","voided"].includes(String(row.status??"").trim().toLowerCase());
@@ -32,7 +35,7 @@ export function planAcceptedProposal(proposal,items){
  if(proposal.approval_status!=null&&String(proposal.approval_status).toLowerCase()!=="approved")fail("Proposal approval is required before conversion.");
  const rows=lines(proposal,items),header=assertHeader(proposal,rows);
  if(!rows.length||header.gross===0n)fail("No billable proposal lines.");
- if(rows.some(x=>x.gross>0n&&/^3d\b/i.test(x.service)))fail("Disabled 3D service requires proposal review.");
+ if(rows.some(x=>x.gross>0n&&blocked3D(x.service,x.category)))fail("Disabled 3D service requires proposal review.");
  const explicit=sum(rows,"discount");
  if(explicit!==header.discount){
   // Allocate only the additional proposal discount over the remaining line net.
@@ -215,7 +218,7 @@ function proposalInput(input,p,actor,code,prospectCode,at){
  const name=clean(r.Client_Name,300);if(!name)fail("Client name required.");
  const rows=[],seen=new Set();
  for(const [i,item] of input.items.entries()){
-  const service=clean(item.Service,250),category=categories.get(String(item.Category??"").trim().toLowerCase());if(!service||!category||/^3d\b/i.test(service))fail("Invalid or disabled proposal service.");
+  const service=clean(item.Service,250),category=categories.get(String(item.Category??"").trim().toLowerCase());if(!service||!category||blocked3D(service,category))fail("Invalid or disabled proposal service.");
   const rate=money(item.Rate??0),qty=money(item.Quantity??1),gross=(rate*qty+50n)/100n,discount=money(item.Discount??0);
   if(qty<=0n||gross>100000000000n||discount>gross)fail("Invalid proposal rate, quantity or discount.");
   const itemCode=clean(item.Item_ID,200)||"PI-"+uuid();if(seen.has(itemCode))fail("Duplicate service ID.");seen.add(itemCode);
