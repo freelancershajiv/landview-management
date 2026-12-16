@@ -1,3 +1,4 @@
+import PublicVisitorAnalytics from "@/components/public-visitor-analytics";
 import SessionKeepAlive from "@/components/session-keepalive";
 import ThemeSwitch from "@/components/theme-switch";
 import DeveloperCreditFooter from "@/components/developer-credit-footer";
@@ -121,6 +122,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
 
 
         <GlobalActionFeedback />
+        <PublicVisitorAnalytics />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd({ "@context": "https://schema.org", "@graph": [businessSchema, { "@type": "WebSite", "@id": `${siteUrl}/#website`, url: siteUrl, name: "LAND VIEW Architects & Engineers", publisher: { "@id": `${siteUrl}/#organization` } }] }) }}
