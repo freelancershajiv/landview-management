@@ -35,7 +35,7 @@ export default function AdminSiteVisitEntry() {
   const [form, setForm] = useState({
     projectId: "",
     employeeId: "",
-    visitDate: new Date().toISOString().slice(0, 10),
+    visitDate: new Date(Date.now()+21600000).toISOString().slice(0, 10),
     purpose: "Site Visit",
     problemDetails: "",
     actionRequired: "",
@@ -113,15 +113,20 @@ export default function AdminSiteVisitEntry() {
     let requestStarted = false;
     try {
       if (!form.projectId) throw new Error("Select a project.");
+      if (!form.employeeId) throw new Error("Select the employee responsible for this visit.");
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your form and photos are preserved.");
       if (visitPhotos.length + problemPhotos.length > MAX_TOTAL_PHOTOS) throw new Error(`Select no more than ${MAX_TOTAL_PHOTOS} photos.`);
 
       const body = new FormData();
       Object.entries(form).forEach(([key, value]) => body.append(key, value));
       const allFiles = [...visitPhotos.map(file => ({ file, key: "visitPhotos" })), ...problemPhotos.map(file => ({ file, key: "problemPhotos" }))];
+      let preparedBytes=0;
       for (const [index, item] of allFiles.entries()) {
         setUploadStage(`Preparing photo ${index + 1} of ${allFiles.length}…`);
-        body.append(item.key, await prepareSiteVisitPhoto(item.file, 1200));
+        const photo=await prepareSiteVisitPhoto(item.file, 1200);
+        preparedBytes+=photo.size;
+        if(preparedBytes>4_000_000) throw new Error("Combined photos exceed the 4 MB upload limit. Remove some photos and try again.");
+        body.append(item.key, photo);
       }
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your form and photos are preserved.");
       setUploadStage("Uploading and saving Site Visit… Do not close this page.");
@@ -154,6 +159,7 @@ export default function AdminSiteVisitEntry() {
   return <section className="admin-site-entry">
     <style>{`
       .admin-site-entry{display:grid;gap:12px;margin-bottom:16px}.ase-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;border:1px solid var(--theme-line-_303a44,#303a44);border-radius:13px;background:linear-gradient(145deg,var(--theme-bg-_151c23,#151c23),var(--theme-bg-_0d1217,#0d1217))}.ase-bar strong{display:block;font-size:12px}.ase-bar small{display:block;margin-top:4px;color:var(--theme-ink-_83909a,#83909a);font-size:8px;line-height:1.45}.ase-toggle{height:38px;padding:0 14px;border:1px solid #8d282d;border-radius:8px;background:#c9232b;color:#fff;font-size:9px;font-weight:900;cursor:pointer;white-space:nowrap}.ase-form{display:grid;grid-template-columns:1fr 1fr;gap:11px;padding:17px;border:1px solid var(--theme-line-_303a44,#303a44);border-radius:13px;background:var(--theme-bg-_0e141a,#0e141a)}.ase-field{display:grid;gap:6px}.ase-field.wide{grid-column:1/-1}.ase-field span{font-size:8px;font-weight:900;letter-spacing:.08em;color:var(--theme-ink-_84909b,#84909b)}.ase-field select,.ase-field textarea{width:100%;border:1px solid var(--theme-line-_34404a,#34404a);border-radius:8px;background:var(--theme-bg-_0a1015,#0a1015);color:var(--theme-ink-_f1f4f6,#f1f4f6);padding:11px;font-size:10px;outline:none}.ase-field textarea{min-height:92px;resize:vertical}.ase-field select:focus,.ase-field textarea:focus{border-color:#d61f26;box-shadow:0 0 0 3px rgba(214,31,38,.08)}.ase-upload{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}.ase-upload-card{display:grid;gap:6px;min-height:106px;padding:13px;border:1px dashed var(--theme-line-_3b4751,#3b4751);border-radius:9px;background:var(--theme-bg-_0b1116,#0b1116);align-content:center}.ase-upload strong{font-size:9px}.ase-upload small{font-size:8px;color:var(--theme-ink-_77838e,#77838e);line-height:1.45}.ase-upload-actions{display:flex;gap:8px;flex-wrap:wrap}.ase-photo-action{min-height:38px;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border:1px solid var(--theme-line-_3b4751,#3b4751);border-radius:8px;color:var(--theme-ink-_f1f4f6,#f1f4f6);background:var(--theme-bg-_17212a,#17212a);font-size:9px;font-weight:900;cursor:pointer;text-align:center}.ase-photo-action.camera{border-color:#a3252b;background:#c9232b;color:#fff}.ase-photo-action:focus-within{outline:2px solid #d61f26;outline-offset:2px}.ase-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.ase-photo-list{display:grid;gap:5px;margin-top:4px}.ase-photo-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;background:var(--theme-bg-_151c23,#151c23);color:var(--theme-ink-_cad2d8,#cad2d8);font-size:9px}.ase-photo-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ase-photo-item button{flex:0 0 auto;border:0;border-radius:4px;padding:5px 7px;background:var(--theme-bg-_341617,#341617);color:var(--lv-danger,#a92c33);font-size:8px;font-weight:900;cursor:pointer}.ase-gallery-note{grid-column:1/-1;margin-top:-2px;color:var(--theme-ink-_77838e,#77838e);font-size:8px;line-height:1.45}.ase-submit{grid-column:1/-1;height:42px;border:0;border-radius:8px;background:linear-gradient(180deg,#d61f26,#a9151b);color:#fff;font-size:9px;font-weight:900;cursor:pointer}.ase-submit:disabled{opacity:.55;cursor:wait}.ase-info{grid-column:1/-1;padding:9px 11px;border:1px solid var(--theme-line-_2d5f40,#2d5f40);border-radius:8px;background:var(--theme-bg-_152c1e,#152c1e);color:var(--theme-ink-_a6dfb8,#a6dfb8);font-size:8px;line-height:1.5}.ase-error{padding:10px 12px;border:1px solid var(--theme-line-_6c292e,#6c292e);border-radius:8px;background:var(--theme-bg-_341617,#341617);color:var(--lv-danger,#a92c33);font-size:9px}.ase-ok{padding:10px 12px;border:1px solid var(--theme-line-_2d5f40,#2d5f40);border-radius:8px;background:var(--theme-bg-_152c1e,#152c1e);color:var(--theme-ink-_a6dfb8,#a6dfb8);font-size:9px}@media(max-width:700px){.ase-bar{align-items:flex-start;flex-direction:column}.ase-toggle{width:100%}.ase-form,.ase-upload{grid-template-columns:1fr}.ase-field.wide,.ase-submit,.ase-upload,.ase-info,.ase-gallery-note{grid-column:auto}}
+      .ase-field,.ase-upload-card{min-width:0}.ase-field input{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid var(--lv-control-border);border-radius:8px;background:var(--lv-control-bg);color:var(--lv-text-primary);font-size:14px}.ase-field span,.ase-bar small,.ase-info,.ase-gallery-note{font-size:12px}.ase-bar strong{font-size:16px}.ase-toggle,.ase-submit{min-height:44px;font-size:13px}
     `}</style>
 
     <div className="ase-bar">
@@ -166,10 +172,12 @@ export default function AdminSiteVisitEntry() {
     {offline && <div className="ase-error" role="status">Offline — reconnect before submitting. Your selected photos and notes are still here.</div>}
 
     {open && <form className="ase-form" onSubmit={submit} aria-busy={saving}>
-      <div className="ase-info"><strong>MANAGEMENT ENTRY</strong> · GPS is not required. Select an employee only when you want the visit recorded in that employee&apos;s name.</div>
+      <div className="ase-info"><strong>MANAGEMENT ENTRY</strong> · GPS is not required. Select the responsible employee. The visit will be saved first, then the selected employee’s verified WhatsApp account will send the site visit update.</div>
       <label className="ase-field"><span>PROJECT</span><select value={form.projectId} onChange={(event) => setForm((value) => ({ ...value, projectId: event.target.value }))} disabled={loading}><option value="">{loading ? "Loading projects…" : "Select project"}</option>{projects.map((project) => <option key={project.Project_ID} value={project.Project_ID}>{project.Project_ID} · {project.Project_Name || project.Client_Name || "Project"}</option>)}</select></label>
-      <label className="ase-field"><span>ISSUE AS</span><select value={form.employeeId} onChange={(event) => setForm((value) => ({ ...value, employeeId: event.target.value }))} disabled={loading}><option value="">Management direct entry</option>{employees.map((employee) => <option key={employee.Employee_ID} value={employee.Employee_ID}>{employee.Employee_ID} · {employee.Employee_Name || "Employee"}</option>)}</select></label>
+      <label className="ase-field"><span>ISSUE AS</span><select value={form.employeeId} onChange={(event) => setForm((value) => ({ ...value, employeeId: event.target.value }))} disabled={loading}><option value="">Select responsible employee</option>{employees.map((employee) => <option key={employee.Employee_ID} value={employee.Employee_ID}>{employee.Employee_ID} · {employee.Employee_Name || "Employee"}</option>)}</select></label>
 
+      <label className="ase-field"><span>VISIT DATE</span><input type="date" required value={form.visitDate} onChange={event=>setForm(value=>({...value,visitDate:event.target.value}))}/></label>
+      <label className="ase-field"><span>PURPOSE</span><input value={form.purpose} onChange={event=>setForm(value=>({...value,purpose:event.target.value}))} maxLength={300}/></label>
       <div className="ase-upload">
         <div className="ase-upload-card">
           <strong>SITE PHOTOS</strong>

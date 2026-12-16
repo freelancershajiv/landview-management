@@ -42,3 +42,18 @@ test("employee project and history loads are independent and mobile layout is sc
  assert.match(source,/visitResult\.status === "fulfilled"/);
  assert.match(fs.readFileSync("app/billing/billing.css","utf8"),/lv8-employee-shell #assigned \.p8-table td:before/);
 });
+
+test("manual site visit is enabled for management but cannot mutate existing visits",async()=>{
+ const {managementRoute}=await import("../lib/management-routing.mjs");
+ const {compile}=await import("../cloudflare/production/management.mjs");
+ assert.equal(managementRoute("/api/admin/site-visits","POST",true),"controller");
+ const row={visit_code:"SV-TEST",project_id:"project",employee_id:"employee",status:"Completed",location_source:"admin_manual",location_verification_status:"ADMIN_NOT_REQUIRED",location_latitude:null,location_longitude:null,whatsapp_publish_status:"skipped"};
+ const q={action:"insertRows",table:"site_visits",rows:[row]};
+ for(const role of ["admin","manager"])assert.match(compile(q,role)[0].sql,/INSERT INTO "site_visits"/);
+ assert.throws(()=>compile(q,"employee"));
+ assert.throws(()=>compile({...q,rows:[{...row,whatsapp_publish_status:"sent"}]},"admin"));
+ assert.throws(()=>compile({action:"deleteRows",table:"site_visits",filters:{id:"x"}},"admin"));
+ assert.match(fs.readFileSync("app/admin/site-visits/page.tsx","utf8"),/<AdminSiteVisitEntry \/>/);
+});
+
+test("D1 delivery uses scoped claims and never allows uncertain sends to be retried",()=>{const code=fs.readFileSync("cloudflare/production/site-visit-delivery.mjs","utf8");assert.match(code,/whatsapp_publish_status IN \('skipped','failed'\)/);assert.match(code,/whatsapp_lease_token=\?/);assert.match(code,/employee_id=\?/);assert.match(code,/wa_controls/);const helper=fs.readFileSync("lib/d1-site-visit-delivery.ts","utf8");assert.match(helper,/attemptQueuedGroupDelivery/);assert.match(helper,/senderEmployeeId:employee.employee_code/);assert.match(helper,/originalPhotos\(visit\)/);});

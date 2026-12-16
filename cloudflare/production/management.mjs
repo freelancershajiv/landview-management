@@ -1,4 +1,5 @@
 import {schema} from "./management-schema.mjs";
+import {siteVisitDelivery} from "./site-visit-delivery.mjs";
 import {employeeSiteVisitQuery} from "./employee-site-visits.mjs";
 import {ProposalTransactionError,previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
 
@@ -99,7 +100,8 @@ export function compile(q,role){
     Object.keys(q.changes.content).length>0&&JSON.stringify(q.changes.content).length<=100000&&
     typeof q.changes?.updated_by==="string"&&q.changes.updated_by.length>0&&q.changes.updated_by.length<=300&&
     Object.keys(q.changes).every(k=>["content","updated_by"].includes(k));
-  requireValid(appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
+  const manualVisit=table==="site_visits"&&action==="insertRows"&&Array.isArray(q.rows)&&q.rows.length===1&&q.rows[0]?.location_source==="admin_manual"&&q.rows[0]?.location_verification_status==="ADMIN_NOT_REQUIRED"&&q.rows[0]?.whatsapp_publish_status==="skipped"&&q.rows[0]?.status==="Completed"&&typeof q.rows[0]?.employee_id==="string"&&q.rows[0].employee_id.length>0&&q.rows[0]?.location_latitude===null&&q.rows[0]?.location_longitude===null&&q.rows[0]?.whatsapp_message_id==null&&q.rows[0]?.whatsapp_sent_at==null;
+  requireValid(manualVisit||appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
     requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
     if(action==="deleteRows"){
@@ -167,6 +169,7 @@ export default {async fetch(req,env){
     if(!["selectRows","countRows","proposalPreview"].includes(query.action)){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
+    if(["siteVisitDeliveryClaim","siteVisitDeliveryFinish"].includes(query.action))return reply(200,await siteVisitDelivery(env.DB,query,actor));
     if(actor.role==="employee")return reply(200,await employeeSiteVisitQuery(env.DB,query,actor));
     const identity={role:actor.role,userId:actor.user_key};
     // Explicit, signed domain commands; generic table gateway still cannot write financial tables.

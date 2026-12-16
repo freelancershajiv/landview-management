@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
@@ -6,6 +7,7 @@ import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 type Row = Record<string, any>;
 type PreparedImage = { mime: string; base64: string };
@@ -155,7 +157,7 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
   const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
 
   const clientOutbox = new Map<string, Row>();
-  if (access.all) {
+  if (access.all && process.env.VERCEL_ENV !== "production") {
     const keys = rows.map(row => `client-site-visit:${row.visit_code}`);
     // Query metadata only; do not load the base64 photo payloads.
     for (let i = 0; i < keys.length; i += 100) {
@@ -244,7 +246,7 @@ export async function GET(request: NextRequest) {
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize) || (page - 1) * pageSize > 1000000) return deny("Invalid pagination.", 400);
       // The optimized conditional snapshot is limited to the same admin/manager
       // all-project scope; employees, clients and project filters retain the legacy path.
-      if (!projectCode && ["admin","manager"].includes(roleOf(user))) {
+      if (process.env.VERCEL_ENV !== "production" && !projectCode && ["admin","manager"].includes(roleOf(user))) {
         const requestedRevision=request.nextUrl.searchParams.get("revision")||"";
         const revision=/^[a-f0-9]{32}$/.test(requestedRevision)?requestedRevision:null;
         let snapshot:Row|null=null;
@@ -418,7 +420,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
-    const whatsAppPublish = { status: "skipped", reason: "Automatic WhatsApp delivery requires the migrated employee delivery service." };
+    const whatsAppPublish = await deliverSavedSiteVisit(visitCode);
 
     return ok({
       Visit_ID: visitCode,
@@ -442,7 +444,7 @@ export async function POST(request: NextRequest) {
       WhatsApp_Publish_Status: whatsAppPublish.status,
       WhatsApp_Client_Status: "unverified",
       WhatsApp_Client_Reason: "",
-      WhatsApp_Media_Count: 0,
+      WhatsApp_Media_Count: whatsAppPublish.mediaCount || 0,
       WhatsApp_Publish_Reason: whatsAppPublish.reason || "",
     });
   } catch (error: any) {

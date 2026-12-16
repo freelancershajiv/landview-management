@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  ACTING_USER_COOKIE,
-  QUICK_USER_COOKIE,
-  readSignedActingWorkspaceUser,
-  readSignedWorkspaceUser,
   requireLocalSession,
   roleOf,
   userIdOf,
@@ -72,14 +68,7 @@ async function currentEmployee(request: NextRequest, target?: string) {
     if (!employee) throw new Error("EMPLOYEE_ID_MISSING");
     return { user: admin, employeeId };
   }
-  const signedBase = readSignedWorkspaceUser(request.cookies.get(QUICK_USER_COOKIE)?.value) as Row | null;
-  let user: Row | null = signedBase;
-  if (user && roleOf(user) === "admin") {
-    const acting = readSignedActingWorkspaceUser(request.cookies.get(ACTING_USER_COOKIE)?.value) as Row | null;
-    if (acting) user = acting;
-  }
-  if (!user) user = await requireLocalSession(request) as Row | null;
-
+  const user = await requireLocalSession(request) as Row | null;
   if (!user) throw new Error("SESSION_EXPIRED");
   const role = roleOf(user);
   if (role !== "employee" && role !== "manager") throw new Error("EMPLOYEE_REQUIRED");
