@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
-import { publishSiteVisitToWhatsApp, clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
+import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 type Row = Record<string, any>;
 type PreparedImage = { mime: string; base64: string };
@@ -20,7 +23,7 @@ function deny(message: string, status = 403) {
   return NextResponse.json({ success: false, error: message }, { status, headers: { "Cache-Control": "no-store" } });
 }
 function ok(data: unknown) {
-  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase" } });
+  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1" } });
 }
 function employeeCodeOf(user: Row) { return clean(user?.employeeId || user?.Employee_ID || user?.userId || user?.User_ID, 120); }
 function clientProjectCodesOf(user: Row) {
@@ -74,7 +77,9 @@ async function storeSiteVisitPhoto(input: {
 }
 
 function numberValue(value: unknown) {
-  const n = Number(String(value ?? "").trim());
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const n = Number(raw);
   return Number.isFinite(n) ? n : null;
 }
 function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -153,7 +158,11 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
   const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
 
   const clientOutbox = new Map<string, Row>();
-  if (access.all) {
+  if (access.all && process.env.VERCEL_ENV === "production" && rows.length) {
+    const data = await supabaseGateway("siteVisitClientStatuses",{visitIds:rows.map(row=>String(row.visit_code))});
+    for (const item of data) clientOutbox.set("client-site-visit:"+item.visit_code,item);
+  }
+  if (access.all && process.env.VERCEL_ENV !== "production") {
     const keys = rows.map(row => `client-site-visit:${row.visit_code}`);
     // Query metadata only; do not load the base64 photo payloads.
     for (let i = 0; i < keys.length; i += 100) {
@@ -184,7 +193,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       Purpose: row.visit_purpose || row.purpose || "",
       Visited_By: row.visited_by || employee?.name || "",
       Observations: row.observations || "",
-      Problem_Details: row.action_required || "",
+      Problem_Details: row.observations || "",
       Action_Required: row.action_required || "",
       Status: row.status || "",
       Notes: row.notes || "",
@@ -195,10 +204,14 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       Location_Distance_M: row.location_distance_m ?? "",
       Created_At: row.created_at || "",
       Updated_At: row.updated_at || "",
+      ...(roleOf(user) === "employee" ? {
+        WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
+        WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
+      } : {}),
       ...(roleOf(user) === "admin" || roleOf(user) === "manager" ? {
         WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
-        WhatsApp_Client_Status: clientSiteVisitDeliveryStatus(project, clientDelivery),
+        WhatsApp_Client_Status: !clientDelivery && Date.parse(row.created_at||"") < Date.parse("2026-12-16T06:46:57.288Z") ? "unverified" : clientSiteVisitDeliveryStatus(project, clientDelivery),
         WhatsApp_Client_Reason: clientDelivery?.last_error || row.whatsapp_client_queue_error || "",
         WhatsApp_Client_Sent_At: clientDelivery?.sent_at || "",
         WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
@@ -238,7 +251,7 @@ export async function GET(request: NextRequest) {
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize) || (page - 1) * pageSize > 1000000) return deny("Invalid pagination.", 400);
       // The optimized conditional snapshot is limited to the same admin/manager
       // all-project scope; employees, clients and project filters retain the legacy path.
-      if (!projectCode && ["admin","manager"].includes(roleOf(user))) {
+      if (process.env.VERCEL_ENV !== "production" && !projectCode && ["admin","manager"].includes(roleOf(user))) {
         const requestedRevision=request.nextUrl.searchParams.get("revision")||"";
         const revision=/^[a-f0-9]{32}$/.test(requestedRevision)?requestedRevision:null;
         let snapshot:Row|null=null;
@@ -291,7 +304,7 @@ export async function POST(request: NextRequest) {
     const employees = await selectRows("employees", { filters: { employee_code: employeeCodeOf(user) }, limit: 1 });
     if (!employees.length) return deny("Employee record not found.", 400);
 
-    const visitDate = clean(form.get("visitDate"), 20) || new Date().toISOString().slice(0, 10);
+    const visitDate = new Date(Date.now()+6*60*60*1000).toISOString().slice(0,10);
     const purpose = clean(form.get("purpose"), 300);
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
@@ -310,7 +323,7 @@ export async function POST(request: NextRequest) {
     if (Math.abs(locationLatitude) > 90 || Math.abs(locationLongitude) > 180) {
       return deny("The captured device location is invalid.", 400);
     }
-    if (locationAccuracyM > 100) {
+    if (locationAccuracyM < 0 || locationAccuracyM > 100) {
       return deny("GPS accuracy is too low. Please move to an open area and verify your location again.", 400);
     }
 
@@ -328,7 +341,7 @@ export async function POST(request: NextRequest) {
     if (hasProjectCoordinates && locationVerificationStatus === "REJECTED") {
       return deny(`You are approximately ${Math.round(locationDistanceM!)} m from the registered project site. Site Visit submission is allowed only within ${Math.round(geofenceRadiusM)} m.`, 409);
     }
-    if (hasProjectCoordinates === false && (visitFile || problemFile)) {
+    if (hasProjectCoordinates === false) {
       return deny("This project does not have a verified site location yet. An Admin or Manager must set the project's Site Latitude and Longitude before photos can be uploaded.", 409);
     }
 
@@ -339,13 +352,10 @@ export async function POST(request: NextRequest) {
     let problemPhotoDrive: any = null;
     let visitPhotoStorage = "none";
     let problemPhotoStorage = "none";
-    let visitWhatsAppPhoto: PreparedImage | null = null;
-    let problemWhatsAppPhoto: PreparedImage | null = null;
     const storageWarnings: string[] = [];
 
     if (visitFile) {
       const file = await fileToBase64(visitFile);
-      visitWhatsAppPhoto = file;
       const stored = await storeSiteVisitPhoto({
         projectCode,
         projectName: String(project.project_name || project.client_name_snapshot || projectCode),
@@ -364,7 +374,6 @@ export async function POST(request: NextRequest) {
     }
     if (problemFile) {
       const file = await fileToBase64(problemFile);
-      problemWhatsAppPhoto = file;
       const stored = await storeSiteVisitPhoto({
         projectCode,
         projectName: String(project.project_name || project.client_name_snapshot || projectCode),
@@ -383,12 +392,10 @@ export async function POST(request: NextRequest) {
     }
 
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
-    await insertRows("site_visits", {
+    const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "queued",
-      whatsapp_queue_requested_at: new Date().toISOString(),
-      whatsapp_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
-      whatsapp_publish_reason: "Waiting for verified employee WhatsApp delivery.",
+      whatsapp_publish_status: "skipped",
+      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
       project_id: project.id,
       employee_id: employees[0].id,
       visit_date: visitDate,
@@ -417,31 +424,9 @@ export async function POST(request: NextRequest) {
       updated_at: new Date().toISOString(),
     });
 
-    const whatsAppPublish = await publishSiteVisitToWhatsApp({
-      visitId: visitCode,
-      projectId: projectCode,
-      projectName: String(project.project_name || project.client_name_snapshot || ""),
-      projectLocation: String(project.location || ""),
-      employeeId: clean(employees[0]?.employee_code, 120).toUpperCase(),
-      employeeName: clean(employees[0]?.name || user?.name || user?.Name || employeeCodeOf(user), 200),
-      senderEmployeeId: clean(employees[0]?.employee_code, 120).toUpperCase(),
-      visitDate,
-      purpose,
-      problemDetails,
-      actionRequired,
-      notes,
-      locationLatitude,
-      locationLongitude,
-      locationAccuracyM,
-      locationDistanceM,
-      locationVerificationStatus,
-      visitPhotoUrl: String(visitPhotoDrive?.fileUrl || ""),
-      problemPhotoUrl: String(problemPhotoDrive?.fileUrl || ""),
-      visitPhotoBase64: visitWhatsAppPhoto?.base64,
-      visitPhotoMimeType: visitWhatsAppPhoto?.mime,
-      problemPhotoBase64: problemWhatsAppPhoto?.base64,
-      problemPhotoMimeType: problemWhatsAppPhoto?.mime,
-    });
+    if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
+    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
+    const whatsAppPublish = {...groupResult,client};
 
     return ok({
       Visit_ID: visitCode,
@@ -463,8 +448,8 @@ export async function POST(request: NextRequest) {
       Location_Distance_M: locationDistanceM,
       Location_Accuracy_M: locationAccuracyM,
       WhatsApp_Publish_Status: whatsAppPublish.status,
-      WhatsApp_Client_Status: whatsAppPublish.client?.status || "unverified",
-      WhatsApp_Client_Reason: whatsAppPublish.client?.reason || "",
+      WhatsApp_Client_Status: client.status,
+      WhatsApp_Client_Reason: client.reason || "",
       WhatsApp_Media_Count: whatsAppPublish.mediaCount || 0,
       WhatsApp_Publish_Reason: whatsAppPublish.reason || "",
     });

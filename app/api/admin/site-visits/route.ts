@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
-import { publishSiteVisitToWhatsApp } from "@/lib/whatsapp-site-visits";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 type Row = Record<string, any>;
 type PreparedImage = { mime: string; base64: string; size: number; name: string };
@@ -38,7 +40,7 @@ function deny(message: string, status = 403) {
 }
 
 function ok(data: unknown) {
-  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "supabase" } });
+  return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Landview-Data": "cloudflare-d1" } });
 }
 
 function supervisionActive(project: Row) {
@@ -126,7 +128,7 @@ export async function GET(request: NextRequest) {
       Project_Name: project.project_name || "",
       Client_Name: project.client_name_snapshot || "",
       Location: project.location || "",
-      Status: project.status || "",
+      Status: project.supervision_stage_status || "",
     })));
   } catch (error: any) {
     const code = clean(error?.message, 100);
@@ -157,7 +159,8 @@ export async function POST(request: NextRequest) {
     issueEmployee = ((await selectRows("employees", { filters: { employee_code: issueEmployeeCode, status: "Active" }, limit: 1 }))[0] as Row | undefined) || null;
     if (!issueEmployee) return deny("Selected employee is not active or could not be found.", 400);
 
-    const visitDate = clean(form.get("visitDate"), 20) || new Date().toISOString().slice(0, 10);
+    const visitDate = clean(form.get("visitDate"), 20) || new Date(Date.now()+21600000).toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(visitDate)||!Number.isFinite(Date.parse(visitDate))||new Date(visitDate).toISOString().slice(0,10)!==visitDate) return deny("Invalid visit date.",400);
     const purpose = clean(form.get("purpose"), 300) || "Site Visit";
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
@@ -200,12 +203,10 @@ export async function POST(request: NextRequest) {
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     const now = new Date().toISOString();
 
-    await insertRows("site_visits", {
+    const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "queued",
-      whatsapp_queue_requested_at: new Date().toISOString(),
-      whatsapp_next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
-      whatsapp_publish_reason: "Waiting for verified employee WhatsApp delivery.",
+      whatsapp_publish_status: "skipped",
+      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
       project_id: project.id,
       employee_id: issueEmployee?.id || null,
       visit_date: visitDate,
@@ -235,36 +236,9 @@ export async function POST(request: NextRequest) {
       updated_at: now,
     });
 
-    const whatsAppPublish = await publishSiteVisitToWhatsApp({
-      visitId: visitCode,
-      projectId: projectCode,
-      projectName: String(project.project_name || project.client_name_snapshot || ""),
-      projectLocation: String(project.location || ""),
-      employeeId: attributedEmployeeCode,
-      employeeName: attributedEmployeeName,
-      senderEmployeeId: senderEmployeeCode,
-      visitDate,
-      purpose,
-      problemDetails,
-      actionRequired,
-      notes,
-      locationLatitude: null,
-      locationLongitude: null,
-      locationAccuracyM: null,
-      locationDistanceM: null,
-      locationVerificationStatus: "ADMIN_NOT_REQUIRED",
-      visitPhotoUrl: firstVisit?.fileUrl || "",
-      problemPhotoUrl: firstProblem?.fileUrl || "",
-      visitPhotoBase64: firstVisit?.prepared.base64,
-      visitPhotoMimeType: firstVisit?.prepared.mime,
-      problemPhotoBase64: firstProblem?.prepared.base64,
-      problemPhotoMimeType: firstProblem?.prepared.mime,
-      mediaItems: stored.map((photo) => ({
-        kind: photo.kind,
-        mimeType: photo.prepared.mime,
-        base64: photo.prepared.base64,
-      })),
-    });
+    if (!saved.length || saved[0].visit_code !== visitCode) throw new Error("Site Visit save could not be confirmed. Refresh the register before retrying.");
+    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
+    const whatsAppPublish = {...groupResult,client};
 
     return ok({
       Visit_ID: visitCode,

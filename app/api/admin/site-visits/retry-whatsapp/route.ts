@@ -1,89 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
-import { selectRows, updateRows } from "@/lib/supabase-data";
-import { originalPhotos } from "@/lib/site-visit-whatsapp-media";
-import { publishSiteVisitToWhatsApp, queueClientSiteVisitUpdate } from "@/lib/whatsapp-site-visits";
-
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const maxDuration = 300;
-type Row = Record<string, any>;
-const eligible = new Set(["failed", "skipped"]);
-const claimReason = "Admin WhatsApp retry in progress.";
-const clean = (value: unknown) => String(value ?? "").trim();
-function reply(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-function fail(error: string, status: number) { return reply({ success: false, error }, status); }
-function sameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin) return process.env.NODE_ENV !== "production" || request.headers.get("sec-fetch-site") === "same-origin";
-  try { return new URL(origin).host === request.nextUrl.host; } catch { return false; }
-}
-export async function POST(request: NextRequest) {
-  if (!sameOrigin(request)) return fail("Invalid request origin.", 403);
-  let claimed: Row | undefined;
-  try {
-    const user = await requireLocalSession(request);
-    if (!user) return fail("Session expired.", 401);
-    if (roleOf(user) !== "admin") return fail("Only Admin can retry Site Visit WhatsApp delivery.", 403);
-    const body = await request.json().catch(() => ({}));
-    const destination = clean(body.destination || "both");
-    if (!["group", "client", "both"].includes(destination)) return fail("Invalid retry destination.", 400);
-    const visitId = clean(body.visitId).slice(0, 120);
-    if (!visitId) return fail("Site Visit ID is required.", 400);
-    const [visit] = await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 });
-    if (!visit) return fail("Site Visit not found.", 404);
-    const groupSent = Boolean(visit.whatsapp_sent_at || visit.whatsapp_message_id || visit.whatsapp_publish_status === "sent");
-    const retryGroup = destination !== "client" && !groupSent && eligible.has(clean(visit.whatsapp_publish_status));
-    if (destination === "group" && !retryGroup) return fail("Group has already been sent or has no confirmed failure.", 409);
-    if (destination === "both" && !groupSent && !retryGroup) return fail("Group delivery is unverified. Review it before retrying.", 409);
-    const lastAttempt = Date.parse(clean(visit.whatsapp_last_attempt_at));
-    if (retryGroup && visit.whatsapp_publish_reason === claimReason && Date.now() - lastAttempt < 360_000) {
-      return fail("A WhatsApp retry is already running for this visit.", 409);
-    }
-    const [[employee], [project]] = await Promise.all([
-      selectRows("employees", { filters: { id: visit.employee_id }, limit: 1 }),
-      selectRows("projects", { filters: { id: visit.project_id }, limit: 1 }),
-    ]);
-    const employeeCode = clean(employee?.employee_code).toUpperCase();
-    if (!project?.project_code || (retryGroup && !employeeCode)) return fail("The original employee or project is missing. No alternative sender will be used.", 409);
-    if (retryGroup) {
-    const now = new Date().toISOString();
-    const rows = await updateRows("site_visits", { id: visit.id, updated_at: visit.updated_at, whatsapp_publish_status: visit.whatsapp_publish_status }, {
-      whatsapp_publish_reason: claimReason, whatsapp_last_attempt_at: now, updated_at: now,
-    });
-    if (!rows.length) return fail("Visit changed while preparing retry. Refresh and try again.", 409);
-    claimed = rows[0];
-    }
-    const media = await originalPhotos(visit);
-    const payload = {
-      visitId, projectId: project.project_code, projectName: project.project_name || project.client_name_snapshot,
-      projectLocation: project.location, employeeId: employeeCode, senderEmployeeId: employeeCode,
-      employeeName: employee?.name || visit.visited_by, visitDate: visit.visit_date,
-      purpose: visit.visit_purpose || visit.purpose, problemDetails: visit.observations || "",
-      actionRequired: visit.action_required, notes: visit.notes,
-      locationLatitude: visit.location_latitude, locationLongitude: visit.location_longitude,
-      locationAccuracyM: visit.location_accuracy_m, locationDistanceM: visit.location_distance_m,
-      locationVerificationStatus: visit.location_verification_status,
-      mediaItems: media,
-    };
-    if (!retryGroup) {
-      const client = await queueClientSiteVisitUpdate(payload, { retryFailed: true });
-      await updateRows("site_visits", { id: visit.id }, { whatsapp_client_queue_error: client.status === "failed" ? client.reason || "Client queue failed." : null }).catch(()=>null);
-      return reply({ success: client.status === "sent" || client.status === "queued", data: { status: groupSent ? "sent" : visit.whatsapp_publish_status, client, senderEmployeeId: employeeCode }, error: client.reason }, client.status === "sent" || client.status === "queued" ? 200 : 409);
-    }
-    const result = await publishSiteVisitToWhatsApp(payload, { groupOnly: destination === "group", retryClient: true });
-    return reply({ success: true, data: { ...result, senderEmployeeId: employeeCode } });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "WhatsApp retry failed.";
-    if (claimed) {
-      await updateRows("site_visits", { id: claimed.id, updated_at: claimed.updated_at }, {
-        whatsapp_publish_reason: message.slice(0, 1000),
-        whatsapp_attempt_count: Number(claimed.whatsapp_attempt_count || 0) + 1,
-        updated_at: new Date().toISOString(),
-      }).catch(() => null);
-    }
-    return fail(message, 500);
-  }
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
+import { selectRows } from "@/lib/supabase-data";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+export const maxDuration=300;
+const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
+export async function POST(request:NextRequest){
+ const origin=request.headers.get("origin");
+ if(!origin||origin!==request.nextUrl.origin)return reply({success:false,error:"Invalid request origin."},403);
+ const user=await requireLocalSession(request);
+ if(!user)return reply({success:false,error:"Session expired."},401);
+ if(roleOf(user)!=="admin")return reply({success:false,error:"Admin access required."},403);
+ const body=await request.json().catch(()=>({}));
+ if(!["group","client","both"].includes(body.destination))return reply({success:false,error:"Invalid destination."},400);
+ const visitId=String(body.visitId||"").trim().slice(0,120);
+ if(!visitId)return reply({success:false,error:"Site Visit ID required."},400);
+ const result=body.destination==="client"?{}:await deliverSavedSiteVisit(visitId);
+ const client=body.destination==="group"?undefined:await deliverClientSiteVisit(visitId);
+ const [visit]=await selectRows("site_visits",{filters:{visit_code:visitId},limit:1});
+ const [employee]=visit?.employee_id?await selectRows("employees",{filters:{id:visit.employee_id},limit:1}):[];
+ return reply({success:true,data:{...result,client,senderEmployeeId:employee?.employee_code||""}});
 }

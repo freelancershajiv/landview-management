@@ -47,19 +47,25 @@ export default function EmployeeSiteVisitCenter() {
     setLoading(true);
     setError("");
     try {
-      const [projectResponse, visitResponse, whatsAppResponse] = await Promise.all([
-        fetch("/api/site-visits?mode=projects", { cache: "no-store", credentials: "same-origin" }).then((r) => r.json()),
-        fetch("/api/site-visits", { cache: "no-store", credentials: "same-origin" }).then((r) => r.json()),
-        fetch("/api/site-visits/retry-whatsapp", { cache: "no-store", credentials: "same-origin" }).then((r) => r.json()).catch(() => null),
+      async function readRows(url: string): Promise<Row[]> {
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(30000) });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.success || !Array.isArray(payload.data)) throw new Error(payload?.error || "Request failed. Tap Refresh to try again.");
+        return payload.data;
+      }
+      const [projectResult, visitResult] = await Promise.allSettled([
+        readRows("/api/site-visits?mode=projects"),
+        readRows("/api/site-visits"),
       ]);
-      if (!projectResponse?.success) throw new Error(projectResponse?.error || "Could not load projects for Site Visits.");
-      if (!visitResponse?.success) throw new Error(visitResponse?.error || "Could not load Site Visits.");
-      const projectRows = projectResponse.data || [];
-      const statusMap = new Map<string, Row>((whatsAppResponse?.success ? whatsAppResponse.data || [] : []).map((row: Row) => [String(row.Visit_ID || ""), row]));
-      const visitRows = (visitResponse.data || []).map((row: Row) => ({ ...row, ...(statusMap.get(String(row.Visit_ID || "")) || {}) }));
-      setProjects(projectRows);
-      setVisits(visitRows);
-      setProjectId((current) => current || String(projectRows?.[0]?.Project_ID || ""));
+      const errors: string[] = [];
+      if (projectResult.status === "fulfilled") {
+        const rows = projectResult.value;
+        setProjects(rows);
+        setProjectId(current => rows.some(row => String(row.Project_ID) === current) ? current : String(rows[0]?.Project_ID || ""));
+      } else errors.push("Projects: " + (projectResult.reason?.message || "Could not load."));
+      if (visitResult.status === "fulfilled") setVisits(visitResult.value);
+      else errors.push("Visit history: " + (visitResult.reason?.message || "Could not load."));
+      if (errors.length) setError(errors.join(" "));
     } catch (e: any) {
       setError(e?.message || "Could not load Site Visits.");
     } finally {
@@ -190,7 +196,7 @@ export default function EmployeeSiteVisitCenter() {
       });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "WhatsApp retry failed."));
-      setNotice("Site Visit " + visitId + " · WhatsApp SENT successfully.");
+      setNotice("Site Visit " + visitId + " · WhatsApp delivery status updated.");
       await load();
     } catch (e: any) {
       setError("Site Visit remains saved. WhatsApp retry failed: " + (e?.message || "Unknown error."));
@@ -293,6 +299,8 @@ export default function EmployeeSiteVisitCenter() {
       .sv-upload-box small{overflow-wrap:anywhere;max-width:100%;font-size:11px}
       .sv-progress{font-size:12px;line-height:1.5}
       @media(max-width:600px){.sv-uploads{grid-template-columns:minmax(0,1fr)}.sv-step select,.sv-step textarea{font-size:16px;min-height:44px}.sv-msg{font-size:12px;line-height:1.45}.sv-hero p{font-size:12px}.sv-hero small{font-size:10px}.sv-step>span{font-size:11px}.sv-submit{font-size:12px}}
+      .employee-site-visits,.employee-site-visits .sv-grid,.employee-site-visits .sv-card,.employee-site-visits .sv-step,.employee-site-visits .sv-row>div{min-width:0;max-width:100%}.employee-site-visits .sv-step select,.employee-site-visits .sv-step textarea{box-sizing:border-box;min-width:0;max-width:100%}.employee-site-visits .sv-row{grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}.employee-site-visits .sv-location-copy{min-width:0}.employee-site-visits .sv-msg{overflow-wrap:anywhere}.employee-site-visits .sv-refresh{min-height:44px;font-size:13px}.employee-site-visits .sv-card-head strong{font-size:15px}.employee-site-visits .sv-card-head small{font-size:12px}.employee-site-visits .sv-hero p,.employee-site-visits .sv-row p{font-size:13px}.employee-site-visits .sv-location-copy strong,.employee-site-visits .sv-row strong,.employee-site-visits .sv-upload-box strong{font-size:14px}.employee-site-visits .sv-location-copy small,.employee-site-visits .sv-row small,.employee-site-visits .sv-helper,.employee-site-visits .sv-empty{font-size:12px}.employee-site-visits .sv-location-btn,.employee-site-visits .sv-submit{min-height:44px;font-size:13px}.employee-site-visits .sv-status,.employee-site-visits .sv-wa{font-size:11px}.employee-site-visits .sv-wa-retry{min-height:44px;font-size:12px}
+      @media(max-width:780px){.employee-site-visits .sv-grid{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-row{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-row-side{justify-items:start}.employee-site-visits .sv-wa-reason{max-width:100%;text-align:left}.employee-site-visits .sv-card-head{flex-wrap:wrap}.employee-site-visits .sv-uploads{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-simple-form{padding:12px}.employee-site-visits .sv-step select,.employee-site-visits .sv-step textarea{font-size:16px;min-height:44px}.employee-site-visits .sv-msg{font-size:13px}.employee-site-visits .sv-helper button{min-height:44px;font-size:12px}}
     `}</style>
 
     <div className="sv-hero">
@@ -379,7 +387,7 @@ export default function EmployeeSiteVisitCenter() {
         <div className="sv-list">
           {visits.slice(0, 12).map((visit, index) => {
             const waStatus = String(visit.WhatsApp_Publish_Status || "").toLowerCase();
-            const waLabel = waStatus === "sent" ? "WhatsApp · SENT" : waStatus === "failed" ? "WhatsApp · FAILED" : waStatus === "skipped" ? "WhatsApp · NOT SENT" : waStatus === "queued" ? "WhatsApp · QUEUED" : "";
+            const waLabel = waStatus === "sent" ? "WhatsApp · SENT" : waStatus === "failed" ? "WhatsApp · FAILED" : waStatus === "skipped" ? "WhatsApp · NOT SENT" : waStatus === "queued" ? "WhatsApp · QUEUED" : waStatus === "sending" ? "WhatsApp · SENDING" : waStatus === "review" ? "WhatsApp · REVIEW REQUIRED" : "";
             return <article className="sv-row" key={visit.Visit_ID || index}>
               <div>
                 <strong>{visit.Project_ID} · {visit.Purpose || "Site Visit"}</strong>
@@ -393,12 +401,12 @@ export default function EmployeeSiteVisitCenter() {
               <div className="sv-row-side">
                 <span className="sv-status">{visit.Status || "Completed"}</span>
                 {waLabel && <span className={`sv-wa ${waStatus}`}>{waLabel}</span>}
-                {waStatus && waStatus !== "sent" && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
+                {["failed","skipped"].includes(waStatus) && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
                 {waStatus && waStatus !== "sent" && visit.WhatsApp_Publish_Reason && <small className="sv-wa-reason">{visit.WhatsApp_Publish_Reason}</small>}
               </div>
             </article>;
           })}
-          {!visits.length && <div className="sv-empty">No Site Visits recorded yet.</div>}
+          {!visits.length && <div className="sv-empty">{loading ? "Loading site visits…" : error ? "Visit history could not be confirmed. Tap Refresh." : "No Site Visits recorded yet."}</div>}
         </div>
       </section>
     </div>
