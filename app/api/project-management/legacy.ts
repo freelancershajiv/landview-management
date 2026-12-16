@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession } from "@/lib/local-session";
 import { employeeCodeOf, insertRows, normalizeProjectCode, selectRows, updateRows, deleteRows, upsertRows } from "@/lib/supabase-data";
 import { PM_EXPENSE_CATEGORIES } from "@/lib/project-management-categories";
-import { projectManagementSnapshot } from "@/lib/d1-management";
+import { projectManagementSnapshot, verifyProjectManagementSnapshot } from "@/lib/d1-management";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -408,6 +408,24 @@ function errorStatus(message: string) {
 }
 
 export async function GET(request: NextRequest, captureLedger?: (rows: Row[]) => void) {
+  // Explicit diagnostic mode uses the same session and project eligibility as the
+  // ordinary workspace. It cannot change the rollout flag or return ledger data.
+  if (request.nextUrl.searchParams.get("verifyNative") === "1") {
+    try {
+      const user = await requireUser(request);
+      if (!isAdmin(user)) return fail("Management administrator required.", 403);
+      const requested = request.nextUrl.searchParams.get("projectId") || "";
+      if (!requested) return fail("Project is required.", 400);
+      const projects = await projectsFor(user);
+      const selected = projects.find(p => normalizeProjectCode(p.project_code) === normalizeProjectCode(requested));
+      if (!selected) return fail("Project not found.", 404);
+      const eligible = await selectRows("project_management_ledger", { select:"id", filters:{project_id:selected.id}, limit:1 });
+      if (!eligible.length) return fail("Project is not configured for Project Management.", 404);
+      const result = await verifyProjectManagementSnapshot(selected.id);
+      return ok({ nativeVerification: { stable: result?.stable === true, match: result?.match === true, batchMs: Number.isFinite(result?.batchMs) ? result.batchMs : null } });
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); return fail(m, errorStatus(m)); }
+  }
+
   try { const user = await requireUser(request); return ok(await workspace(user, request.nextUrl.searchParams.get("projectId") || "", captureLedger)); }
   catch (e) { const m = e instanceof Error ? e.message : String(e); return fail(m, errorStatus(m)); }
 }
