@@ -956,5 +956,6 @@ app.listen(PORT, '0.0.0.0', () => {
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
   }
   // Keep the authenticated finance wake route and pending-job cron; poll only as a fallback.
-  // Both foreground and fallback checks now use the D1 queue.
+  // D1 deliveryLoop owns its polling timer. Retain the legacy drain fallback only when D1 is not configured.
+  if (!process.env.LANDVIEW_WHATSAPP_D1_KEY) setInterval(() => void drainEmployeeQueue(true), 60000).unref()
 })
