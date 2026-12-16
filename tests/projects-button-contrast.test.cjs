@@ -12,21 +12,18 @@ const missing = read("app/admin/projects/missing-serials/page.tsx");
 const context = read("components/project-context-bar.tsx");
 const projectStyles = palette.slice(palette.indexOf("/* Projects / Project Register: explicit control-background"));
 
-test("selected project-list filter uses solid-red semantics instead of red text for a soft tab", () => {
-  assert.match(projects, /data-lv-button=\{stageFilter===item\?"primary":"secondary"\}/);
-  assert.doesNotMatch(projects, /data-lv-button=\{stageFilter===item\?"tab-active"/);
-  assert.match(projects, /className="project-id project-id-link" data-lv-button="primary"/);
-  assert.match(projects, /className="wa-check" data-lv-button="secondary"/);
-  assert.match(projects, /className="team-button" data-lv-button="secondary"/);
+test("selected project-list filter uses solid primary semantics", () => {
+  assert.match(projects, /data-lv-button=\{scope===name\?"primary":"secondary"\}/);
+  assert.match(projects, /aria-pressed=\{scope===name\}/);
+  assert.match(projects, /className="pr-main" data-lv-button="primary"/);
+  assert.match(projects, /data-lv-button="secondary" className="pr-more"/);
+  assert.match(projects, /className="pr-id"><Link prefetch=\{false\}/);
 });
-
-test("project-detail tabs distinguish selected red, neutral references, and edit/save actions", () => {
-  assert.match(project, /className="pc-tab-link" data-lv-button="secondary"/);
-  assert.match(project, /data-lv-button=\{tab===key\?"primary":"secondary"\}/);
-  assert.equal((project.match(/className="btn btn-dark" data-lv-button="primary"/g)||[]).length,2);
-  assert.match(project, /className="btn pc-danger" data-lv-button="danger"/);
-  assert.match(project, /className="btn btn-small" data-lv-button="secondary"/);
-  assert.match(project, /data-lv-button="secondary" disabled=\{!selected\|\|uploadingFolder===folderName\}/);
+test("project-detail tabs distinguish selected primary, neutral references, and save actions", () => {
+  assert.match(project, /data-lv-button=\{tab===k\?"primary":"secondary"\}/);
+  assert.match(project, /aria-current=\{tab===k\?"page":undefined\}/);
+  assert.match(project, /className="pr-main" data-lv-button="primary" type="submit"/);
+  assert.match(project, /if\(busy\)e.preventDefault\(\)/);
   assert.match(context, /className="pcb-btn primary" data-lv-button="primary"/);
   assert.match(layout, /className="projects-section-link primary" data-lv-button="primary"/);
 });
