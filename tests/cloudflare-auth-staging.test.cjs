@@ -51,7 +51,7 @@ test("Invalid password, disabled account, mandatory password change and throttle
  assert.equal((await act({action:"signIn",userId:"admin",password:"wrong"})).status,401);
  assert.equal((await act({action:"signIn",userId:"missing",password})).status,401);
  assert.equal((await act({action:"signIn",userId:"disabled",password})).status,401);
- assert.equal((await act({action:"signIn",userId:"employee",password})).status,409);
+ assert.equal((await act({action:"signIn",userId:"employee",password})).status,403);
  assert.equal((await act({action:"signIn",userId:"admin",password:"a".repeat(73)})).status,400);
  for(let i=0;i<7;i++)assert.equal((await act({action:"signIn",userId:"admin",password:"wrong"})).status,401);
  assert.equal((await act({action:"signIn",userId:"admin",password})).status,429);
@@ -79,15 +79,28 @@ test("Service request signature covers exact body, timestamp and endpoint",async
  assert.equal((await handleRequest(new Request("https://fixture.invalid/auth",{method:"POST",body}),{ENABLE_AUTH_PREVIEW:"true",AUTH_PREVIEW_SERVICE_KEY:key})).status,401);
 });
 
-test("Mandatory password change requires correct old password and permits new login",async()=>{
+test("Employee credentials cannot be changed by employees, including mandatory reset accounts",async()=>{
  const {act,sql,password}=await fixture();
  const newPassword="New-fixture-password-2026!";
+ const original=sql.prepare("SELECT password_hash,credential_version,must_change_password FROM auth_credentials WHERE user_key='fixture-change'").get();
  assert.equal((await act({action:"changePassword",userId:"employee",password:"wrong",newPassword})).status,401);
- assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword:"short"})).status,400);
- assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword})).status,200);
- assert.equal((await act({action:"signIn",userId:"employee",password})).status,401);
- assert.equal((await act({action:"signIn",userId:"employee",password:newPassword})).status,200);
- assert.equal(sql.prepare("SELECT must_change_password FROM auth_credentials WHERE user_key='fixture-change'").get().must_change_password,0);
+ assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword})).status,403);
+ assert.deepEqual(sql.prepare("SELECT password_hash,credential_version,must_change_password FROM auth_credentials WHERE user_key='fixture-change'").get(),original);
+ // An administrator clears a forced-reset flag through the credential authority;
+ // a normal employee then keeps the existing password, with no self-service mutation.
+ sql.exec("UPDATE auth_credentials SET must_change_password=0 WHERE user_key='fixture-change'");
+ assert.equal((await act({action:"signIn",userId:"employee",password})).status,200);
+ assert.equal((await act({action:"changePassword",userId:"employee",password,newPassword})).status,403);
+ assert.equal((await act({action:"signIn",userId:"employee",password:newPassword})).status,401);
+ sql.close();
+});
+test("Mandatory administrator password change still permits new login",async()=>{
+ const {act,sql,password}=await fixture();
+ const newPassword="New-fixture-password-2026!";
+ sql.exec("UPDATE auth_credentials SET must_change_password=1 WHERE user_key='fixture-admin'");
+ assert.equal((await act({action:"signIn",userId:"admin",password})).status,409);
+ assert.equal((await act({action:"changePassword",userId:"admin",password,newPassword})).status,200);
+ assert.equal((await act({action:"signIn",userId:"admin",password:newPassword})).status,200);
  sql.close();
 });
 test("Password change invalidates all earlier sessions",async()=>{
