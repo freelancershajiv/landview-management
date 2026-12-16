@@ -286,6 +286,16 @@ type BillingPaymentOptions = {
 
 export async function handleLandviewDataAction(action: string, input: Row, user: WorkspaceUser, billingPayment?: BillingPaymentOptions) {
   const role = roleOf(user);
+  // Financial reads are restricted before any data gateway call.
+  if (["getBillingDashboard","getBillingBook","getProjectBilling","getBillingRecords","getPayments","getInvoices"].includes(action)) {
+    if (role !== "admin" && role !== "manager") {
+      const project = normalizeProjectCode(input.projectId || input.Project_ID);
+      const allowed = new Set(text((user as Row)?.projectIds || (user as Row)?.Project_IDs || (user as Row)?.project_ids).split(/[;,\s]+/).filter(Boolean).map(normalizeProjectCode));
+      if (role !== "client" || !["getProjectBilling","getBillingRecords","getPayments","getInvoices"].includes(action) || !project || !allowed.has(project)) throw new Error("Access denied for billing.");
+      // The payment and invoice handlers use projectId, not the legacy alias.
+      input = { ...input, projectId: project };
+    }
+  }
   const requiredPermission = ACTION_PERMISSIONS[action];
   if (requiredPermission) await requireWorkspacePermission(user, requiredPermission);
   if (action === "getDashboard") {
