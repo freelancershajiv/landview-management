@@ -1,0 +1,27 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eventNames, publicHosts, safePath, sourceNames } from "@/lib/visitor-analytics-shared";
+import { visitorAnalytics } from "@/lib/visitor-analytics-server";
+export const runtime = "nodejs";
+const reply=(status:number)=>new NextResponse(null,{status,headers:{"cache-control":"no-store"}});
+export async function POST(request:NextRequest){
+ const origin=request.headers.get("origin");
+ const host=request.nextUrl.hostname;
+ if(!publicHosts.has(host)||origin!=="https://"+host||request.headers.get("sec-fetch-site")!=="same-origin")return reply(403);
+ if(request.headers.get("sec-gpc")==="1"||request.headers.get("dnt")==="1")return reply(204);
+ if(!request.headers.get("content-type")?.startsWith("application/json"))return reply(415);
+ try{
+ const raw=await request.text();if(raw.length>1024)return reply(413);
+ const b=JSON.parse(raw);const path=safePath(b.path);
+ if(!path||!eventNames.some(e=>e===b.event)||!sourceNames.some(s=>s===b.source))return reply(400);
+ const referer=request.headers.get("referer");
+ if(!referer)return reply(403);
+ const ref=new URL(referer);if(ref.origin!==origin||safePath(ref.pathname)!==path)return reply(403);
+ const ua=request.headers.get("user-agent")||"";
+ if(/bot|crawler|spider|headless/i.test(ua))return reply(204);
+ const device=/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)?"tablet":/Mobile|iPhone|Android/i.test(ua)?"mobile":ua?"desktop":"unknown";
+ const cc=(request.headers.get("x-vercel-ip-country")||"ZZ").toUpperCase();
+ const country=/^[A-Z]{2}$/.test(cc)?cc:"ZZ";
+ await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country});
+ return reply(204);
+ }catch{return reply(503);}
+}
