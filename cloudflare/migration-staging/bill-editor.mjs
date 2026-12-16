@@ -39,7 +39,7 @@ export async function buildBillEdit(input,ctx,actor,now=new Date()){
   statements.push({sql:"UPDATE bills SET status='Void',discount=amount,net_amount='0.00',updated_at=?,source_updated_at=? WHERE id=?",params:[at,at,billId]},{sql:"UPDATE invoice_items SET discount_amount=gross_amount,net_amount='0.00',updated_at=? WHERE id=?",params:[at,item.id]},{sql:"UPDATE invoices SET status='VOID',amount='0.00',total_bill_snapshot='0.00',due_amount_snapshot='0.00',updated_at=?,source_updated_at=? WHERE id=?",params:[at,at,invoiceId]});
  }else{
   const n=input.next??{},category=input.kind==="draft_issue"?old.billing_category:n.category,service=input.kind==="draft_issue"?item.service_name:clean(n.service,250),notes=input.kind==="draft_issue"?old.notes??"":clean(n.notes??"",2000),date=input.kind==="draft_issue"?old.bill_date:clean(n.date,10);
-  if(!categories.has(category)||!service||/^3d\b/i.test(service)&&input.kind==="create")throw Error("Invalid or disabled service category.");
+  if(!categories.has(category)||!service)throw Error("Invalid service category.");
   const when=Date.parse(date+"T00:00:00Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(when)||new Date(when).toISOString().slice(0,10)!==date)throw Error("Invalid bill date.");
   const rate=paisa(input.kind==="draft_issue"?old.unit_price:n.unitPrice),qty=paisa(input.kind==="draft_issue"?old.quantity:n.quantity),gross=(rate*qty+50n)/100n,discount=paisa(input.kind==="draft_issue"?old.discount:n.discount??"0");
   if(rate<=0n||qty<=0n||gross<=0n||gross>100000000000n||discount<0n||discount>gross)throw Error("Invalid rate, quantity or discount.");

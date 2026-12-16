@@ -293,6 +293,19 @@ test("Custom Bangla service names save atomically with standard services and rep
  assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
  assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,2);
 });
+test("Full bills accept custom 3D Design and both standard 3D subcategories",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {next,...base}=bill(s);
+ const names=["3D Design","3D Design - Exterior","3D Design - Interior"];
+ const p={...base,nextItems:names.map(service=>({...next,service,smartService:true,quantity:"1",unitPrice:"15000",discount:"0"}))};
+ assert.equal((await transact(s.q,"billSubmit",p,actor,true)).rolledBack,true);
+ const result=await transact(s.q,"billSubmit",p,actor);
+ assert.equal(result.net,"45000.00");assert.equal(result.count,3);
+ assert.deepEqual(db.db.prepare("SELECT service_name FROM invoice_items ORDER BY service_name").all().map(x=>x.service_name),names);
+ assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,3);
+});
+
 test("New supervision subcategories survive draft issuance and existing invoice document lookup",async()=>{
  const s=await setup(),{transact}=await ledger,db=s.env.DB;
  const p=bill(s);p.next={...p.next,category:"Supervision Bill",service:"Monthly Supervision",status:"Draft",smartService:true};
@@ -301,8 +314,9 @@ test("New supervision subcategories survive draft issuance and existing invoice 
  await transact(s.q,"billSubmit",{...bill(s),kind:"draft_issue",billId:old.id,expectedUpdatedAt:old.updated_at},actor);
  assert.equal(db.db.prepare("SELECT service_name FROM invoice_items").get().service_name,"Monthly Supervision");
  assert.equal(db.db.prepare("SELECT status FROM invoices").get().status,"ISSUED");
- const disabled=bill(s);disabled.next.service="3D Exterior Design";
- await assert.rejects(transact(s.q,"billSubmit",disabled,actor),/disabled service/);
+ const custom=bill(s);custom.next={...custom.next,service:"3D Design",smartService:true};
+ await transact(s.q,"billSubmit",custom,actor);
+ assert.equal(db.db.prepare("SELECT service_name FROM invoice_items WHERE service_name=?").get("3D Design").service_name,"3D Design");
 });
 
 

@@ -8,7 +8,7 @@ const api="/api/d1";
 const categories=["Engineering Bill","Other Services Bill","Supervision Bill"];
 const services: Record<string, {name:string;unit:string}[]> = {
  "Engineering Bill":[
-  {name:"Architectural Design",unit:"sq.ft"},{name:"Structural Design",unit:"sq.ft"},{name:"Electrical Design",unit:"sq.ft / fixed"},{name:"Fire Safety Design",unit:"sq.ft / fixed"},{name:"Plumbing Design",unit:"sq.ft / fixed"},{name:"Plan Approval Design",unit:"fixed"},{name:"Estimate & Costing",unit:"fixed / sq.ft"},{name:"Design Books",unit:"set"}],
+  {name:"Architectural Design",unit:"sq.ft"},{name:"Structural Design",unit:"sq.ft"},{name:"3D Design - Exterior",unit:"fixed"},{name:"3D Design - Interior",unit:"fixed"},{name:"Electrical Design",unit:"sq.ft / fixed"},{name:"Fire Safety Design",unit:"sq.ft / fixed"},{name:"Plumbing Design",unit:"sq.ft / fixed"},{name:"Plan Approval Design",unit:"fixed"},{name:"Estimate & Costing",unit:"fixed / sq.ft"},{name:"Design Books",unit:"set"}],
  "Other Services Bill":[
   {name:"Municipality Land NOC",unit:"fixed"},{name:"Fire Service Approval",unit:"fixed"},{name:"Municipality Approval",unit:"fixed"},{name:"District Vetting Committee Approval",unit:"fixed"},{name:"Consultancy Fees",unit:"fixed / visit"},{name:"Submission Fees",unit:"fixed"},{name:"Soil Test",unit:"borehole / fixed"},{name:"Digital Land Survey",unit:"decimal / fixed"},{name:"Government Fees",unit:"fixed"},{name:"Other Services",unit:"fixed"}],
  "Supervision Bill":[
@@ -45,7 +45,7 @@ export default function Edit({mode,onSave,fixedProjectId,onBusyChange}:{onSave:(
  const clearLines=()=>{setLines([]);setSearch("");reset();};
  const addServices=(names:string[])=>{setLines(prev=>{const next=[...prev];for(const name of names){if(next.length>=12)break;if(name&&(next.some(x=>x.service===name)||library.some(x=>x.name===name&&!x.active)))continue;const recent=detail?.recentServices?.find(x=>x.category===category&&x.service===name);next.push({id:crypto.randomUUID(),service:name,rate:library.find(x=>x.name===name)?.default_rate||recent?.rate||"",quantity:"1",discount:"0"});}return next;});reset();};
  const editLine=(id:string,patch:Partial<Line>)=>{setLines(prev=>prev.map(l=>l.id===id?{...l,...patch}:l));reset();};
- const lineValid=(l:Line)=>!!l.service.trim()&&!/^3d\b/i.test(l.service.trim())&&billPreview(l.rate,l.quantity,l.discount).valid;
+ const lineValid=(l:Line)=>!!l.service.trim()&&l.service.trim().length<=250&&billPreview(l.rate,l.quantity,l.discount).valid;
  const batchValid=lines.length>0&&lines.every(lineValid);
  const totals=lines.reduce((sum,l)=>{const p=billPreview(l.rate,l.quantity,l.discount);return {gross:sum.gross+p.gross,discount:sum.discount+p.discount,net:sum.net+p.net};},{gross:0,discount:0,net:0});
  useEffect(()=>{let live=true;request("billingOptions").then((o:Opt)=>{if(!live)return;if(o.mode!=="live")throw Error("Editing unavailable.");if(fixedProjectId){
@@ -101,7 +101,7 @@ export default function Edit({mode,onSave,fixedProjectId,onBusyChange}:{onSave:(
  {unit&&<p className="text-xs opacity-75">Suggested unit: {unit}</p>}
  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2"><label>Quantity<input className={field} required inputMode="decimal" value={l.quantity} onChange={e=>editLine(l.id,{quantity:e.target.value})}/></label><label>Rate (BDT)<input className={field} required inputMode="decimal" value={l.rate} onChange={e=>editLine(l.id,{rate:e.target.value})}/></label><label>Discount (BDT)<input className={field} required inputMode="decimal" value={l.discount} onChange={e=>editLine(l.id,{discount:e.target.value})}/></label></div>
  {area&&unit?.includes("sq.ft")&&<button type="button" className="rounded border border-current/20 p-2 text-xs" onClick={()=>editLine(l.id,{quantity:area})}>Use recorded project area ({area} sq.ft) — verify billable area</button>}
- <p className="text-sm">{lineValid(l)?<>Gross {money(p.gross)} · Discount {money(p.discount)} · <strong>Net {money(p.net)}</strong></>:<>Enter valid positive rate and quantity, with a discount no greater than gross.</>}</p></div>})}
+ <p className="text-sm">{lineValid(l)?<>Gross {money(p.gross)} · Discount {money(p.discount)} · <strong>Net {money(p.net)}</strong></>:<>{!l.service.trim()?"Enter a service name.":l.service.trim().length>250?"Service name is too long.":"Enter valid positive rate and quantity, with a discount no greater than gross."}</>}</p></div>})}
  </div>
  <div className="rounded-xl border border-current/20 p-4 space-y-2"><p className="font-semibold">4 · Review service bills</p><div className="grid grid-cols-1 sm:grid-cols-3 gap-2"><div>Gross <strong className="block">{money(totals.gross)}</strong></div><div>Discount <strong className="block">{money(totals.discount)}</strong></div><div>Net payable <strong className="block text-xl">{money(totals.net)}</strong></div></div><p className="text-xs opacity-75">Each service has an independent invoice and payment trail. All selected services are saved in one atomic transaction.</p></div>
  <label>Status<select className={field} value={status} onChange={e=>{setStatus(e.target.value);reset();}}><option>Issued</option><option>Draft</option></select></label>
