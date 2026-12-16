@@ -133,11 +133,11 @@ test("audited Admin red-filled routes consistently inherit white text in both th
     ".pl-head button"
   ],
   [
-    "app/admin/finance/service-payments/page.tsx",
+    "app/admin/finance/service-payments/receive-payment.tsx",
     ".rp-tab.active"
   ],
   [
-    "app/admin/finance/service-payments/page.tsx",
+    "app/admin/finance/service-payments/receive-payment.tsx",
     ".rp-btn"
   ],
   [
@@ -149,7 +149,7 @@ test("audited Admin red-filled routes consistently inherit white text in both th
     ".integrity-head button"
   ],
   [
-    "app/admin/finance/full-bill-editor/page.tsx",
+    "app/admin/finance/full-bill-editor/full-bill-editor.tsx",
     ".fbe-btn.primary"
   ],
   [
