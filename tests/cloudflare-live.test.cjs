@@ -277,6 +277,22 @@ test("Smart Bill Builder atomically creates independent service bills, preserves
  assert.equal(inv.amount,"5000.00");assert.equal(inv.items[0].service,"Architectural Design");
  const r=await transact(s.q,"billingSubmit",pay(s),actor);assert.equal(r.allocated,"5000.00");
 });
+test("Custom Bangla service names save atomically with standard services and replay safely",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {next,...base}=bill(s);
+ const custom="বিশেষ পরামর্শ";
+ const p={...base,nextItems:[{...next,smartService:true},{...next,smartService:true,service:custom,unitPrice:"1200",quantity:"1",discount:"200"}]};
+ assert.equal((await transact(s.q,"billSubmit",p,actor,true)).rolledBack,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,0);
+ const result=await transact(s.q,"billSubmit",p,actor);
+ assert.equal(result.count,2);
+ const row=db.db.prepare("SELECT service_name,service_key,net_amount FROM invoice_items WHERE service_name=?").get(custom);
+ assert.equal(row.service_name,custom);
+ assert.match(row.service_key,/^custom-[a-f0-9]{64}$/);
+ assert.equal(row.net_amount,"1000.00");
+ assert.equal((await transact(s.q,"billSubmit",p,actor)).replayed,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,2);
+});
 test("New supervision subcategories survive draft issuance and existing invoice document lookup",async()=>{
  const s=await setup(),{transact}=await ledger,db=s.env.DB;
  const p=bill(s);p.next={...p.next,category:"Supervision Bill",service:"Monthly Supervision",status:"Draft",smartService:true};
