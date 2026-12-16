@@ -1,6 +1,7 @@
 import type {liveWorkspace} from "@/lib/d1-workspace";
 import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
 import {money} from "@/lib/d1-documents";
+import {orderSelected} from "@/lib/service-master.mjs";
 
 type Detail=NonNullable<Awaited<ReturnType<typeof liveWorkspace>>["categoryBill"]>;
 export function categoryPages(d:Detail,code:string,date:string,qrSrc:string){
@@ -12,7 +13,7 @@ export function categoryPages(d:Detail,code:string,date:string,qrSrc:string){
     ["Address",d.address],["Floor / Story",d.floors],["Land area",d.area],
     ["Status",d.due>0.009?"Outstanding":"No due"]
   ] as const;
-  const charges=d.charges.map((r,i)=>[String(i+1),r.service+
+  const charges=orderSelected(d.category.label,d.charges.map(r=>({...r,service:r.service.replace(/^\[[^\]]+\]\s*/,"")}))).map((r,i)=>[String(i+1),r.service+
     (r.rate!=null&&r.quantity!=null?" · "+r.quantity+" × "+money(Number(r.rate)):"")+
     (r.discount>0.009?" · Discount "+money(r.discount):""),money(r.amount)]);
   const deposits=d.payments.map((r,i)=>[String(i+1),r.date,r.details,money(r.amount)]);
