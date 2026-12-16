@@ -8,7 +8,7 @@ export async function clientSiteVisitDelivery(db,q,actor){
  if(!["admin","manager","employee"].includes(actor?.role))throw Error("Access denied");
  if(q.action==="siteVisitClientStatuses"){
    if(actor.role==="employee"||!Array.isArray(q.visitIds)||q.visitIds.length>5000||q.visitIds.some(x=>typeof x!=="string"||x.length>120))throw Error("Invalid status query");
-   return all(db,"SELECT visit_code,status,reason AS last_error,sent_at,message_id AS provider_message_id,attempts AS attempt_count FROM wa_site_visit_client WHERE visit_code IN (SELECT value FROM json_each(?))",JSON.stringify(q.visitIds));
+   return all(db,"SELECT visit_code,status,reason AS last_error,sent_at,message_id AS provider_message_id,attempts AS attempt_count FROM wa_site_visit_client WHERE visit_code IN (SELECT value FROM json_each(?)) UNION ALL SELECT j.visit_code,CASE j.status WHEN 'running' THEN 'sending' WHEN 'skipped' THEN 'suppressed' ELSE j.status END,j.reason,NULL,NULL,j.attempts FROM site_visit_delivery_jobs j WHERE j.destination='client' AND j.visit_code IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM wa_site_visit_client c WHERE c.visit_code=j.visit_code)",JSON.stringify(q.visitIds),JSON.stringify(q.visitIds));
  }
  if(typeof q.visitId!=="string"||!q.visitId||q.visitId.length>120)throw Error("Invalid visit");
  const own=actor.role==="employee"?await first(db,"SELECT id FROM employees WHERE employee_code=? AND lower(trim(status))='active'",actor.employee_code):null;
@@ -16,6 +16,7 @@ export async function clientSiteVisitDelivery(db,q,actor){
  const visit=await first(db,"SELECT * FROM site_visits WHERE visit_code=?"+(own?" AND employee_id=?":""),q.visitId,...(own?[own.id]:[]));
  if(!visit)return {status:"failed",reason:"Visit not available."};
  if(q.action==="siteVisitClientClaim"){
+   if(!actor.queueService&&await first(db,"SELECT 1 FROM site_visit_delivery_jobs WHERE visit_code=? AND destination='client' AND status IN ('pending','running','review')",q.visitId))return {status:"review",reason:"Client delivery already queued or requires review."};
    const prior=await first(db,"SELECT * FROM wa_site_visit_client WHERE visit_code=?",q.visitId);
    if(prior?.status==="sent")return {status:"sent"};
    if(prior&&prior.status!=="failed")return {status:"review",reason:"Delivery in progress or uncertain. Do not resend."};

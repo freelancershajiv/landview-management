@@ -42,7 +42,7 @@ export async function employeeSiteVisitQuery(db,q,actor){
     if(row[key])check(typeof row[key]==="string"&&row[key].startsWith("r2:site-visits/"+project.project_code+"/"+row.visit_code+"/"+kind+"-")&&!row[key].includes(".."));
   }
   const stamp=new Date().toISOString(),day=new Date(Date.now()+21600000).toISOString().slice(0,10);
-  const record={...row,id:crypto.randomUUID(),employee_id:employee.id,visited_by:employee.name,visit_date:day,created_by:null,location_distance_m:distance,created_at:stamp,updated_at:stamp,source_created_at:stamp,whatsapp_publish_status:"skipped",whatsapp_publish_reason:"Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",media_items:"[]",whatsapp_media_count:0,whatsapp_attempt_count:0};
+  const record={...row,id:crypto.randomUUID(),employee_id:employee.id,visited_by:employee.name,visit_date:day,created_by:null,location_distance_m:distance,created_at:stamp,updated_at:stamp,source_created_at:stamp,whatsapp_publish_status:row.whatsapp_publish_status==="queued"?"queued":"skipped",whatsapp_publish_reason:row.whatsapp_publish_status==="queued"?"D1 delivery queue v1":"Visit saved. Awaiting delivery.",media_items:"[]",whatsapp_media_count:0,whatsapp_attempt_count:0};
   const keys=Object.keys(record);
   const saved=await first(db,"INSERT INTO site_visits ("+keys.join(",")+") VALUES ("+keys.map(()=>"?").join(",")+") RETURNING *",...keys.map(k=>record[k]));
   return saved?[saved]:[];
