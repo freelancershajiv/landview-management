@@ -19,6 +19,7 @@ export const footerGroups = [
   { en: "Our Work", bn: "আমাদের কাজ", links: [
     services, projects,
     { href: "/case-studies", en: "Case Studies", bn: "প্রকল্প পর্যালোচনা" },
+    { href: "/guides/budget-planner", en: "Budget Planner", bn: "বাজেট পরিকল্পনা" },
     { href: "/guides", en: "Knowledge Centre", bn: "জ্ঞানকেন্দ্র" },
     { href: "/guides/building-design-feni", en: "Building Planning Guide", bn: "ভবন পরিকল্পনা নির্দেশিকা" },
     projectMap,
