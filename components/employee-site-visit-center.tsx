@@ -3,7 +3,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { isSiteVisitPhoto, isSiteVisitOffline, prepareSiteVisitPhoto, siteVisitNetworkError } from "@/lib/site-visit-photo-preparation";
 
+import { readVisitDraft, saveVisitDraft, deleteVisitDraft, newSubmissionId } from "@/lib/site-visit-draft";
+
 type Row = Record<string, any>;
+const MAX_PHOTOS=8;
+const PHOTO_BUDGET=450*1024;
 
 type LocationState = {
   latitude: number;
@@ -18,7 +22,7 @@ function dateText(value: any) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default function EmployeeSiteVisitCenter() {
+export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:string}) {
   const [projects, setProjects] = useState<Row[]>([]);
   const [visits, setVisits] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,8 +39,13 @@ export default function EmployeeSiteVisitCenter() {
   const [notice, setNotice] = useState("");
   const [projectId, setProjectId] = useState("");
   const [siteNotes, setSiteNotes] = useState("");
-  const [visitPhoto, setVisitPhoto] = useState<File | null>(null);
-  const [problemPhoto, setProblemPhoto] = useState<File | null>(null);
+  const [visitPhoto, setVisitPhoto] = useState<File[]>([]);
+  const [problemPhoto, setProblemPhoto] = useState<File[]>([]);
+  const [submissionId,setSubmissionId]=useState("");
+  const [draftAvailable,setDraftAvailable]=useState(false);
+  const [preparing,setPreparing]=useState(false);
+  const photoBusy=useRef(false);
+  const draftEnabled=/^EMP-\d{1,10}$/i.test(draftScope);
   const [location, setLocation] = useState<LocationState | null>(null);
   const [locationChecking, setLocationChecking] = useState(false);
   const [locationPermission, setLocationPermission] = useState<"unknown" | "prompt" | "granted" | "denied">("unknown");
@@ -91,17 +100,29 @@ export default function EmployeeSiteVisitCenter() {
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
 
-  function choosePhoto(kind: "visit" | "problem", file: File | null) {
-    if (submittingRef.current) return;
-    if (file && !isSiteVisitPhoto(file)) {
-      setError("Choose a photo from your camera or gallery.");
-      return;
-    }
-    if (kind === "visit") setVisitPhoto(file);
-    else setProblemPhoto(file);
-    setError("");
+  async function choosePhoto(kind: "visit" | "problem", files: File[]) {
+    if(submittingRef.current||photoBusy.current)return;
+    if(visitPhoto.length+problemPhoto.length+files.length>MAX_PHOTOS){setError("Up to eight photos total.");return;}
+    photoBusy.current=true;setPreparing(true);setError("");
+    try{
+      const prepared:File[]=[];
+      for(const file of files){if(!isSiteVisitPhoto(file))throw Error("Choose a supported photo.");prepared.push(await prepareSiteVisitPhoto(file,1400,PHOTO_BUDGET));}
+      if(kind==="visit")setVisitPhoto(current=>[...current,...prepared]);else setProblemPhoto(current=>[...current,...prepared]);
+    }catch(e){setError(e instanceof Error?e.message:"Photo could not be prepared.");}
+    finally{photoBusy.current=false;setPreparing(false);}
   }
-
+  useEffect(()=>{if(draftEnabled)void readVisitDraft(draftScope).then(d=>setDraftAvailable(!!d)).catch(()=>{});},[draftScope,draftEnabled]);
+  async function persistDraft(){
+    if(!draftEnabled)return;
+    const id=submissionId||newSubmissionId();setSubmissionId(id);
+    await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now()});
+    setDraftAvailable(true);
+  }
+  async function restoreDraft(){
+    try{const d=await readVisitDraft(draftScope);if(!d)return;setProjectId(d.projectId);setSiteNotes(d.notes);setVisitPhoto(d.visit);setProblemPhoto(d.problem);setSubmissionId(d.submissionId);setLocation(null);setNotice("Draft restored. Verify your current GPS before submitting.");}
+    catch{setError("Could not restore the draft on this device.");}
+  }
+  async function discardDraft(){try{await deleteVisitDraft(draftScope);setDraftAvailable(false);setSubmissionId("");setNotice("Local draft removed.");}catch{setError("Could not remove local draft.");}}
   const selectedProject = useMemo(
     () => projects.find((project) => String(project.Project_ID) === String(projectId)),
     [projects, projectId],
@@ -207,7 +228,7 @@ export default function EmployeeSiteVisitCenter() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || photoBusy.current) return;
     submittingRef.current = true;
     setSaving(true);
     setError("");
@@ -218,7 +239,10 @@ export default function EmployeeSiteVisitCenter() {
       if (!location) throw new Error("Verify your location before submitting.");
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your notes and photos are preserved.");
 
+      const id=submissionId||newSubmissionId();setSubmissionId(id);
+      if(draftEnabled)await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now()}).then(()=>setDraftAvailable(true)).catch(()=>{});
       const body = new FormData();
+      body.append("submissionId",id);
       body.append("projectId", projectId);
       body.append("visitDate", new Date().toISOString().slice(0, 10));
       body.append("purpose", "Site Visit");
@@ -229,14 +253,9 @@ export default function EmployeeSiteVisitCenter() {
       body.append("locationLongitude", String(location.longitude));
       body.append("locationAccuracyM", String(location.accuracyM));
       body.append("locationCapturedAt", location.capturedAt);
-      if (visitPhoto) {
-        setUploadStage("Preparing site photo…");
-        body.append("visitPhoto", await prepareSiteVisitPhoto(visitPhoto));
-      }
-      if (problemPhoto) {
-        setUploadStage("Preparing problem photo…");
-        body.append("problemPhoto", await prepareSiteVisitPhoto(problemPhoto));
-      }
+      for(const file of visitPhoto)body.append("visitPhoto",file);
+      for(const file of problemPhoto)body.append("problemPhoto",file);
+      if([...visitPhoto,...problemPhoto].reduce((n,f)=>n+f.size,0)>3600*1024)throw Error("Total photos exceed the upload budget.");
 
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your notes and photos are preserved.");
       setUploadStage("Uploading and saving Site Visit… Do not close this page.");
@@ -257,8 +276,10 @@ export default function EmployeeSiteVisitCenter() {
         setNotice(`${saved} WhatsApp was not sent.${whatsAppReason ? ` ${whatsAppReason}` : ""}`);
       }
       setSiteNotes("");
-      setVisitPhoto(null);
-      setProblemPhoto(null);
+      setVisitPhoto([]);
+      setProblemPhoto([]);
+      setSubmissionId("");
+      if(draftEnabled)await deleteVisitDraft(draftScope).then(()=>setDraftAvailable(false)).catch(()=>{});
       setLocation(null);
       setUploadStage("Updating visit history…");
       await load();
@@ -339,29 +360,29 @@ export default function EmployeeSiteVisitCenter() {
           <div className="sv-step">
             <span>3 · PHOTOS</span>
             <div className="sv-uploads">
-              <div className={`sv-upload-box${visitPhoto ? " has-file" : ""}`}>
-                <span className="sv-upload-plus" aria-hidden="true">{visitPhoto ? "✓" : "+"}</span>
+              <div className={`sv-upload-box${visitPhoto.length ? " has-file" : ""}`}>
+                <span className="sv-upload-plus" aria-hidden="true">{visitPhoto.length ? "✓" : "+"}</span>
                 <strong>SITE PHOTO</strong>
-                <small>{visitPhoto ? visitPhoto.name : "Take a picture or select from gallery"}</small>
+                <small>{visitPhoto.length ? visitPhoto.length+" photo(s) selected" : "Take a picture or select from gallery"}</small>
                 <div className="sv-upload-actions">
                   <label className={`sv-upload-choice camera${saving ? " is-disabled" : ""}`} htmlFor={visitCameraId}>📷 Camera</label>
                   <label className={`sv-upload-choice${saving ? " is-disabled" : ""}`} htmlFor={visitGalleryId}>Gallery</label>
                 </div>
-                <input id={visitCameraId} className="sv-file-input" type="file" accept="image/*" capture="environment" disabled={saving} onChange={(e) => { if (e.target.files?.[0]) choosePhoto("visit", e.target.files[0]); e.target.value = ""; }} />
-                <input id={visitGalleryId} className="sv-file-input" type="file" accept="image/*" disabled={saving} onChange={(e) => { if (e.target.files?.[0]) choosePhoto("visit", e.target.files[0]); e.target.value = ""; }} />
-                {visitPhoto && <button type="button" className="sv-upload-remove" data-lv-button="danger" disabled={saving} onClick={() => choosePhoto("visit", null)}>Remove site photo</button>}
+                <input id={visitCameraId} className="sv-file-input" type="file" accept="image/*" capture="environment" disabled={saving} onChange={(e) => { if (e.target.files?.length) void choosePhoto("visit", Array.from(e.target.files)); e.target.value = ""; }} />
+                <input id={visitGalleryId} className="sv-file-input" type="file" accept="image/*" multiple disabled={saving||preparing} onChange={(e) => { if (e.target.files?.length) void choosePhoto("visit", Array.from(e.target.files)); e.target.value = ""; }} />
+                {visitPhoto.map((file,index)=><div key={index} className="sv-file-row"><small>{file.name}</small><button type="button" className="sv-upload-remove" data-lv-button="danger" disabled={saving||preparing} onClick={()=>setVisitPhoto(list=>list.filter((_,i)=>i!==index))}>Remove site photo {index+1}</button></div>)}
               </div>
-              <div className={`sv-upload-box${problemPhoto ? " has-file" : ""}`}>
-                <span className="sv-upload-plus" aria-hidden="true">{problemPhoto ? "✓" : "+"}</span>
+              <div className={`sv-upload-box${problemPhoto.length ? " has-file" : ""}`}>
+                <span className="sv-upload-plus" aria-hidden="true">{problemPhoto.length ? "✓" : "+"}</span>
                 <strong>PROBLEM PHOTO</strong>
-                <small>{problemPhoto ? problemPhoto.name : "Optional — camera or gallery"}</small>
+                <small>{problemPhoto.length ? problemPhoto.length+" photo(s) selected" : "Optional — camera or gallery"}</small>
                 <div className="sv-upload-actions">
                   <label className={`sv-upload-choice camera${saving ? " is-disabled" : ""}`} htmlFor={problemCameraId}>📷 Camera</label>
                   <label className={`sv-upload-choice${saving ? " is-disabled" : ""}`} htmlFor={problemGalleryId}>Gallery</label>
                 </div>
-                <input id={problemCameraId} className="sv-file-input" type="file" accept="image/*" capture="environment" disabled={saving} onChange={(e) => { if (e.target.files?.[0]) choosePhoto("problem", e.target.files[0]); e.target.value = ""; }} />
-                <input id={problemGalleryId} className="sv-file-input" type="file" accept="image/*" disabled={saving} onChange={(e) => { if (e.target.files?.[0]) choosePhoto("problem", e.target.files[0]); e.target.value = ""; }} />
-                {problemPhoto && <button type="button" className="sv-upload-remove" data-lv-button="danger" disabled={saving} onClick={() => choosePhoto("problem", null)}>Remove problem photo</button>}
+                <input id={problemCameraId} className="sv-file-input" type="file" accept="image/*" capture="environment" disabled={saving} onChange={(e) => { if (e.target.files?.length) void choosePhoto("problem", Array.from(e.target.files)); e.target.value = ""; }} />
+                <input id={problemGalleryId} className="sv-file-input" type="file" accept="image/*" multiple disabled={saving||preparing} onChange={(e) => { if (e.target.files?.length) void choosePhoto("problem", Array.from(e.target.files)); e.target.value = ""; }} />
+                {problemPhoto.map((file,index)=><div key={index} className="sv-file-row"><small>{file.name}</small><button type="button" className="sv-upload-remove" data-lv-button="danger" disabled={saving||preparing} onClick={()=>setProblemPhoto(list=>list.filter((_,i)=>i!==index))}>Remove problem photo {index+1}</button></div>)}
               </div>
             </div>
           </div>
@@ -371,11 +392,13 @@ export default function EmployeeSiteVisitCenter() {
             <textarea value={siteNotes} disabled={saving} onChange={(e) => setSiteNotes(e.target.value)} placeholder="What happened at the site? Add any problem or instruction here. (Optional)" />
           </label>
 
+          {preparing&&<div role="status" className="sv-msg ok">Optimizing photos…</div>}
+          {draftEnabled&&<div className="sv-helper"><button type="button" disabled={saving||preparing} onClick={()=>void persistDraft().then(()=>setNotice("Draft saved on this device for 24 hours.")).catch(()=>setError("Could not save draft."))}>Save draft</button>{draftAvailable&&<><button type="button" disabled={saving||preparing} onClick={()=>void restoreDraft()}>Restore draft</button><button type="button" disabled={saving||preparing} onClick={()=>void discardDraft()}>Discard saved draft</button></>}</div>}
           {uploadStage && <div className="sv-msg ok sv-progress" role="status" aria-live="polite">{uploadStage}</div>}
-          <button className="sv-submit" data-lv-button="primary" disabled={saving || offline || !projectId || !location}>{saving ? "PREPARING / UPLOADING…" : "SUBMIT SITE VISIT"}</button>
+          <button className="sv-submit" data-lv-button="primary" disabled={saving || preparing || offline || !projectId || !location}>{saving ? "PREPARING / UPLOADING…" : "SUBMIT SITE VISIT"}</button>
 
           <div className="sv-helper">
-            <span>Photos are compressed automatically before upload.</span>
+            <span>Up to 8 photos total. Photos are compressed before upload. Drafts stay on this device; GPS must be verified again.</span>
             <button type="button" onClick={() => void testGps()} disabled={gpsTesting || saving}>{gpsTesting ? "Testing GPS…" : "Having GPS trouble? Test location"}</button>
           </div>
           {gpsTestResult && <div className="sv-gps-test">{gpsTestResult}</div>}

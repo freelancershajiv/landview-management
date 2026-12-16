@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
@@ -309,8 +310,11 @@ export async function POST(request: NextRequest) {
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
     const notes = clean(form.get("notes"), 4000);
-    const visitFile = validImage(form.get("visitPhoto")) ? form.get("visitPhoto") as File : null;
-    const problemFile = validImage(form.get("problemPhoto")) ? form.get("problemPhoto") as File : null;
+    const visitFiles=form.getAll("visitPhoto"),problemFiles=form.getAll("problemPhoto");
+    const allFiles=[...visitFiles,...problemFiles];
+    if(allFiles.length>8||allFiles.some(f=>!validImage(f)))return deny("Choose up to eight valid photos.",400);
+    if((allFiles as File[]).reduce((n,f)=>n+f.size,0)>3600*1024)return deny("Total photos exceed the upload budget.",400);
+    const visitFile=visitFiles[0] as File|undefined,problemFile=problemFiles[0] as File|undefined;
 
     const locationLatitude = numberValue(form.get("locationLatitude"));
     const locationLongitude = numberValue(form.get("locationLongitude"));
@@ -345,7 +349,11 @@ export async function POST(request: NextRequest) {
       return deny("This project does not have a verified site location yet. An Admin or Manager must set the project's Site Latitude and Longitude before photos can be uploaded.", 409);
     }
 
-    const visitCode = `SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const requestId=clean(form.get("submissionId"),80);
+    if(requestId&&!/^\d{8}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId))return deny("Invalid submission ID.",400);
+    const visitCode=requestId?`SV-${requestId.slice(0,8)}-${createHash("sha256").update(String(employees[0].id)+":"+requestId).digest("hex").slice(0,32).toUpperCase()}`:`SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const existing=requestId?(await selectRows("site_visits",{filters:{visit_code:visitCode},limit:1}))[0]:null;
+    if(existing){if(existing.project_id!==project.id||existing.employee_id!==employees[0].id)return deny("Submission already belongs to a different visit.",409);return ok({Visit_ID:visitCode,Project_ID:projectCode,WhatsApp_Publish_Status:existing.whatsapp_publish_status,WhatsApp_Publish_Reason:existing.whatsapp_publish_reason});}
     let visitPhotoPath = "";
     let problemPhotoPath = "";
     let visitPhotoDrive: any = null;
@@ -353,6 +361,7 @@ export async function POST(request: NextRequest) {
     let visitPhotoStorage = "none";
     let problemPhotoStorage = "none";
     const storageWarnings: string[] = [];
+    const mediaItems:Row[]=[];
 
     if (visitFile) {
       const file = await fileToBase64(visitFile);
@@ -366,6 +375,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"visit",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       visitPhotoDrive = stored.drive;
       visitPhotoPath = stored.path;
       visitPhotoStorage = stored.storage;
@@ -384,6 +394,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"problem",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       problemPhotoDrive = stored.drive;
       problemPhotoPath = stored.path;
       problemPhotoStorage = stored.storage;
@@ -391,12 +402,14 @@ export async function POST(request: NextRequest) {
       if (stored.storageError) storageWarnings.push(`Problem photo fallback: ${stored.storageError}`);
     }
 
+    for(const [kind,files] of [["visit",visitFiles],["problem",problemFiles]] as const){for(const extra of files.slice(1)){const stored=await storeSiteVisitPhoto({projectCode,projectName:String(project.project_name||projectCode),visitCode,kind,file:await fileToBase64(extra as File),latitude:locationLatitude,longitude:locationLongitude,accuracyM:locationAccuracyM});mediaItems.push({kind,fileId:stored.drive.fileId,sortOrder:mediaItems.length});}}
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     const saved = await insertRows("site_visits", {
       visit_code: visitCode,
       whatsapp_publish_status: "queued",
       whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
+      media_items:mediaItems,
       employee_id: employees[0].id,
       visit_date: visitDate,
       purpose: purpose || null,

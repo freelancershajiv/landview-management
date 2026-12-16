@@ -3,7 +3,7 @@ const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
 const check=value=>{if(!value)throw Error("Invalid employee site visit operation");};
 const projectColumns="id,project_code,project_name,client_name_snapshot,location,supervision_stage_status AS status,site_latitude,site_longitude,site_geofence_radius_m,supervision_stage_status";
-const insertFields=new Set("visit_code,project_id,employee_id,visit_date,purpose,visit_purpose,visited_by,observations,action_required,status,notes,visit_photo_path,problem_photo_path,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,location_source,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url,created_by,source_created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason".split(","));
+const insertFields=new Set("visit_code,project_id,employee_id,visit_date,purpose,visit_purpose,visited_by,observations,action_required,status,notes,visit_photo_path,problem_photo_path,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,location_source,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url,created_by,source_created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason,media_items".split(","));
 export async function employeeSiteVisitQuery(db,q,actor){
   check(actor?.role==="employee"&&typeof actor.employee_code==="string"&&actor.employee_code.length>0);
   check(q&&["selectRows","insertRows"].includes(q.action));
@@ -27,7 +27,7 @@ export async function employeeSiteVisitQuery(db,q,actor){
   check(q.table==="site_visits"&&Array.isArray(q.rows)&&q.rows.length===1);
   const row=q.rows[0];
   check(row&&Object.keys(row).every(k=>insertFields.has(k))&&row.employee_id===employee.id&&typeof row.project_id==="string");
-  check(/^SV-\d{8}-[A-F0-9]{8}$/.test(row.visit_code||"")&&row.status==="Completed");
+  check(/^SV-\d{8}-(?:[A-F0-9]{8}|[A-F0-9]{32})$/.test(row.visit_code||"")&&row.status==="Completed");
   check(row.location_verification_status==="VERIFIED"&&row.location_source==="device_gps"&&Number.isFinite(row.location_latitude)&&Number.isFinite(row.location_longitude)&&Number.isFinite(row.location_accuracy_m)&&row.location_accuracy_m>=0&&row.location_accuracy_m<=100);
   const project=await first(db,"SELECT id,project_code,site_latitude,site_longitude,site_geofence_radius_m FROM projects WHERE id=? AND coalesce(supervision_stage_status,'Completed')<>'Completed'",row.project_id);
   check(project&&project.site_latitude!=null&&project.site_longitude!=null&&String(project.site_latitude).trim()!==""&&String(project.site_longitude).trim()!=="");
@@ -41,8 +41,10 @@ export async function employeeSiteVisitQuery(db,q,actor){
   for(const [key,kind] of [["visit_photo_drive_file_id","visit"],["problem_photo_drive_file_id","problem"]]){
     if(row[key])check(typeof row[key]==="string"&&row[key].startsWith("r2:site-visits/"+project.project_code+"/"+row.visit_code+"/"+kind+"-")&&!row[key].includes(".."));
   }
+  const media=row.media_items??[];
+  check(Array.isArray(media)&&media.length<=8&&media.every((m,i)=>m&&["visit","problem"].includes(m.kind)&&typeof m.fileId==="string"&&m.fileId.startsWith("r2:site-visits/"+project.project_code+"/"+row.visit_code+"/"+m.kind+"-")&&!m.fileId.includes("..")&&m.sortOrder===i));
   const stamp=new Date().toISOString(),day=new Date(Date.now()+21600000).toISOString().slice(0,10);
-  const record={...row,id:crypto.randomUUID(),employee_id:employee.id,visited_by:employee.name,visit_date:day,created_by:null,location_distance_m:distance,created_at:stamp,updated_at:stamp,source_created_at:stamp,whatsapp_publish_status:row.whatsapp_publish_status==="queued"?"queued":"skipped",whatsapp_publish_reason:row.whatsapp_publish_status==="queued"?"D1 delivery queue v1":"Visit saved. Awaiting delivery.",media_items:"[]",whatsapp_media_count:0,whatsapp_attempt_count:0};
+  const record={...row,id:crypto.randomUUID(),employee_id:employee.id,visited_by:employee.name,visit_date:day,created_by:null,location_distance_m:distance,created_at:stamp,updated_at:stamp,source_created_at:stamp,whatsapp_publish_status:row.whatsapp_publish_status==="queued"?"queued":"skipped",whatsapp_publish_reason:row.whatsapp_publish_status==="queued"?"D1 delivery queue v1":"Visit saved. Awaiting delivery.",media_items:JSON.stringify(media),whatsapp_media_count:0,whatsapp_attempt_count:0};
   const keys=Object.keys(record);
   const saved=await first(db,"INSERT INTO site_visits ("+keys.join(",")+") VALUES ("+keys.map(()=>"?").join(",")+") RETURNING *",...keys.map(k=>record[k]));
   return saved?[saved]:[];
