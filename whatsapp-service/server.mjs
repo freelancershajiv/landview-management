@@ -1150,7 +1150,7 @@ function pairHtml(session, key, title) {
 const app = express()
 app.disable('x-powered-by')
 // Only authenticated media-send routes need a larger body (two 4 MB images encoded as base64).
-app.use(['/admin/send-employee-group', '/admin/send-group'], (req, res, next) => {
+app.use(['/admin/send-employee-group', '/admin/send-group', '/client/send-site-visit'], (req, res, next) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   next()
 }, express.json({ limit: '48mb' }))
@@ -1202,6 +1202,30 @@ app.post('/client/check-number', async (req, res) => {
   }
 })
 
+// Authenticated client notification uses the registered admin account, not the visiting employee.
+app.post('/client/send-site-visit', async (req,res)=>{
+ if(!authorized(req))return res.status(401).json({ok:false,error:'Unauthorized.'})
+ const fail=(status,error,deliveryUncertain=false)=>res.status(status).json({ok:false,error,deliveryUncertain})
+ if(sendingPaused())return fail(423,'Sending paused.')
+ const state=clientSession.state,sock=state.sock
+ const ready=()=>!!sock&&state.sock===sock&&state.connection==='open'&&clientSession.status().ownershipActive===true&&!sendingPaused()
+ if(!ready())return fail(409,'Admin WhatsApp connection unavailable.')
+ const recipient=String(req.body?.recipient||''),expectedPhone=String(req.body?.expectedPhone||''),key=String(req.body?.idempotencyKey||'')
+ const message=String(req.body?.message||'').trim().slice(0,4000),media=req.body?.media
+ if(!/^[1-9]\d{7,14}$/.test(recipient)||!/^client-site-visit:SV-[A-Za-z0-9-]+$/.test(key)||!message||!Array.isArray(media)||media.length>8)return fail(400,'Invalid notification.')
+ let started=false
+ try{
+   const verified=verifiedEmployeeGroupSender(state,expectedPhone)
+   const jid=recipient+'@s.whatsapp.net'
+   const registration=await sock.onWhatsApp(recipient)
+   if(!Array.isArray(registration)||!registration.some(x=>x.exists===true&&x.jid===jid))return fail(409,'Client number registration not verified.')
+   if(!ready())return fail(409,'Admin WhatsApp connection changed.')
+   const safeSend=(...args)=>{if(!ready())throw Error('Ownership changed');return verified(...args)}
+   started=true
+   const result=await sendDirectGroupPayload(safeSend,jid,message,media,key)
+   return res.json({ok:true,messageId:result.messageIds[0],mediaCount:result.mediaCount})
+ }catch(error){return fail(started?502:409,started?'Client delivery outcome uncertain.':'Client preflight failed.',started)}
+})
 app.post('/client/wake', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   scheduleClientDrain(0)

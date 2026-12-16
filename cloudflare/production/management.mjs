@@ -1,4 +1,5 @@
 import {schema} from "./management-schema.mjs";
+import {clientSiteVisitDelivery} from "./site-visit-client-delivery.mjs";
 import {siteVisitDelivery} from "./site-visit-delivery.mjs";
 import {employeeSiteVisitQuery} from "./employee-site-visits.mjs";
 import {ProposalTransactionError,previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
@@ -166,9 +167,10 @@ export default {async fetch(req,env){
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
     const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key,c.employee_code FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
     if(!actor||!["admin","manager","employee"].includes(actor.role))return reply(403);
-    if(!["selectRows","countRows","proposalPreview"].includes(query.action)){
+    if(!["selectRows","countRows","proposalPreview","siteVisitClientStatuses"].includes(query.action)){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
+    if(["siteVisitClientClaim","siteVisitClientCheck","siteVisitClientFinish","siteVisitClientStatuses"].includes(query.action))return reply(200,await clientSiteVisitDelivery(env.DB,query,actor));
     if(["siteVisitDeliveryClaim","siteVisitDeliveryFinish"].includes(query.action))return reply(200,await siteVisitDelivery(env.DB,query,actor));
     if(actor.role==="employee")return reply(200,await employeeSiteVisitQuery(env.DB,query,actor));
     const identity={role:actor.role,userId:actor.user_key};

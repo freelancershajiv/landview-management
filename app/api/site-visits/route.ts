@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
+import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
@@ -157,6 +158,10 @@ async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: 
   const employees = employeeIds.length ? await selectRows("employees", { select: "id,employee_code,name", inFilters: { id: employeeIds }, limit: 1000 }) : [];
 
   const clientOutbox = new Map<string, Row>();
+  if (access.all && process.env.VERCEL_ENV === "production" && rows.length) {
+    const data = await supabaseGateway("siteVisitClientStatuses",{visitIds:rows.map(row=>String(row.visit_code))});
+    for (const item of data) clientOutbox.set("client-site-visit:"+item.visit_code,item);
+  }
   if (access.all && process.env.VERCEL_ENV !== "production") {
     const keys = rows.map(row => `client-site-visit:${row.visit_code}`);
     // Query metadata only; do not load the base64 photo payloads.
@@ -206,7 +211,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       ...(roleOf(user) === "admin" || roleOf(user) === "manager" ? {
         WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
-        WhatsApp_Client_Status: clientSiteVisitDeliveryStatus(project, clientDelivery),
+        WhatsApp_Client_Status: !clientDelivery && Date.parse(row.created_at||"") < Date.parse("2026-12-16T06:46:57.288Z") ? "unverified" : clientSiteVisitDeliveryStatus(project, clientDelivery),
         WhatsApp_Client_Reason: clientDelivery?.last_error || row.whatsapp_client_queue_error || "",
         WhatsApp_Client_Sent_At: clientDelivery?.sent_at || "",
         WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
@@ -420,7 +425,8 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
-    const whatsAppPublish = await deliverSavedSiteVisit(visitCode);
+    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
+    const whatsAppPublish = {...groupResult,client};
 
     return ok({
       Visit_ID: visitCode,
@@ -442,8 +448,8 @@ export async function POST(request: NextRequest) {
       Location_Distance_M: locationDistanceM,
       Location_Accuracy_M: locationAccuracyM,
       WhatsApp_Publish_Status: whatsAppPublish.status,
-      WhatsApp_Client_Status: "unverified",
-      WhatsApp_Client_Reason: "",
+      WhatsApp_Client_Status: client.status,
+      WhatsApp_Client_Reason: client.reason || "",
       WhatsApp_Media_Count: whatsAppPublish.mediaCount || 0,
       WhatsApp_Publish_Reason: whatsAppPublish.reason || "",
     });
