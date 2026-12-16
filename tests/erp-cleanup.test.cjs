@@ -100,3 +100,6 @@ test("mobile header keeps Refresh and the quick action is the only New Project b
   assert.equal((quick.match(/href="\/admin\/projects\/new"/g) || []).length,1);
   assert.match(css,/\.lv-clean-head-actions a\[href="\/admin\/projects\/new"\]\s*\{\s*display: none !important/);
 });
+
+// Restored analytics checks run within the existing ERP-retirement quality gate.
+require("./visitor-analytics-restoration.test.cjs");
