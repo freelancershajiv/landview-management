@@ -1,0 +1,2 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+test("budget calculation and invalid inputs",async()=>{const {estimateBudget}=await import("../lib/public-budget.mjs");assert.deepEqual(estimateBudget(1000,2000,100000,10),{construction:2000000,extras:100000,contingency:210000,total:2310000});for(const args of [[0,2,0,0],[1,-2,0,0],[1,2,0,101],[Infinity,2,0,0],[1,2,NaN,0]])assert.equal(estimateBudget(...args),null);});
