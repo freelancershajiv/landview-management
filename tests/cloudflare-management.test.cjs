@@ -173,3 +173,22 @@ test("native PM snapshot rollout is explicitly gated and keeps legacy accounting
   assert.match(legacy,/snapshot\?\.ledger \?\? await selectRows/);
   assert.match(legacy,/const entries = calculate\(rows\)/);
 });
+
+test("PM parity reports only diagnostics and detects mismatch or concurrent changes",async()=>{
+ const {projectManagementParity}=await gateway;
+ for(const mode of ["match","mismatch","changed"]){
+  let batched=false, reads=0;
+  const db={prepare(sql){assert.match(sql,/^SELECT /);return {bind(...args){assert.equal(args[0],"fixture");return {async all(){reads++;return {success:true,results:[{id:mode==="changed"&&batched?"changed":"fixture"}]}}}}}},async batch(stmts){batched=true;assert.equal(stmts.length,6);return stmts.map(()=>({success:true,results:[{id:mode==="mismatch"?"different":"fixture"}]}))}};
+  const result=await projectManagementParity(db,{projectId:"fixture"},"admin");
+  assert.equal(reads,12);
+  assert.equal(result.stable,mode!=="changed");
+  assert.equal(result.match,mode==="match");
+  assert.deepEqual(Object.keys(result).sort(),["batchMs","checked","match","stable"]);
+  assert.equal(result.checked.length,6);
+ }
+});
+test("PM parity rejects unauthorized roles before any database read",async()=>{
+ const {projectManagementParity}=await gateway;
+ const db={prepare(){throw Error("unexpected database access")}};
+ for(const role of ["client","employee",null])await assert.rejects(projectManagementParity(db,{projectId:"fixture"},role),/Invalid operation/);
+});
