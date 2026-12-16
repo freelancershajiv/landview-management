@@ -23,7 +23,16 @@ test("management routes preserve host and method restrictions",async()=>{
   assert.equal(route("/api/site-visit-assignments","POST",true),"controller");
   assert.equal(route("/api/site-visits/media","GET",true),"controller");
   assert.equal(route("/api/admin/site-visits/media-queue","POST",true),"");
-  assert.equal(route("/api/admin/site-visits/retry-whatsapp","POST",true),"");
+  // Restored admin retry is intentionally POST-only on the management host.
+  const retry="/api/admin/site-visits/retry-whatsapp";
+  for(const method of ["GET","HEAD","POST","PUT","PATCH","DELETE"]){
+    assert.equal(route(retry,method,true),method==="POST"?"controller":"");
+    assert.equal(route(retry,method,false),"");
+  }
+  const retryController=read("app"+retry+"/route.ts");
+  assert.match(retryController,/requireLocalSession\(request\)/);
+  assert.match(retryController,/roleOf\(user\)!=="admin"/);
+  assert.match(retryController,/origin!==request\.nextUrl\.origin/);
   for(const suffix of ["convert-proposal","convert-project"]){
     const path="/api/admin/website-leads/"+suffix;
     for(const method of ["GET","POST","PUT","DELETE","PATCH"]){
