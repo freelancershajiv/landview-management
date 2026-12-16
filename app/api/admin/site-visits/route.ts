@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 type Row = Record<string, any>;
 type PreparedImage = { mime: string; base64: string; size: number; name: string };
@@ -234,7 +236,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved.length || saved[0].visit_code !== visitCode) throw new Error("Site Visit save could not be confirmed. Refresh the register before retrying.");
-    const whatsAppPublish = { status: "skipped", reason: "Automatic WhatsApp delivery requires the migrated employee delivery service.", client: { status: "unverified", reason: "" }, mediaCount: 0 };
+    const whatsAppPublish = await deliverSavedSiteVisit(visitCode);
 
     return ok({
       Visit_ID: visitCode,

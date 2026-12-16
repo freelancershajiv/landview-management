@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { selectRows } from "@/lib/supabase-data";
-import { publishSiteVisitToWhatsApp } from "@/lib/whatsapp-site-visits";
-import { originalPhotos } from "@/lib/site-visit-whatsapp-media";
+import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 type Row = Record<string, any>;
 
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const internal = internalAuthorized(request);
+  const internal = false; // Retired background retry endpoint cannot bypass the current session.
   if (!internal && !sameOrigin(request)) return response({ success: false, error: "Invalid request origin." }, 403);
 
   try {
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     const visit = (await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 }))[0];
     if (!visit) return response({ success: false, error: "Site Visit not found." }, 404);
 
-    const project = (await selectRows("projects", { filters: { id: visit.project_id }, limit: 1 }))[0];
+    const project = (await selectRows("projects", { filters: { id: visit.project_id }, limit: 5000 })).find(row=>row.id===visit.project_id);
     const attributedEmployee = visit.employee_id
       ? (await selectRows("employees", { filters: { id: visit.employee_id }, limit: 1 }))[0]
       : null;
@@ -116,36 +116,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (["sending","review"].includes(String(visit.whatsapp_publish_status))) return response({ success: false, error: "Delivery is in progress or requires review; retry is blocked." }, 409);
-    const mediaItems = await originalPhotos(visit);
-    const firstVisit = mediaItems.find((item) => item.kind === "visit") || null;
-    const firstProblem = mediaItems.find((item) => item.kind === "problem") || null;
-
-    const result = await publishSiteVisitToWhatsApp({
-      visitId: clean(visit.visit_code, 120),
-      projectId: clean(project.project_code, 80),
-      projectName: clean(project.project_name || project.client_name_snapshot, 220),
-      projectLocation: clean(project.location, 300),
-      employeeId: clean(attributedEmployee?.employee_code, 120),
-      employeeName: clean(attributedEmployee?.name || visit.visited_by, 200),
-      senderEmployeeId: clean(senderEmployee.employee_code, 120),
-      visitDate: clean(visit.visit_date, 40),
-      purpose: clean(visit.visit_purpose || visit.purpose, 500),
-      problemDetails: clean(visit.observations, 1000),
-      actionRequired: clean(visit.action_required, 1000),
-      notes: clean(visit.notes, 1000),
-      locationLatitude: Number.isFinite(Number(visit.location_latitude)) ? Number(visit.location_latitude) : null,
-      locationLongitude: Number.isFinite(Number(visit.location_longitude)) ? Number(visit.location_longitude) : null,
-      locationAccuracyM: Number.isFinite(Number(visit.location_accuracy_m)) ? Number(visit.location_accuracy_m) : null,
-      locationDistanceM: Number.isFinite(Number(visit.location_distance_m)) ? Number(visit.location_distance_m) : null,
-      locationVerificationStatus: clean(visit.location_verification_status, 80),
-      visitPhotoUrl: clean(visit.visit_photo_drive_url, 1000),
-      problemPhotoUrl: clean(visit.problem_photo_drive_url, 1000),
-      visitPhotoBase64: firstVisit?.base64,
-      visitPhotoMimeType: firstVisit?.mimeType,
-      problemPhotoBase64: firstProblem?.base64,
-      problemPhotoMimeType: firstProblem?.mimeType,
-      mediaItems,
-    }, { retryClient: true });
+    const result = await deliverSavedSiteVisit(visitId);
 
     const refreshed = (await selectRows("site_visits", { filters: { visit_code: visitId }, limit: 1 }))[0] || visit;
     return response({

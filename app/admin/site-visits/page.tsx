@@ -14,7 +14,7 @@ export default async function SiteVisitsPage(){
     </div>
     {session.role==="admin"&&<Link href="/admin/whatsapp">Send a site visit update via WhatsApp</Link>}
     <SiteVisitMediaQueue canRetry={false} />
-    <SiteVisitsAdmin canDelete={false} canRetry={false} />
+    <SiteVisitsAdmin canDelete={false} canRetry={session.role==="admin"} />
 
     <style>{`
       .site-visits-page{display:grid;gap:16px;min-width:0}

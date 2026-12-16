@@ -172,7 +172,7 @@ export default function AdminSiteVisitEntry() {
     {offline && <div className="ase-error" role="status">Offline — reconnect before submitting. Your selected photos and notes are still here.</div>}
 
     {open && <form className="ase-form" onSubmit={submit} aria-busy={saving}>
-      <div className="ase-info"><strong>MANAGEMENT ENTRY</strong> · GPS is not required. Select the responsible employee. WhatsApp delivery is currently unavailable; the visit will be saved without sending a message.</div>
+      <div className="ase-info"><strong>MANAGEMENT ENTRY</strong> · GPS is not required. Select the responsible employee. The visit will be saved first, then the selected employee’s verified WhatsApp account will send the site visit update.</div>
       <label className="ase-field"><span>PROJECT</span><select value={form.projectId} onChange={(event) => setForm((value) => ({ ...value, projectId: event.target.value }))} disabled={loading}><option value="">{loading ? "Loading projects…" : "Select project"}</option>{projects.map((project) => <option key={project.Project_ID} value={project.Project_ID}>{project.Project_ID} · {project.Project_Name || project.Client_Name || "Project"}</option>)}</select></label>
       <label className="ase-field"><span>ISSUE AS</span><select value={form.employeeId} onChange={(event) => setForm((value) => ({ ...value, employeeId: event.target.value }))} disabled={loading}><option value="">Select responsible employee</option>{employees.map((employee) => <option key={employee.Employee_ID} value={employee.Employee_ID}>{employee.Employee_ID} · {employee.Employee_Name || "Employee"}</option>)}</select></label>
 

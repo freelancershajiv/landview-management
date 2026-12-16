@@ -8,7 +8,7 @@ export async function employeeSiteVisitQuery(db,q,actor){
   check(actor?.role==="employee"&&typeof actor.employee_code==="string"&&actor.employee_code.length>0);
   check(q&&["selectRows","insertRows"].includes(q.action));
   check(["employees","projects","site_visits"].includes(q.table));
-  const employee=await first(db,"SELECT id,employee_code,name,status FROM employees WHERE employee_code=? AND lower(trim(status))='active'",actor.employee_code);
+  const employee=await first(db,"SELECT id,employee_code,name,status,phone_number FROM employees WHERE employee_code=? AND lower(trim(status))='active'",actor.employee_code);
   check(employee);
   if(q.action==="selectRows"){
     const limit=Math.min(5000,Math.max(1,Number.isSafeInteger(q.limit)?q.limit:250));

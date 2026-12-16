@@ -387,7 +387,7 @@ export default function EmployeeSiteVisitCenter() {
         <div className="sv-list">
           {visits.slice(0, 12).map((visit, index) => {
             const waStatus = String(visit.WhatsApp_Publish_Status || "").toLowerCase();
-            const waLabel = waStatus === "sent" ? "WhatsApp · SENT" : waStatus === "failed" ? "WhatsApp · FAILED" : waStatus === "skipped" ? "WhatsApp · NOT SENT" : waStatus === "queued" ? "WhatsApp · QUEUED" : "";
+            const waLabel = waStatus === "sent" ? "WhatsApp · SENT" : waStatus === "failed" ? "WhatsApp · FAILED" : waStatus === "skipped" ? "WhatsApp · NOT SENT" : waStatus === "queued" ? "WhatsApp · QUEUED" : waStatus === "sending" ? "WhatsApp · SENDING" : waStatus === "review" ? "WhatsApp · REVIEW REQUIRED" : "";
             return <article className="sv-row" key={visit.Visit_ID || index}>
               <div>
                 <strong>{visit.Project_ID} · {visit.Purpose || "Site Visit"}</strong>
@@ -401,7 +401,7 @@ export default function EmployeeSiteVisitCenter() {
               <div className="sv-row-side">
                 <span className="sv-status">{visit.Status || "Completed"}</span>
                 {waLabel && <span className={`sv-wa ${waStatus}`}>{waLabel}</span>}
-                {waStatus === "failed" && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
+                {["failed","skipped"].includes(waStatus) && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
                 {waStatus && waStatus !== "sent" && visit.WhatsApp_Publish_Reason && <small className="sv-wa-reason">{visit.WhatsApp_Publish_Reason}</small>}
               </div>
             </article>;
