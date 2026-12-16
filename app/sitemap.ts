@@ -20,6 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/guides/building-design-feni`, changeFrequency: "monthly", priority: 0.75 },
     { url: `${baseUrl}/services`, changeFrequency: "monthly", priority: 0.9 },
     ...serviceEntries,
+    ...["/guides/budget-planner","/bn/guides/budget-planner"].map(path=>({url:baseUrl+path,changeFrequency:"monthly" as const,priority:0.8})),
     ...(["en", "bn"] as const).flatMap(locale => [knowledgePath(undefined, locale), ...knowledgeArticles.map(article => knowledgePath(article.slug, locale))].map(path => ({url: `${baseUrl}${path}`, changeFrequency: "monthly" as const, priority: 0.75}))),
     { url: `${baseUrl}/contact`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${baseUrl}/accreditations`, changeFrequency: "monthly", priority: 0.7 },
