@@ -84,10 +84,13 @@ test("project billing routes preserve exact allocations and show collectible due
   assert.equal(invoice.totals.paid, 10_000);
   assert.equal(invoice.client.status, "Settled");
 
-  const legacyRequest = new NextRequest(url(`/api/landview?action=getProjectBilling&Project_ID=${projectId}`));
-  const target = proxy(legacyRequest).headers.get("x-middleware-rewrite");
-  assert.equal(new URL(target).pathname, "/api/project-billing");
-  const summary = await GET(new NextRequest(target));
+  // Current D1 routing no longer rewrites the legacy controller to this route.
+  // Verify the canonical summary explicitly and keep the proxy authentication checks.
+  const legacyRequest = new NextRequest(url(`/api/landview?action=getProjectBilling&Project_ID=${projectId}`), {headers:{host:"app.landview.com.bd"}});
+  assert.equal(proxy(legacyRequest).status, 401);
+  const summaryUrl = url(`/api/project-billing?fileId=${projectId}&response=summary`);
+  assert.equal(proxy(new NextRequest(summaryUrl,{headers:{host:"app.landview.com.bd"}})).status,401);
+  const summary = await GET(new NextRequest(summaryUrl));
   assert.equal(summary.status, 200);
   const { data: legacy } = await summary.json();
   assert.equal(legacy.totalBill, 18_000);
