@@ -36,3 +36,24 @@ test('capability enumeration cannot mutate authorization policy',()=>{
  assert.equal(hasCapability('client','security.manage'),false);
  assert.deepEqual(capabilitiesForRole('unknown'),[]);
 });
+
+test('legacy financial reads reject unauthorized roles before database access', async()=>{
+ const src=fs.readFileSync(path.join(__dirname,'../lib/supabase-data.ts'),'utf8');
+ const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={}; let calls=0;
+ const deps={"@/lib/d1-management":{managementData:async()=>{calls++;throw Error("database sentinel")}},"@/lib/billing-payment-policy":{},"@/lib/role-permissions":{}};
+ new Function("exports","require",out)(exports,name=>{if(!(name in deps))throw Error(name);return deps[name]});
+ const actions=["getBillingDashboard","getBillingBook","getProjectBilling","getBillingRecords","getPayments","getInvoices"];
+ for(const action of actions){
+  for(const role of ["employee","unknown",""]){
+   await assert.rejects(exports.handleLandviewDataAction(action,{projectId:"LV-002"},{role}),/Access denied for billing/);
+  }
+  await assert.rejects(exports.handleLandviewDataAction(action,{projectId:"LV-002"},{role:"client",projectIds:"LV-001"}),/Access denied for billing/);
+  await assert.rejects(exports.handleLandviewDataAction(action,{}, {role:"client",projectIds:"LV-001"}),/Access denied for billing/);
+ }
+ assert.equal(calls,0);
+ for(const action of actions.slice(2)){
+  await assert.rejects(exports.handleLandviewDataAction(action,{Project_ID:"LV-001"},{role:"client",projectIds:"LV-001"}),/database sentinel/);
+ }
+ assert.ok(calls>0);
+});
