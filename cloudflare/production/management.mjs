@@ -1,4 +1,5 @@
 import {schema} from "./management-schema.mjs";
+import {employeeSiteVisitQuery} from "./employee-site-visits.mjs";
 import {ProposalTransactionError,previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
 
 // Only signed, same-service calls with a current management session reach these queries.
@@ -161,11 +162,12 @@ export default {async fetch(req,env){
     const {token,query}=JSON.parse(body);
     if(!/^lvca_[0-9a-f]{64}$/.test(token))return reply(401);
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
-    const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
-    if(!actor||!["admin","manager"].includes(actor.role))return reply(403);
+    const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key,c.employee_code FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
+    if(!actor||!["admin","manager","employee"].includes(actor.role))return reply(403);
     if(!["selectRows","countRows","proposalPreview"].includes(query.action)){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
+    if(actor.role==="employee")return reply(200,await employeeSiteVisitQuery(env.DB,query,actor));
     const identity={role:actor.role,userId:actor.user_key};
     // Explicit, signed domain commands; generic table gateway still cannot write financial tables.
     switch(query.action){

@@ -67,7 +67,7 @@ export async function POST(r:NextRequest){
   if(action==="clientLogin")return session(await d1(action,{projectId:input.projectId,mobile:input.mobile}));
   if(action==="refresh")return refreshToken?session(await d1(action,{refreshToken})):fail("Sign in again.",401);
   if(action==="logout"){await d1(action,{refreshToken,accessToken});return clear(reply({success:true}));}
-  if(action==="changePassword"){await d1(action,{userId:input.userId,password:input.password,newPassword:input.newPassword});return clear(reply({success:true}));}
+  if(action==="changePassword"){try{await d1(action,{userId:input.userId,password:input.password,newPassword:input.newPassword});return clear(reply({success:true}));}catch(e){if((e as {status?:number})?.status===403)return fail("Employee passwords are managed by your administrator.",403);throw e;}}
   if(!accessToken)return fail("Sign in again.",401);
   if(action==="whatsapp"){
    const {user}=await d1("getUser",{accessToken});

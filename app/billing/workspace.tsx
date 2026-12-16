@@ -41,6 +41,7 @@ function Login({load,live}:{load:()=>Promise<void>,live:boolean}){
  <nav>{["staff","client"].map(m=><button key={m} onClick={()=>switchTo(m)} aria-pressed={mode===m}>{m==="client"?"Client":"Staff"}</button>)}</nav>
  {!live&&<p>Preview only. Use the live website to sign in.</p>}
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {mode==="change"&&<p>Employee passwords are managed by your administrator.</p>}
  <form key={mode} onSubmit={submit}><fieldset disabled={!live||busy}>
  {mode==="client"?<><label>File ID<input name="projectId" required placeholder="LV-000" autoComplete="username"/></label><label>Registered mobile number<input name="mobile" required type="tel" autoComplete="tel"/></label></>:<>
  <label>User ID<input required autoComplete="username" name="userId"/></label>
@@ -48,7 +49,7 @@ function Login({load,live}:{load:()=>Promise<void>,live:boolean}){
  {mode==="change"&&<><label>New password (12 characters or more)<input name="newPassword" type="password" minLength={12} autoComplete="new-password" required/></label><label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" required/></label></>}</>}
  <button className="lvb-main" type="submit">{busy?"Checking…":mode==="change"?"Update password":"Sign in"}</button>
  </fieldset></form>
- {mode!=="client"&&<button className="lvb-link" onClick={()=>switchTo(mode==="change"?"staff":"change")}>{mode==="change"?"Back to sign-in":"Change password"}</button>}
+ {mode!=="client"&&<button className="lvb-link" onClick={()=>switchTo(mode==="change"?"staff":"change")}>{mode==="change"?"Back to sign-in":"Administrator / manager password change"}</button>}
  </section></main>;
 }
 function Receipts({rows}:{rows:Row[]}){

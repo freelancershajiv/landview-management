@@ -190,7 +190,7 @@ export default function EmployeeSiteVisitCenter() {
       });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json?.success) throw new Error(String(json?.error || "WhatsApp retry failed."));
-      setNotice("Site Visit " + visitId + " · WhatsApp SENT successfully.");
+      setNotice("Site Visit " + visitId + " · WhatsApp delivery status updated.");
       await load();
     } catch (e: any) {
       setError("Site Visit remains saved. WhatsApp retry failed: " + (e?.message || "Unknown error."));
@@ -393,7 +393,7 @@ export default function EmployeeSiteVisitCenter() {
               <div className="sv-row-side">
                 <span className="sv-status">{visit.Status || "Completed"}</span>
                 {waLabel && <span className={`sv-wa ${waStatus}`}>{waLabel}</span>}
-                {waStatus && waStatus !== "sent" && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
+                {waStatus === "failed" && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
                 {waStatus && waStatus !== "sent" && visit.WhatsApp_Publish_Reason && <small className="sv-wa-reason">{visit.WhatsApp_Publish_Reason}</small>}
               </div>
             </article>;
