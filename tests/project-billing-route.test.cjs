@@ -58,7 +58,10 @@ test("project billing routes preserve exact allocations and show collectible due
     "@/lib/invoice-allocation-assessment": loadTs("lib/invoice-allocation-assessment.ts"),
     "@/lib/invoice-project-details": loadTs("lib/invoice-project-details.ts"),
   });
-  const { proxy } = loadTs("proxy.ts");
+  const { proxy } = loadTs("proxy.ts", {
+    "@/lib/management-routing.mjs": await import("../lib/management-routing.mjs"),
+    "@/lib/d1-routing.mjs": await import("../lib/d1-routing.mjs"),
+  });
   const url = (path) => `https://app.landview.com.bd${path}`;
   const directRequest = new NextRequest(url(`/api/project-billing?fileId=${projectId}`));
   assert.equal(proxy(directRequest).headers.get("x-middleware-rewrite"), null);
