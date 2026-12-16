@@ -35,3 +35,10 @@ export async function projectManagementSnapshot(projectId: string) {
   if (!data || !["ledger","transactions","expenses","summary","contracts","bills"].every(key=>Array.isArray(data[key]))) throw Error("Could not load the project management snapshot.");
   return data;
 }
+
+// Run a read-only comparison within the existing authenticated management request.
+// Never return financial rows or hashes to the browser or write them to logs.
+export async function verifyProjectManagementSnapshot(projectId: string) {
+  if (process.env.VERCEL_ENV !== "production" || (await headers()).get("x-landview-management") !== "1") throw Error("Verification requires the production management session.");
+  return managementData("projectManagementParity", {input:{projectId}});
+}
