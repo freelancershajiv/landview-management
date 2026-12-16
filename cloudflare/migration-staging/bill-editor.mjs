@@ -47,7 +47,15 @@ export async function buildBillEdit(input,ctx,actor,now=new Date()){
   net=decimal(gross-discount);status=input.kind==="draft_issue"||input.kind==="create"&&n.status==="Issued"?(gross===discount?"ADJUSTED":"ISSUED"):"DRAFT";
   if(input.kind==="create"&&!["Draft","Issued"].includes(n.status))throw Error("Choose draft or issued.");
   values={category,service,notes,date,rate:decimal(rate),quantity:decimal(qty),gross:decimal(gross),discount:decimal(discount)};
-  const desc="["+category+"] "+service,canonical=input.kind==="draft_issue"?item.service_name:n.smartService===true?service:serviceName(service,category),serviceKey=input.kind==="draft_issue"?item.service_key:canonical.toLowerCase().replace(/\s*&\s*/g,"-and-").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const desc="["+category+"] "+service,canonical=input.kind==="draft_issue"?item.service_name:n.smartService===true?service:serviceName(service,category);
+  let serviceKey=input.kind==="draft_issue"?item.service_key:canonical.toLowerCase().replace(/\s*&\s*/g,"-and-").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  // Preserve existing ASCII keys; a custom name in Bangla or another script may have no ASCII slug.
+  // A stable digest avoids empty keys and does not replace the customer-facing service name.
+  if(!serviceKey&&input.kind!=="draft_issue"){
+   const normalized=canonical.normalize("NFC").toLowerCase();
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized));
+   serviceKey="custom-"+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
+  }
   if(!serviceKey)throw Error("Invalid service key.");
   const billStatus=status==="DRAFT"?"Draft":"Issued";
   if(input.kind==="create"){
