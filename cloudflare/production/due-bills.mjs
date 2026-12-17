@@ -5,7 +5,20 @@ const categories=[["engineering","Engineering Bill"],["other","Other Services Bi
 const uid=v=>typeof v==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 const cents=n=>BigInt(Math.round(n*100));
 const sum=lines=>lines.reduce((a,l)=>a+paisa(l.amount),0n);
-export const dueReference=id=>"DUE-"+id.toUpperCase();
+// Customer-facing number only: UUIDs remain the permanent document/payment/QR keys.
+export function dueReference(projectCode,ordinal){
+ if(!/^LV-\d{1,10}$/.test(projectCode)||!Number.isSafeInteger(ordinal)||ordinal<1)throw Error("Invalid Due Bill reference.");
+ return "INV-"+projectCode+"-DUE"+(ordinal===1?"":"-R"+String(ordinal).padStart(2,"0"));
+}
+// Documents are append-only. Order historical issues deterministically, including
+// legacy same-timestamp rows. New issues must sort strictly after all older ones.
+const dueOrdinal="(SELECT COUNT(*) FROM due_bill_documents h WHERE h.project_id=d.project_id AND (h.issued_at<d.issued_at OR (h.issued_at=d.issued_at AND h.id<=d.id)))";
+export async function dueReceiptReference(q,receiptId){
+ const [link]=await q({sql:"SELECT p.project_code,"+dueOrdinal+" AS ordinal FROM due_bill_documents d JOIN projects p ON p.id=d.project_id JOIN due_bill_payments l ON l.due_bill_id=d.id JOIN payment_receipts r ON r.payment_id=l.payment_id WHERE r.id=? LIMIT 2",params:[receiptId]});
+ if(link.results.length>1)throw Error("Ambiguous Due Bill receipt.");
+ const row=link.results[0];
+ return row?dueReference(row.project_code,row.ordinal):null;
+}
 const guard=(condition,params)=>({sql:"INSERT INTO migration_rehearsal_guard(stage,ok) SELECT 'assert',CASE WHEN ("+condition+") THEN 1 ELSE 0 END",params});
 // Display-only metadata; never used for payment calculations.
 const description=(bill,item)=>String(bill.description||item.description||item.service_name||"").replace(/^\[[^\]]+\]\s*/,"").trim()||item.service_name;
@@ -30,7 +43,7 @@ export async function projectContext(q,code){
 }
 export async function loadDueBill(q,{id,projectId}){
  if(id!==undefined&&!uid(id))throw Error("Invalid due bill.");
- const [r]=await q({sql:"SELECT d.*,p.project_code,p.project_name FROM due_bill_documents d JOIN projects p ON p.id=d.project_id WHERE "+(id!==undefined?"d.id=?":"d.project_id=? AND d.superseded_at IS NULL")+" LIMIT 2",params:[id??projectId]});
+ const [r]=await q({sql:"SELECT d.*,p.project_code,p.project_name,"+dueOrdinal+" AS ordinal FROM due_bill_documents d JOIN projects p ON p.id=d.project_id WHERE "+(id!==undefined?"d.id=?":"d.project_id=? AND d.superseded_at IS NULL")+" LIMIT 2",params:[id??projectId]});
  if(r.results.length!==1)return null;
  const row=r.results[0],lines=JSON.parse(row.lines);
  if(!Array.isArray(lines)||!lines.length||lines.length>90||new Set(lines.map(l=>l.billId)).size!==lines.length||lines.some(l=>paisa(l.amount)<=0n))throw Error("Invalid due bill lines.");
@@ -63,7 +76,7 @@ export async function loadDueBill(q,{id,projectId}){
  }
  const detailed=lines.map(l=>{const paid=paidByBill.get(l.billId)||0n,remaining=paisa(l.amount)-paid;if(remaining<0n)throw Error("Due bill overpayment.");const r=source.get(l.billId+"|"+l.invoiceCode);const metadata=l.detailVersion!==1&&r&&r.category===l.category?{...details(r,{description:r.item_description,service_name:r.service_name,discount_amount:r.discount_amount}),service:l.service===r.service_name?description(r,{description:r.item_description,service_name:r.service_name}):l.service,legacyDetails:true}:{};return {...l,...metadata,paid:decimal(paid),remaining:decimal(remaining)};});
  const amount=sum(lines),paid=history.reduce((s,p)=>s+paisa(p.amount),0n);
- return {id:row.id,projectId:row.project_id,projectCode:row.project_code,projectName:row.project_name,reference:dueReference(row.id),issuedAt:row.issued_at,superseded:!!row.superseded_at,lines:detailed,payments:history,amount:decimal(amount),paid:decimal(paid),remaining:decimal(amount-paid)};
+ return {id:row.id,projectId:row.project_id,projectCode:row.project_code,projectName:row.project_name,reference:dueReference(row.project_code,row.ordinal),issuedAt:row.issued_at,superseded:!!row.superseded_at,lines:detailed,payments:history,amount:decimal(amount),paid:decimal(paid),remaining:decimal(amount-paid)};
 }
 export function dueMatchesCurrent(doc,ctx){
  if(doc.superseded||doc.projectId!==ctx.project.id)return false;
@@ -76,9 +89,11 @@ export async function issueDueBill(q,code,actor){
  if(existing&&dueMatchesCurrent(existing,ctx))return existing;
  const lines=collectibleLines(ctx);
  if(!lines.length)throw Error("No outstanding services.");
- const id=crypto.randomUUID(),now=new Date().toISOString();
+ const id=crypto.randomUUID();
+ // Keep sequential display numbers stable even if two issues share a clock tick.
+ const now=new Date(Math.max(Date.now(),existing?Date.parse(existing.issuedAt)+1:0)).toISOString();
  await q({batch:[
-  guard("EXISTS(SELECT 1 FROM billing_data_revision WHERE id=1 AND revision=?) AND (SELECT id FROM due_bill_documents WHERE project_id=? AND superseded_at IS NULL) IS ?",[ctx.revision,ctx.project.id,existing?.id??null]),
+  guard("EXISTS(SELECT 1 FROM billing_data_revision WHERE id=1 AND revision=?) AND (SELECT id FROM due_bill_documents WHERE project_id=? AND superseded_at IS NULL) IS ? AND NOT EXISTS(SELECT 1 FROM due_bill_documents WHERE project_id=? AND issued_at>=?)",[ctx.revision,ctx.project.id,existing?.id??null,ctx.project.id,now]),
   {sql:"UPDATE due_bill_documents SET superseded_at=? WHERE project_id=? AND superseded_at IS NULL",params:[now,ctx.project.id]},
   {sql:"INSERT INTO due_bill_documents(id,project_id,issued_at,issued_by,lines) VALUES(?,?,?,?,?)",params:[id,ctx.project.id,now,actor.userId,JSON.stringify(lines)]},
   {sql:"DELETE FROM migration_rehearsal_guard WHERE stage='assert'"}
