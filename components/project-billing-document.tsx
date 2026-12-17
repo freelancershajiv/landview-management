@@ -263,9 +263,9 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
     const netBilled = Math.max(0, Number(category.gross || 0) - Number(category.discount || 0));
     const showDiscount = hasInvoiceDiscount(category);
     return <div className={styles.tableWrap}>
-      <table className={styles.billTable}>
+      <table className={styles.billTable} data-invoice-layout={showDiscount?"engineering-discount":"engineering"}>
         <thead><tr>
-          <th>SL.</th><th>Description</th><th>Bill Amount (BDT)</th>
+          <th>SL</th><th>DESCRIPTION</th><th>Amount (BDT)</th>
           {showDiscount && <th><span style={{ display:"block", margin:"-10px", padding:"10px", background:"#eaf5e7", color:"#206c08", textAlign:"center" }}>Discount (BDT)</span></th>}
           {showDiscount && <th>Net Amount (BDT)</th>}
         </tr></thead>
@@ -291,11 +291,11 @@ export default function ProjectBillingDocument({ result, verificationUrl = "", v
   const renderStandardBill = (category: SheetInvoices["invoices"][number]) => {
     const items = sortServicesByStandardOrder(category.items);
     if (!items.length) return <p className={styles.empty}>No bill records.</p>;
-    return <div className={styles.tableWrap}><table className={styles.billTable}>
-      <thead><tr><th>SL.</th><th>Description</th><th>{result.document?.kind === "due" ? "Original rate (BDT)" : "Rate (BDT)"}</th><th>{result.document?.kind === "due" ? "Original qty" : "Qty"}</th><th>Amount (BDT)</th></tr></thead>
+    return <div className={styles.tableWrap}><table className={styles.billTable} data-invoice-layout="standard">
+      <thead><tr><th>SL</th><th>DESCRIPTION</th><th>{result.document?.kind === "due" ? "Original Quantity" : "Quantity"}</th><th>{result.document?.kind === "due" ? "Original Rate" : "Rate"}</th><th>Amount (BDT)</th></tr></thead>
       <tbody>{items.map((item,index)=>{ return <tr key={`${item.service}-${index}`}>
         <td>{index+1}</td><td>{standardServiceLabel(item.service)||item.service||"—"}</td>
-        <td>{String(item.price ?? "").trim() || "—"}</td><td>{String(item.quantity ?? "").trim() || "—"}</td>
+        <td>{String(item.quantity ?? "").trim() || "—"}</td><td>{String(item.price ?? "").trim().replace(/BDT|Tk\.?|৳/gi,"").trim() || "—"}</td>
         <td className={styles.moneyCell}>{amountText(item.amount)}</td>
       </tr>; })}</tbody>
     </table></div>;
