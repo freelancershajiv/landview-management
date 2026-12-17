@@ -235,7 +235,8 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           const open = expanded[code] ?? (index === 0 || Boolean(search.trim()));
           const documents = "/admin/billing/invoices?fileId=" + encodeURIComponent(code);
           const projectRows=allForPage.get(code)||[];
-          const receipts=preview?.live&&preview.documents?(serverPaged?report.receipts:preview.receipts)?.filter(r=>r.projectCode===code):undefined;
+          const receiptSource=serverPaged?report:preview;
+          const receipts=preview?.live&&preview.documents?receiptSource?.receipts?.filter(r=>r.projectCode===code):undefined;
           const reminder = rows.find(row => row.reminderEligible);
           return <section className="ic-project" key={code}>
             <div className="ic-project-head">
