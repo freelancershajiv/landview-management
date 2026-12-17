@@ -46,7 +46,7 @@ function csvExport(rows: InvoiceRow[]) {
   URL.revokeObjectURL(url);
 }
 
-type Preview = {scoped?:boolean;receipts?:{receiptId:string;receiptCode:string;paymentDate:string;projectCode:string;amount:number}[];live?:boolean;documents?:boolean;report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
+type Preview = {editable?:boolean;scoped?:boolean;receipts?:{receiptId:string;receiptCode:string;paymentDate:string;projectCode:string;amount:number}[];live?:boolean;documents?:boolean;report:InvoiceCenterReport;loading:boolean;onRefresh:()=>void};
 export default function InvoiceCenterPage({preview}:{preview?:Preview}={}) {
   return <Suspense fallback={<p role="status">Loading Invoice Center…</p>}><InvoiceCenter preview={preview}/></Suspense>;
 }
@@ -242,7 +242,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
                   <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
                   <td data-mobile-label="Paid">{money(row.allocated)}</td>
                   <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
-                  <td data-mobile-label="Action">{preview?(preview.live&&(!preview.documents||row.status==="review")?<span>{row.status==="review"?"Review required":"View only"}</span>:<a target="_blank" rel="noopener noreferrer" href={(preview.live?"/api/d1/document":"/api/cloudflare-auth-preview/official-document")+"?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>{preview.live?"Open invoice":"Document preview"}</a>):row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}</td>
+                  <td data-mobile-label="Action">{preview?(preview.live&&(!preview.documents||row.status==="review")?<span>{row.status==="review"?"Review required":"View only"}</span>:<a target="_blank" rel="noopener noreferrer" href={(preview.live?"/api/d1/document":"/api/cloudflare-auth-preview/official-document")+"?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>{preview.live?"Open invoice":"Document preview"}</a>):row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}{preview?.live&&preview.editable&&row.status==="issued"&&row.billCode&&<Link className="ic-due-action" style={{display:"inline-block",marginTop:6}} href={"/admin/finance/full-bill-editor?fileId="+encodeURIComponent(row.projectCode)+"&billCode="+encodeURIComponent(row.billCode)}>Edit Bill</Link>}{preview?.live&&preview.editable&&row.status!=="issued"&&<small>Financial history protected</small>}</td>
                 </tr>)}</tbody>
               </table></div>
               <p className="ic-relief">Advances applied {money(project.advancesApplied)} · Write-offs {money(project.writeoffTotal)}</p>
