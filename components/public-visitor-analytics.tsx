@@ -76,8 +76,10 @@ function record(event: AnalyticsEvent) {
   void fetch("/api/public/visitor-analytics", {
     method: "POST", headers: {"content-type":"application/json"},
     body: JSON.stringify({event, path, source: trafficSource()}),
-    credentials: "omit", keepalive: true, cache: "no-store"
-  }).catch(() => {});
+    credentials: "omit", keepalive: true, cache: "no-store", referrerPolicy: "same-origin"
+  }).then(response => {
+    if (!response.ok) console.warn("[visitor-analytics] Event delivery failed", response.status);
+  }).catch(() => { console.warn("[visitor-analytics] Event delivery unavailable"); });
 }
 export default function PublicVisitorAnalytics() {
   const pathname = usePathname();
@@ -89,9 +91,9 @@ export default function PublicVisitorAnalytics() {
     function emit(name: string) {
       if (sent.has(name) || !permitted()) return;
       sent.add(name);
-      track(name);
       const events: Record<string, AnalyticsEvent> = {"Contact phone click":"phone","Contact email click":"email","WhatsApp inquiry click":"whatsapp","Scrolled 50 percent":"scroll50","Scrolled 90 percent":"scroll90","Page open 30 seconds":"engaged30"};
       if (events[name]) record(events[name]);
+      try { track(name); } catch { /* independent Vercel analytics must not block first-party recording */ }
     }
     function click(e: MouseEvent) {
       if (!permitted() || !(e.target instanceof Element)) return;
