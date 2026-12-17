@@ -1,6 +1,6 @@
 "use client";
 
-import { documentA4Css, documentMeta, type DocumentField } from "@/lib/document-a4";
+import { documentA4Css, documentMeta, invoiceHeaderFields } from "@/lib/document-a4";
 
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
@@ -191,10 +191,8 @@ export default function ProjectBillingDocumentRevamp({
   const activeCategories = displayBilling.invoices.filter(hasBillingData);
   const printCategories = activeCategories.length ? activeCategories : displayBilling.invoices.slice(0, 1);
   const totalPages = printCategories.length;
-  const fields: DocumentField[] = [["Owner", result.client.name || "—"], ["File ID", result.client.fileId || result.id || "—"], ["Issue date", String(issueDate || "—")], ["Project type", result.client.type || "—"], ["Address", result.client.address || "—"], ["Floor / Story", result.client.floor || "—"], ["Land area", result.client.area || "—"], ["Status", projectStatus]];
-  if (result.client.phone) fields.push(["Contact No",result.client.phone]);
-  if (result.client.referredBy) fields.push(["Referred By",result.client.referredBy]);
-  if (result.client.refContact) fields.push(["Ref. Contact",result.client.refContact]);
+  const fields = invoiceHeaderFields({invoiceId:statementRef,issueDate,owner:result.client.name,fileId:result.client.fileId||result.id,phone:result.client.phone,projectType:result.client.type,referredBy:result.client.referredBy,floors:result.client.floor,refContact:result.client.refContact,area:result.client.area,address:result.client.address,status:projectStatus});
+  if (proposalDocument || result.document?.kind !== "single") fields[0] = [proposalDocument ? "Proposal ID" : "Statement Ref",statementRef];
 
   return (
     <div className={`lvInvoiceRevampRoot${designSample ? " lv-a4-sample-root" : ""}`} data-billing-id={result.id} data-document-kind={dueOnly ? "due" : result.document?.kind || "project"} data-document-template="a4-v10.3">

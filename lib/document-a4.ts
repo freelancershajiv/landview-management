@@ -8,6 +8,23 @@ export function escapeDocumentText(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] ?? c));
 }
 export type DocumentField = readonly [string, string];
+export type InvoiceHeaderValues = {
+  invoiceId?: unknown; issueDate?: unknown; owner?: unknown; fileId?: unknown;
+  phone?: unknown; projectType?: unknown; referredBy?: unknown; floors?: unknown;
+  refContact?: unknown; area?: unknown; address?: unknown; status?: unknown;
+};
+/** Row-major ordering: two label/value pairs per row in the A4 document. */
+export function invoiceHeaderFields(v: InvoiceHeaderValues): DocumentField[] {
+  const value = (input: unknown) => String(input ?? "").trim() || "—";
+  return [
+    ["Invoice ID",value(v.invoiceId)],["Issue Date",value(v.issueDate)],
+    ["Owner Name",value(v.owner)],["File ID",value(v.fileId)],
+    ["Contact No",value(v.phone)],["Project Type",value(v.projectType)],
+    ["Referred By",value(v.referredBy)],["Floor/Story",value(v.floors)],
+    ["Referral Contact No",value(v.refContact)],["Land Area",value(v.area)],
+    ["Address",value(v.address)],["Status",value(v.status)],
+  ];
+}
 export type DocumentColumn = { label: string; width: number; align?: "num" | "center" };
 export type DocumentTotal = { label: string; value: string; emphasis?: "primary" | "balance" };
 const e = escapeDocumentText;

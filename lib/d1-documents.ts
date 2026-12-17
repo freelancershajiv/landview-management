@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {d1,sessionToken} from "@/lib/d1-server";
-import {documentA4Css,escapeDocumentText} from "@/lib/document-a4";
+import {documentA4Css,escapeDocumentText,type InvoiceHeaderValues} from "@/lib/document-a4";
 import {billingQrSvg} from "@/lib/billing-qr";
 export const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow, noarchive","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
 export const money=(v:unknown)=>"BDT "+Number(v).toLocaleString("en-BD",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -11,6 +11,14 @@ export async function requireReader(request:NextRequest){
  const {user}=await d1("getUser",{accessToken});
  if(!user.finance||!["admin","manager"].includes(user.role))throw Object.assign(Error("Billing access required."),{status:403});
  return accessToken;
+}
+/** Call only after requireReader and the requested invoice/project linkage has been checked. */
+export async function readInvoiceProjectHeader(code:string):Promise<InvoiceHeaderValues>{
+ const rows=await d1("read",{read:{table:"projects",select:"project_code,client_name_snapshot,phone_number_snapshot,project_type,referred_by,ref_contact,number_of_stories_text,floors,project_area_text,plot_area,location,client_address_snapshot",filters:{project_code:code},limit:2}});
+ if(!Array.isArray(rows)||rows.length!==1||rows[0].project_code!==code)throw Error("Invoice project details unavailable.");
+ const p=rows[0];
+ const first=(...values:unknown[])=>values.find(v=>v!=null&&String(v).trim()!==""&&String(v).trim()!=="0");
+ return {fileId:p.project_code,owner:p.client_name_snapshot,phone:p.phone_number_snapshot,projectType:p.project_type,referredBy:p.referred_by,refContact:p.ref_contact,floors:first(p.number_of_stories_text,p.floors),area:first(p.project_area_text,p.plot_area),address:first(p.location,p.client_address_snapshot)};
 }
 export function unavailable(e:unknown){
  const status=Number((e as {status?:number})?.status);
