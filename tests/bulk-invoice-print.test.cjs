@@ -100,9 +100,9 @@ test("Due Bill signed QR is distinct from project QR and rejects tampering",asyn
 test("Due Bill uses master references and source quantity/rate without charging the original value",async()=>{
  const {duePages}=moduleFor("lib/due-bill-document.ts",{"@/lib/bill-categories":categories,"@/lib/document-a4":core,"@/lib/d1-documents":{money:n=>"BDT "+n,verification:()=>"data:image/svg+xml;base64,AA=="},"@/lib/billing-verification":{signDueBillVerification:()=>"token"},"@/lib/service-master.mjs":await import("../lib/service-master.mjs")});
  const line={category:"Other Services Bill",service:"Soil Test - 60 Feet",invoiceCode:"INV-PRIVATE-ITEM",quantity:2,rate:3000,discount:500,amount:"2000.00",paid:"500.00",remaining:"1500.00"};
- const d={id:"59d4a050-1153-4600-8605-55ded55cfc32",reference:"DUE-TEST",projectCode:"LV-178",issuedAt:"2026-12-17T00:00:00Z",current:true,superseded:false,amount:"2000.00",paid:"500.00",remaining:"1500.00",lines:[line],payments:[]};
+ const d={id:"59d4a050-1153-4600-8605-55ded55cfc32",reference:"INV-LV-178-DUE",projectCode:"LV-178",issuedAt:"2026-12-17T00:00:00Z",current:true,superseded:false,amount:"2000.00",paid:"500.00",remaining:"1500.00",lines:[line],payments:[]};
  const html=duePages(d,{});
- assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Discount BDT 500.00/);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
+ assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Discount BDT 500.00/);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
  const engineering=duePages({...d,lines:[{...line,category:"Engineering Bill"}]},{});
  assert.match(engineering,/INV-LV-178-ENG/);assert.doesNotMatch(engineering,/<th[^>]*>Rate<\/th>/);
  assert.equal(categories.masterInvoiceNumber("LV-178","Supervision Bill"),"INV-LV-178-SUP");

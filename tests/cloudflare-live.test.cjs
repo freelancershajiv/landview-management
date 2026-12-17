@@ -552,6 +552,7 @@ test("Due Bill is non-posting, only linked payments count, original balances and
  await transact(s.q,"billingSubmit",pay(s),actor);
  const first=await issueDueBill(s.q,"LV-900",actor);
  assert.equal(first.amount,"7000.00");
+ assert.equal(first.reference,"INV-LV-900-DUE");
  assert.equal(first.paid,"0.00");
  assert.equal(first.lines.length,1);
  assert.equal(first.payments.length,0);
@@ -577,8 +578,12 @@ test("Due Bill is non-posting, only linked payments count, original balances and
  assert.equal(stale.paid,"2000.00");assert.equal(dueMatchesCurrent(stale,await projectContext(s.q,"LV-900")),false);
  await assert.rejects(transact(s.q,"billingSubmit",{...pay(s),amount:"1000",dueBillId:first.id},actor),/Refresh project/);
  const next=await issueDueBill(s.q,"LV-900",actor);
- assert.notEqual(next.id,first.id);assert.equal(next.amount,"4000.00");assert.equal(next.paid,"0.00");
+ assert.notEqual(next.id,first.id);assert.equal(next.reference,"INV-LV-900-DUE-R02");assert.equal(next.amount,"4000.00");assert.equal(next.paid,"0.00");
  assert.equal((await loadDueBill(s.q,{id:first.id})).superseded,true);
+ assert.equal((await loadDueBill(s.q,{id:first.id})).reference,first.reference);
+ const {dueReceiptReference}=await import("../cloudflare/production/due-bills.mjs");
+ const receiptId=db.prepare("SELECT id FROM payment_receipts WHERE receipt_code=?").bind(result.receiptCode).first().id;
+ assert.equal(await dueReceiptReference(s.q,receiptId),first.reference);
  await transact(s.q,"billingSubmit",{...pay(s),amount:"4000",dueBillId:next.id},actor);
  assert.equal((await loadDueBill(s.q,{id:next.id})).remaining,"0.00");
  assert.equal(Number(db.prepare("SELECT due_amount_snapshot FROM invoices").first().due_amount_snapshot),0);
@@ -602,7 +607,7 @@ test("Due Bill excludes fully paid lines, respects discounts and write-offs acro
  const d=await loadDueBill(s.q,{id:first.id});assert.equal(d.paid,"5000.00");assert.equal(d.remaining,"5000.00");
  const result=await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},false,1700000000);
  assert.equal(result.status,200);
- const {data}=await result.json();assert.equal(data.paid,"5000.00");assert.equal(data.current,true);assert.equal(data.projectId,undefined);assert.equal(data.lines[0].billId,undefined);
+ const {data}=await result.json();assert.equal(data.reference,"INV-LV-900-DUE");assert.equal(data.paid,"5000.00");assert.equal(data.current,true);assert.equal(data.projectId,undefined);assert.equal(data.lines[0].billId,undefined);
  assert.equal((await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},true,1700000000)).status,403);
  const receipt=s.env.DB.prepare("SELECT verification_token FROM payment_receipts WHERE receipt_code=?").bind(d.payments[0].receiptCode).first();
  const response=await dispatch(s.env,{action:"dueBillReceiptReference",payment:{token:receipt.verification_token}},false,1700000000);

@@ -8,7 +8,7 @@ import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
 import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
-import {issueDueBill,loadDueBill,validateDuePayment,linkDuePayment,dueMatchesCurrent,projectContext} from "./due-bills.mjs";
+import {issueDueBill,loadDueBill,validateDuePayment,linkDuePayment,dueMatchesCurrent,projectContext,dueReceiptReference} from "./due-bills.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
@@ -220,8 +220,8 @@ export async function dispatch(env,input,preview,now){
   if(typeof p?.token!=="string"||!/^(?:[a-zA-Z0-9]{32}|[a-f0-9]{64})$/.test(p.token))return fail(400,"Invalid receipt.");
   const doc=await loadReceiptDocument(q,{token:p.token});
   if(!doc)return fail(404,"Receipt unavailable.");
-  const [link]=await q({sql:"SELECT d.id FROM due_bill_documents d JOIN due_bill_payments l ON l.due_bill_id=d.id JOIN payment_receipts r ON r.payment_id=l.payment_id WHERE r.id=?",params:[doc.receiptId]});
-  return ok({reference:link.results[0]?"DUE-"+link.results[0].id.toUpperCase():null});
+  const dueBillReference=await dueReceiptReference(q,doc.receiptId);
+  return ok({reference:dueBillReference});
  }
  if(action==="dueBillVerify"){
   const doc=await loadDueBill(q,{id:p.id});
@@ -267,8 +267,8 @@ export async function dispatch(env,input,preview,now){
   if(p.kind==="receipt"){
    const doc=await loadReceiptDocument(q,{id:p.id,actor:reader});
    if(!doc)return fail(404,"Receipt unavailable.");
-   const [link]=await q({sql:"SELECT d.id FROM due_bill_documents d JOIN due_bill_payments l ON l.due_bill_id=d.id JOIN payment_receipts r ON r.payment_id=l.payment_id WHERE r.id=?",params:[doc.receiptId]});
-   return ok({...doc,dueBillReference:link.results[0]?"DUE-"+link.results[0].id.toUpperCase():null});
+   const dueBillReference=await dueReceiptReference(q,doc.receiptId);
+   return ok({...doc,dueBillReference});
   }
   if(p.kind==="invoice")return ok(await loadInvoiceDocument(q,p.id,reader));
   return fail(400,"Unknown document.");
