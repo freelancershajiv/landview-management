@@ -36,7 +36,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
     return (
       <main className={styles.shell}>
         <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
           <h1>Invoice verification failed</h1>
           <p>This invoice QR is invalid or has been altered.</p>
@@ -50,14 +50,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
     record = verified.version === 5
       ? await loadPublicBillVerification(verified.fileId, verified.billCode)
       : await loadPublicBillingVerification(verified.fileId);
-  } catch (error: any) {
+  } catch {
     return (
       <main className={styles.shell}>
         <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
           <h1>Live invoice temporarily unavailable</h1>
-          <p>{error?.message || "The current invoice could not be loaded."}</p>
+          <p>{"The current invoice could not be loaded. Please try again later."}</p>
           <p>The QR itself is valid for <strong>{verified.fileId}</strong>.</p>
         </section>
       </main>
@@ -78,10 +78,10 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
       <article className={`${styles.card} ${styles.invoiceCard}`}>
         <header className={styles.header}>
           <div>
-            <div className={styles.brand}>LAND <span>VIEW</span></div>
-            <small>Engineers and Architects</small>
+            <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
+            
           </div>
-          <div className={styles.verified}><b>✓</b><span>LIVE & VERIFIED</span></div>
+          <div className={styles.verified}><b>✓</b><span>VERIFIED · যাচাইকৃত</span></div>
         </header>
 
         <div className={styles.rule} />
@@ -95,9 +95,9 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
         </section>
 
         <section className={styles.invoiceInfoGrid}>
-          <div><span>File / Project ID</span><strong>{record.fileId}</strong></div>
-          <div><span>Invoice Date</span><strong>{displayDate(record.invoiceDate)}</strong></div>
-          <div><span>Client</span><strong>{record.clientName || "—"}</strong></div>
+          <div><span>File ID · ফাইল আইডি</span><strong>{record.fileId}</strong></div>
+          <div><span>Invoice Date · তারিখ</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>Client · গ্রাহক</span><strong>{record.clientName || "—"}</strong></div>
           <div><span>Project</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
           <div><span>Project Type</span><strong>{record.projectType || "—"}</strong></div>
           <div><span>Floor / Story</span><strong>{record.floors || "—"}</strong></div>
@@ -116,15 +116,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
             {category.items.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>Date</th><th>Description</th><th>Bill Ref.</th><th>Rate</th><th>Qty</th><th>Bill</th><th>Discount</th><th>Net</th></tr></thead>
+                  <thead><tr><th>Date</th><th>Description</th><th>Bill Ref.</th>{category.name !== "Engineering Bill" && <><th>Rate</th><th>Qty</th></>}<th>Bill</th><th>Discount</th><th>Net</th></tr></thead>
                   <tbody>
                     {category.items.map((item, index) => (
                       <tr key={`${item.billId}-${index}`}>
                         <td>{displayDate(item.date)}</td>
                         <td>{item.description || "—"}</td>
                         <td>{item.billId || "—"}</td>
-                        <td>{item.rate ? money(item.rate) : "—"}</td>
-                        <td>{item.quantity || "—"}</td>
+                        {category.name !== "Engineering Bill" && <><td>{item.rate ? money(item.rate) : "—"}</td><td>{item.quantity || "—"}</td></>}
                         <td>{money(item.amount)}</td>
                         <td>{money(item.discount)}</td>
                         <td><strong>{money(item.net)}</strong></td>
@@ -166,18 +165,18 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
         ))}
 
         <section className={styles.invoiceGrandTotals}>
-          <div><span>Total Bill</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>Total Discount</span><strong>{money(record.totals.discount)}</strong></div>
-          <div><span>Total Paid</span><strong>{money(record.totals.paid)}</strong></div>
-          <div className={styles.invoiceGrandDue}><span>Current Due</span><strong>{money(record.totals.due)}</strong></div>
+          <div><span>Total Bill · মোট বিল</span><strong>{money(record.totals.gross)}</strong></div>
+          <div><span>Total Discount · ছাড়</span><strong>{money(record.totals.discount)}</strong></div>
+          <div><span>Total Paid · জমা</span><strong>{money(record.totals.paid)}</strong></div>
+          <div className={styles.invoiceGrandDue}><span>Current Due · বকেয়া</span><strong>{money(record.totals.due)}</strong></div>
         </section>
 
         <p className={styles.notice}>{verified.version === 5
           ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; balances update after approved allocations and corrections."
           : "This is a live, read-only LAND VIEW project statement. Approved bills, discounts and payments update the figures shown here automatically."}</p>
 
-        <footer>
-          <strong>LAND VIEW — Engineers and Architects</strong>
+        <footer><a href="tel:+8801902500400">Contact LAND VIEW · যোগাযোগ</a>
+          <strong>LAND VIEW — Architects & Engineers</strong>
           <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
         </footer>
       </article>
