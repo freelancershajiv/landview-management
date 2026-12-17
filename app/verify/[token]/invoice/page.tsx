@@ -27,19 +27,22 @@ function displayDate(value: string) {
   }).format(date);
 }
 
-export default async function PublicInvoicePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function PublicInvoicePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ lang?: string }> }) {
   const { token } = await params;
+  const bn = (await searchParams).lang === "bn";
+  const t = (en: string, bangla: string) => bn ? bangla : en;
+  const languageSwitch = <nav className={styles.languageSwitch} aria-label="Language"><a href="?lang=en" aria-current={!bn ? "page" : undefined}>EN</a><a href="?lang=bn" aria-current={bn ? "page" : undefined}>বাংলা</a></nav>;
   const decodedToken = decodeURIComponent(token || "");
   const verified = verifyProjectVerification(decodedToken);
 
   if (!verified) {
     return (
       <main className={styles.shell}>
-        <section className={styles.card}>
+        <section className={styles.card}>{languageSwitch}
           <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
-          <h1>Invoice verification failed</h1>
-          <p>This invoice QR is invalid or has been altered.</p>
+          <h1>{t("Invoice verification failed","ইনভয়েস যাচাই ব্যর্থ")}</h1>
+          <p>{t("This invoice QR is invalid or has been altered.","এই ইনভয়েসের কিউআর কোড অবৈধ অথবা পরিবর্তিত হয়েছে।")}</p>
         </section>
       </main>
     );
@@ -53,10 +56,10 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   } catch {
     return (
       <main className={styles.shell}>
-        <section className={styles.card}>
+        <section className={styles.card}>{languageSwitch}
           <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
-          <h1>Live invoice temporarily unavailable</h1>
+          <h1>{t("Live invoice temporarily unavailable","লাইভ ইনভয়েস সাময়িকভাবে অনুপলব্ধ")}</h1>
           <p>{"The current invoice could not be loaded. Please try again later."}</p>
           <p>The QR itself is valid for <strong>{verified.fileId}</strong>.</p>
         </section>
@@ -67,7 +70,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   const activeCategories = record.categories.filter(
     (category) => category.items.length || category.payments.length || Math.abs(category.gross) > 0.009 || Math.abs(category.paid) > 0.009,
   );
-  const summaryUrl = `/verify/${encodeURIComponent(decodedToken)}`;
+  const summaryUrl = `/verify/${encodeURIComponent(decodedToken)}${bn ? "?lang=bn" : ""}`;
 
   return (
     <main className={`${styles.shell} ${styles.invoiceShell}`}>
@@ -75,13 +78,13 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
         <PublicInvoiceActions summaryUrl={verified.version === 5 ? null : summaryUrl} />
       </div>
 
-      <article className={`${styles.card} ${styles.invoiceCard}`}>
+      <article className={`${styles.card} ${styles.invoiceCard}`}>{languageSwitch}
         <header className={styles.header}>
           <div>
             <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
             
           </div>
-          <div className={styles.verified}><b>✓</b><span>VERIFIED · যাচাইকৃত</span></div>
+          <div className={styles.verified}><b>✓</b><span>{t("VERIFIED","যাচাইকৃত")}</span></div>
         </header>
 
         <div className={styles.rule} />
@@ -95,28 +98,28 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
         </section>
 
         <section className={styles.invoiceInfoGrid}>
-          <div><span>File ID · ফাইল আইডি</span><strong>{record.fileId}</strong></div>
-          <div><span>Invoice Date · তারিখ</span><strong>{displayDate(record.invoiceDate)}</strong></div>
-          <div><span>Client · গ্রাহক</span><strong>{record.clientName || "—"}</strong></div>
-          <div><span>Project</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
-          <div><span>Project Type</span><strong>{record.projectType || "—"}</strong></div>
-          <div><span>Floor / Story</span><strong>{record.floors || "—"}</strong></div>
-          <div className={styles.invoiceWide}><span>Address</span><strong>{record.address || "—"}</strong></div>
-          <div><span>Contact</span><strong>{record.phone || "—"}</strong></div>
+          <div><span>{t("File ID","ফাইল আইডি")}</span><strong>{record.fileId}</strong></div>
+          <div><span>{t("Invoice Date","ইস্যুর তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>{t("Client","গ্রাহক")}</span><strong>{record.clientName || "—"}</strong></div>
+          <div><span>{t("Project","প্রকল্প")}</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
+          <div><span>{t("Project Type","প্রকল্পের ধরন")}</span><strong>{record.projectType || "—"}</strong></div>
+          <div><span>{t("Floor / Story","তলা")}</span><strong>{record.floors || "—"}</strong></div>
+          <div className={styles.invoiceWide}><span>{t("Address","ঠিকানা")}</span><strong>{record.address || "—"}</strong></div>
+          <div><span>{t("Contact","যোগাযোগ")}</span><strong>{record.phone || "—"}</strong></div>
         </section>
 
         {activeCategories.map((category) => (
           <section className={styles.invoiceSection} key={category.name}>
             <header className={styles.invoiceSectionHeader}>
-              <div><span>Service Category</span><h2>{category.name}</h2></div>
+              <div><span>{t("Service Category","সেবার বিভাগ")}</span><h2>{category.name}</h2></div>
               <strong>{category.due > 0.009 ? `${money(category.due)} due` : "Paid"}</strong>
             </header>
 
-            <h3>Bill Items</h3>
+            <h3>{t("Bill Items","বিলের বিবরণ")}</h3>
             {category.items.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>Date</th><th>Description</th><th>Bill Ref.</th>{category.name !== "Engineering Bill" && <><th>Rate</th><th>Qty</th></>}<th>Bill</th><th>Discount</th><th>Net</th></tr></thead>
+                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Description","বিবরণ")}</th><th>{t("Bill Ref.","বিল রেফারেন্স")}</th>{category.name !== "Engineering Bill" && <><th>{t("Rate","দর")}</th><th>{t("Qty","পরিমাণ")}</th></>}<th>{t("Bill","বিল")}</th><th>{t("Discount","ছাড়")}</th><th>{t("Net","নিট")}</th></tr></thead>
                   <tbody>
                     {category.items.map((item, index) => (
                       <tr key={`${item.billId}-${index}`}>
@@ -132,13 +135,13 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
                   </tbody>
                 </table>
               </div>
-            ) : <p className={styles.invoiceEmpty}>No individual bill items are recorded in this category.</p>}
+            ) : <p className={styles.invoiceEmpty}>{t("No individual bill items are recorded in this category.","এই বিভাগে কোনো বিলের বিবরণ নেই।")}</p>}
 
-            <h3>Payment History</h3>
+            <h3>{t("Payment History","জমার ইতিহাস")}</h3>
             {category.payments.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>Date</th><th>Payment Ref.</th><th>Method</th><th>Reference</th><th>Status</th><th>Amount</th></tr></thead>
+                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Payment Ref.","জমার রেফারেন্স")}</th><th>{t("Method","পদ্ধতি")}</th><th>{t("Reference","রেফারেন্স")}</th><th>{t("Status","অবস্থা")}</th><th>{t("Amount","পরিমাণ")}</th></tr></thead>
                   <tbody>
                     {category.payments.map((payment, index) => (
                       <tr key={`${payment.paymentId}-${index}`}>
@@ -153,29 +156,29 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
                   </tbody>
                 </table>
               </div>
-            ) : <p className={styles.invoiceEmpty}>No deposits are recorded in this category.</p>}
+            ) : <p className={styles.invoiceEmpty}>{t("No deposits are recorded in this category.","এই বিভাগে কোনো জমা নেই।")}</p>}
 
             <div className={styles.invoiceCategoryTotals}>
-              <div><span>Bill</span><strong>{money(category.gross)}</strong></div>
-              <div><span>Discount</span><strong>{money(category.discount)}</strong></div>
-              <div><span>Deposited</span><strong>{money(category.paid)}</strong></div>
-              <div><span>Due</span><strong>{money(category.due)}</strong></div>
+              <div><span>{t("Bill","বিল")}</span><strong>{money(category.gross)}</strong></div>
+              <div><span>{t("Discount","ছাড়")}</span><strong>{money(category.discount)}</strong></div>
+              <div><span>{t("Deposited","জমা")}</span><strong>{money(category.paid)}</strong></div>
+              <div><span>{t("Due","বকেয়া")}</span><strong>{money(category.due)}</strong></div>
             </div>
           </section>
         ))}
 
         <section className={styles.invoiceGrandTotals}>
-          <div><span>Total Bill · মোট বিল</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>Total Discount · ছাড়</span><strong>{money(record.totals.discount)}</strong></div>
-          <div><span>Total Paid · জমা</span><strong>{money(record.totals.paid)}</strong></div>
-          <div className={styles.invoiceGrandDue}><span>Current Due · বকেয়া</span><strong>{money(record.totals.due)}</strong></div>
+          <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(record.totals.gross)}</strong></div>
+          <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>
+          <div><span>{t("Total Paid","মোট জমা")}</span><strong>{money(record.totals.paid)}</strong></div>
+          <div className={styles.invoiceGrandDue}><span>{t("Current Due","বর্তমান বকেয়া")}</span><strong>{money(record.totals.due)}</strong></div>
         </section>
 
         <p className={styles.notice}>{verified.version === 5
           ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; balances update after approved allocations and corrections."
           : "This is a live, read-only LAND VIEW project statement. Approved bills, discounts and payments update the figures shown here automatically."}</p>
 
-        <footer><a href="tel:+8801902500400">Contact LAND VIEW · যোগাযোগ</a>
+        <footer><a href="tel:+8801902500400">{t("Contact LAND VIEW","ল্যান্ড ভিউতে যোগাযোগ")}</a>
           <strong>LAND VIEW — Architects & Engineers</strong>
           <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
         </footer>
