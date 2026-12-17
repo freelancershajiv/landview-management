@@ -45,6 +45,7 @@ export function registerPage<T extends RegisterRow>(rows:T[],filter:RegisterFilt
  return {rows:rows.filter(r=>visible.has(r.projectCode)),page:safePage,pageCount,matchingProjects:projects.length,matchingRows:matches.length,
    projectCodes:[...visible],ageing:ageing(matches),discount:matches.reduce((n,r)=>n+Math.round((r.discount??0)*100),0)/100};
 }
+// Protect every CSV field against spreadsheet formula injection.
 export function csvCell(value:unknown){
  const raw=String(value??"");const safe=/^[\s]*[=+@-]/.test(raw)||/^[\t\r\n]/.test(raw)?"'"+raw:raw;
  return '"'+safe.replace(/"/g,'""')+'"';
