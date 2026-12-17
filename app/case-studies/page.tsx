@@ -29,6 +29,15 @@ function projectHref(id?: string) {
 
 export default async function CaseStudiesPage() {
   const [studies, allTestimonials, websiteContent] = await Promise.all([getPublicCaseStudies(), getPublicTestimonials(), getWebsiteContent()]);
+  const districtGroups = new Map<string, typeof studies>();
+  for (const study of studies) {
+    const district = study.district?.trim() || "Location not published";
+    const key = district.toLowerCase() === "feni" || district === "ফেনী" || district === "ফেনি" ? "Feni" : district;
+    const group = districtGroups.get(key) || [];
+    group.push(study);
+    districtGroups.set(key, group);
+  }
+  const groupedStudies = [...districtGroups.entries()].sort(([a], [b]) => a === b ? 0 : a === "Feni" ? -1 : b === "Feni" ? 1 : a === "Location not published" ? 1 : b === "Location not published" ? -1 : a.localeCompare(b));
   const testimonials = websiteContent.homepage.sections.testimonials ? allTestimonials : [];
   const serviceCount = new Set(studies.flatMap((study) => study.services || [])).size;
   const locations = new Set(studies.map((study) => study.district || study.location || "").filter(Boolean)).size;
@@ -44,7 +53,7 @@ export default async function CaseStudiesPage() {
     about: { "@id": `${siteUrl}/#organization` },
     mainEntity: {
       "@type": "ItemList",
-      itemListElement: studies.map((study, index) => ({
+      itemListElement: groupedStudies.flatMap(([, group]) => group).map((study, index) => ({
         "@type": "ListItem",
         position: index + 1,
         url: `${siteUrl}${projectHref(study.projectId)}`,
@@ -80,8 +89,12 @@ export default async function CaseStudiesPage() {
           <p>Featured projects are controlled from LAND VIEW&apos;s Public Portfolio admin area, so this page stays aligned with the projects the team has intentionally selected for public presentation.</p>
         </div>
 
-        {studies.length ? <div className={styles.studies}>
-          {studies.map((study) => {
+        {studies.length ? <div>
+          <p>Browse featured projects by published district. / প্রকাশিত জেলা অনুযায়ী নির্বাচিত প্রকল্প দেখুন।</p>
+          {groupedStudies.map(([district, group]) => <section key={district} style={{ marginTop: "2rem" }}>
+            <h3>{district === "Feni" ? "Feni / ফেনী" : district === "Location not published" ? "Location not published / অবস্থান প্রকাশিত নয়" : district} ({group.length})</h3>
+            <div className={styles.studies}>
+          {group.map((study) => {
             const meta = [study.category, study.currentStage, study.stories ? `${study.stories} Storey` : "", study.area, study.completionYear].filter(Boolean);
             return <article className={styles.study} key={study.projectId}>
               {study.coverImageUrl
@@ -100,7 +113,9 @@ export default async function CaseStudiesPage() {
               </div>
             </article>;
           })}
-        </div> : <div className={styles.empty}>No project is currently marked as a featured website case study. Feature a published project from Admin → Website → Website Projects and it will appear here automatically.</div>}
+            </div>
+          </section>)}
+        </div> : <div className={styles.empty}>No featured public case studies are currently available. Explore the public project portfolio for other published work.</div>}
       </div>
     </section>
 
