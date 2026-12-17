@@ -143,8 +143,8 @@ test("engineering documents omit unit pricing while supervision retains rate and
     assert.match(html, /29,000/);
   }
   const html = renderToStaticMarkup(React.createElement(Document, { result: { ...result, document: { kind: "project" }, invoices: [{ ...category, name: "Supervision" }] } }));
-  assert.match(html, /RATE \(BDT\)/);
-  assert.match(html, />QTY</);
+  assert.match(html, />Rate</);
+  assert.match(html, />Quantity</);
   assert.match(html, /<td>123\.45<\/td>/);
   assert.match(html, /<td>6\.78<\/td>/);
 });
