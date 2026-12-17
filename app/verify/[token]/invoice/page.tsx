@@ -52,7 +52,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
   try {
     record = verified.version === 5
       ? await loadPublicBillVerification(verified.fileId, verified.billCode)
-      : await loadPublicBillingVerification(verified.fileId);
+      : await loadPublicBillingVerification(verified.fileId,verified.version===6?verified.category:undefined);
   } catch {
     return (
       <main className={styles.shell}>
@@ -75,7 +75,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
   return (
     <main className={`${styles.shell} ${styles.invoiceShell}`}>
       <div className={styles.invoiceActionBar}>
-        <PublicInvoiceActions summaryUrl={verified.version === 5 ? null : summaryUrl} />
+        <PublicInvoiceActions summaryUrl={verified.version !== 4 ? null : summaryUrl} />
       </div>
 
       <article className={`${styles.card} ${styles.invoiceCard}`}>{languageSwitch}
@@ -91,8 +91,8 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
 
         <section className={styles.invoiceTitle}>
           <div>
-            <span>{verified.version === 5 ? "INDIVIDUAL VERIFIED INVOICE" : "PROJECT BILLING STATEMENT"}</span>
-            <h1>{verified.version === 5 ? record.invoiceId : record.fileId}</h1>
+            <span>{verified.version === 5 ? "INDIVIDUAL VERIFIED INVOICE" : verified.version===6?"VERIFIED MASTER INVOICE":"PROJECT BILLING STATEMENT"}</span>
+            <h1>{verified.version !== 4 ? record.invoiceId : record.fileId}</h1>
           </div>
           <div className={record.status === "FULL PAID" ? styles.invoicePaidStamp : styles.invoiceDueStamp}>{record.status}</div>
         </section>
@@ -121,13 +121,13 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
             {category.items.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Description","বিবরণ")}</th><th>{t("Bill Ref.","বিল রেফারেন্স")}</th>{category.name !== "Engineering Bill" && <><th>{t("Rate","দর")}</th><th>{t("Qty","পরিমাণ")}</th></>}<th>{t("Bill","বিল")}</th><th>{t("Discount","ছাড়")}</th><th>{t("Net","নিট")}</th></tr></thead>
+                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Description","বিবরণ")}</th>{verified.version!==6&&<th>{t("Bill Ref.","বিল রেফারেন্স")}</th>}{category.name !== "Engineering Bill" && <><th>{t("Rate","দর")}</th><th>{t("Qty","পরিমাণ")}</th></>}<th>{t("Bill","বিল")}</th><th>{t("Discount","ছাড়")}</th><th>{t("Net","নিট")}</th></tr></thead>
                   <tbody>
                     {category.items.map((item, index) => (
                       <tr key={`${item.billId}-${index}`}>
                         <td>{displayDate(item.date)}</td>
                         <td>{item.description || "—"}</td>
-                        <td>{item.billId || "—"}</td>
+                        {verified.version!==6&&<td>{item.billId || "—"}</td>}
                         {category.name !== "Engineering Bill" && <><td>{item.rate ? money(item.rate) : "—"}</td><td>{item.quantity || "—"}</td></>}
                         <td>{money(item.amount)}</td>
                         <td>{money(item.discount)}</td>
@@ -177,7 +177,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
 
         <p className={styles.notice}>{verified.version === 5
           ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; this shows the current bill revision and approved allocations, not an archived copy of a printed invoice."
-          : "This is a live, read-only LAND VIEW project statement. Approved bills, discounts and payments update the figures shown here automatically."}</p>
+          : verified.version===6?"This is the live master invoice for this service category. Original service allocations and approved category balances are preserved.":"This is a live, read-only LAND VIEW project statement. Approved bills, discounts and payments update the figures shown here automatically."}</p>
 
         <footer><a href="tel:+8801902500400">{t("Contact LAND VIEW","ল্যান্ড ভিউতে যোগাযোগ")}</a>
           <strong>LAND VIEW — Architects & Engineers</strong>

@@ -92,6 +92,7 @@ test("Phase 9 rejects incomplete or stale financial snapshots before any archive
   const balance = { billed: 705000, paid: 480000, totalDue: 225000 };
   const bill = { gross: 12000, debitAdjustment: 0, effectiveDiscount: 7000, effectiveAmount: 5000, paidForReceivable: 5000, dueBeforeRelief: 0 };
   const deps = {
+    "@/lib/bill-categories": {masterInvoiceNumber:()=>"INV-LV-900-ENG"},
     "@/lib/billing-verification": { signBillVerification: () => "test", signProjectVerification: () => "test" },
     "@/lib/supabase-data": {
       selectRows: async table => table === "projects" ? [{ id: "p" }] : table === "bills" ? [{ status: "Paid" }] : [{ invoice_code: "INV-TEST" }],

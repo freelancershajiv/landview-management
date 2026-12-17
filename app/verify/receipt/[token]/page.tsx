@@ -1,3 +1,4 @@
+import {masterInvoiceNumber} from "@/lib/bill-categories";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {d1} from "@/lib/d1-server";
@@ -50,7 +51,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   }).catch(() => []);
   const billDescriptions = new Map(billedServices.map((bill: Row) => [text(bill.bill_code), text(bill.description)]));
   const paymentAllocations = await selectRows("payment_invoice_allocations", {
-    select: "bill_code,invoice_code,service_name,allocated_amount",
+    select: "bill_code,invoice_code,billing_category,service_name,allocated_amount",
     filters: { payment_id: payment.id }, limit: 500,
   }).catch(() => []);
   const allocated = paymentAllocations.reduce((sum: number, row: Row) => sum + num(row.allocated_amount), 0);
@@ -82,7 +83,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
       <h2>Invoices covered by this payment</h2>
       <table><thead><tr><th>Service / invoice</th><th>Amount allocated</th></tr></thead><tbody>
         {paymentAllocations.map((item: Row, index: number) => <tr key={text(item.invoice_code) + index}>
-          <td><strong>{billDescriptions.get(text(item.bill_code)) || text(item.service_name) || "Invoice payment"}</strong><small>{text(item.bill_code)}</small></td>
+          <td><strong>{billDescriptions.get(text(item.bill_code)) || text(item.service_name) || "Invoice payment"}</strong><small>{masterInvoiceNumber(text(project.project_code),text(item.billing_category))}</small></td>
           <td>{money(item.allocated_amount)}</td>
         </tr>)}
       </tbody></table>

@@ -1,4 +1,5 @@
 import "server-only";
+import {masterInvoiceNumber} from "@/lib/bill-categories";
 import { d1 } from "@/lib/d1-server";
 import { loadReceivableAuthority, type BillReceivableState, type ReceivableCategoryKey, type PaymentReceivableState } from "@/lib/billing-receivable-authority";
 import { masterRank } from "@/lib/service-master.mjs";
@@ -138,10 +139,10 @@ async function readProject(rawFileId: string) {
   return {identity,projectId,authority,effective,perInvoice};
 }
 
-export async function loadPublicBillingVerification(rawFileId: string): Promise<PublicBillingVerification> {
+export async function loadPublicBillingVerification(rawFileId: string, masterCategory?:ReceivableCategoryKey): Promise<PublicBillingVerification> {
   const {identity,projectId,authority,effective,perInvoice}=await readProject(rawFileId);
   const balances=authority.projects.get(projectId);
-  const categories=categoryKeys.map((key):PublicBillingCategory=>{
+  const categories=categoryKeys.filter(key=>!masterCategory||key===masterCategory).map((key):PublicBillingCategory=>{
     const bills=authority.bills.filter(b=>b.category===key);
     const items=bills.map(item).sort((a,b)=>masterRank(names[key],a.description)-masterRank(names[key],b.description)||a.date.localeCompare(b.date));
     const credited=new Map<string,number>();
@@ -157,10 +158,10 @@ export async function loadPublicBillingVerification(rawFileId: string): Promise<
   });
   const totals={gross:total(categories.map(x=>x.gross)),discount:total(categories.map(x=>x.discount)),
     paid:total(categories.map(x=>x.paid)),due:total(categories.map(x=>x.due))};
-  const payments=[...effective.values()].map(p=>payment(p,p.amount)).sort((a,b)=>dateOrder(a.date,b.date));
-  const latestInvoice=[...authority.invoices].sort((a,b)=>dateOrder(text(a.row.issue_date),text(b.row.issue_date)))[0];
-  const latestBillDate=authority.bills.map(b=>text(b.row.bill_date)).sort(dateOrder)[0]||"";
-  return {...identity,invoiceId:latestInvoice?.invoiceCode||identity.fileId,
+  const payments=masterCategory?categories.flatMap(c=>c.payments):[...effective.values()].map(p=>payment(p,p.amount)).sort((a,b)=>dateOrder(a.date,b.date));
+  const latestInvoice=authority.invoices.filter(i=>!masterCategory||i.category===masterCategory).sort((a,b)=>dateOrder(text(a.row.issue_date),text(b.row.issue_date)))[0];
+  const latestBillDate=authority.bills.filter(b=>!masterCategory||b.category===masterCategory).map(b=>text(b.row.bill_date)).sort(dateOrder)[0]||"";
+  return {...identity,invoiceId:masterCategory?masterInvoiceNumber(identity.fileId,masterCategory):latestInvoice?.invoiceCode||identity.fileId,
     invoiceDate:text(latestInvoice?.row.issue_date)||latestBillDate||payments[0]?.date||"",
     status:totals.due>0.009?"DUE":"FULL PAID",categories,totals,lastPayment:payments[0]||null};
 }

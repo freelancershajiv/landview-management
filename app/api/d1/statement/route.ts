@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {requireReader,unavailable,money,verification,printable,readInvoiceProjectHeader,headers} from "@/lib/d1-documents";
 import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
-import {signProjectVerification} from "@/lib/billing-verification";
+import {signProjectVerification,signMasterInvoiceVerification} from "@/lib/billing-verification";
 import {orderOtherServiceRows} from "@/lib/service-master.mjs";
 import {billCategories} from "@/lib/bill-categories";
 import {categoryPages} from "@/lib/engineering-invoice-a4";
@@ -42,13 +42,13 @@ export async function GET(request:NextRequest){
     // Fail closed rather than silently omit a category requiring financial review.
     if(details.some(detail=>detail.charges.some(c=>c.review)))return unavailable({status:409});
     const project=await readInvoiceProjectHeader(code);
-    return printable("All invoices · "+code,details.map(detail=>categoryPages(detail,code,data.report.ageReferenceDate,qrSrc,project,projectInvoices)).join(""));
+    return printable("All invoices · "+code,details.map(detail=>categoryPages(detail,code,data.report.ageReferenceDate,verification("/verify/"+signMasterInvoiceVerification(code,detail.category.key)),project,projectInvoices)).join(""));
   }
   if(category){
     const detail=data.categoryBill;
     if(!detail?.charges.length||detail.charges.some(c=>c.review))return unavailable({status:409});
     const project=await readInvoiceProjectHeader(code);
-    return printable(category.label+" · "+code,categoryPages(detail,code,data.report.ageReferenceDate,qrSrc,project,projectInvoices));
+    return printable(category.label+" · "+code,categoryPages(detail,code,data.report.ageReferenceDate,verification("/verify/"+signMasterInvoiceVerification(code,detail.category.key)),project,projectInvoices));
   }
   const pages:string[]=[];
   for(let i=0;i<Math.max(rows.length,1);i+=10){
