@@ -74,3 +74,18 @@ test("valid invoice QR reads only its project from the signed D1 gateway without
  for(const path of ["app/verify/[token]/page.tsx","app/verify/[token]/invoice/page.tsx"]){const source=read(path);assert.ok(source.indexOf("verifyProjectVerification(decodedToken)")<source.lastIndexOf("await loadPublic"));assert.match(source,/if \(!verified\)/);}
 });
 
+
+test("Due Bill signed QR is distinct from project QR and rejects tampering",async()=>{
+ const {stripTypeScriptTypes}=require("node:module");
+ const {readFileSync}=require("node:fs");
+ const mod=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(readFileSync("lib/billing-verification.ts","utf8"),{mode:"strip"})).toString("base64"));
+ const original=process.env.LAND_VIEW_VERIFICATION_SECRET;
+ process.env.LAND_VIEW_VERIFICATION_SECRET="test-signature-secret";
+ try{
+  const id="59d4a050-1153-4600-8605-55ded55cfc32",token=mod.signDueBillVerification(id);
+  assert.equal(mod.verifyDueBillVerification(token),id);
+  assert.equal(mod.verifyDueBillVerification(token+"x"),null);
+  assert.equal(mod.verifyDueBillVerification(mod.signProjectVerification("LV-900")),null);
+  assert.equal(mod.verifyProjectVerification(token),null);
+ }finally{if(original===undefined)delete process.env.LAND_VIEW_VERIFICATION_SECRET;else process.env.LAND_VIEW_VERIFICATION_SECRET=original;}
+});

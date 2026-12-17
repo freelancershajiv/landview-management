@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {d1} from "@/lib/d1-server";
 import { selectRows } from "@/lib/supabase-data";
 import ReceiptPrintActions from "@/components/receipt-print-actions";
 
@@ -43,6 +44,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
     return <main className="vr-shell"><style>{css}</style><section className="vr-card"><div className="vr-brand">LAND <span>VIEW</span></div><div className="vr-bad">!</div><h1>Receipt verification failed</h1><p>This receipt link is invalid, unavailable, or has been altered.</p><Link href="https://www.landview.com.bd">Visit LAND VIEW</Link></section></main>;
   }
 
+  const dueBill=await d1("dueBillReceiptReference",{payment:{token:clean}}).catch(()=>null);
   const billedServices = await selectRows("bills", {
     select: "bill_code,description", filters: { project_id: project.id }, limit: 5000,
   }).catch(() => []);
@@ -66,6 +68,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
       <div><span>File ID</span><strong>{project.project_code}</strong></div>
       <div><span>Client</span><strong>{project.client_name_snapshot || "—"}</strong></div>
       <div><span>Payment ID</span><strong>{payment.payment_code}</strong></div>
+      {dueBill?.reference&&<div><span>Due Bill</span><strong>{dueBill.reference}</strong></div>}
       <div><span>Payment Date</span><strong>{date(payment.payment_date)}</strong></div>
       <div><span>Payment Method</span><strong>{payment.payment_method || "—"}</strong></div>
       <div><span>Reference</span><strong>{payment.reference_no || "—"}</strong></div>

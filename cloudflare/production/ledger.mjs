@@ -8,6 +8,7 @@ import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
 import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
+import {issueDueBill,loadDueBill,validateDuePayment,linkDuePayment,dueMatchesCurrent,projectContext} from "./due-bills.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
@@ -144,7 +145,9 @@ export async function transact(q,kind,p,actor,rollback=false){
  if(p.revision!==ctx.revision)throw Error("Refresh project balances.");
  let result,statements;
  if(kind==="billingSubmit"){
+  const due=await validateDuePayment(q,p,ctx);
   const {statements:batch,key,fingerprint,...data}=await buildPaymentTransaction(p,ctx,actor);
+  if(due)batch.push(...linkDuePayment(due,data.paymentId));
   result=data;statements=batch;
  }else if(kind==="reliefSubmit"||kind==="billSubmit"){
   ({statements,result}=await (kind==="billSubmit"?(p.nextItems!==undefined?buildServiceBatch:buildBillEdit):buildRelief)(p,ctx,actor));
@@ -213,6 +216,20 @@ export async function dispatch(env,input,preview,now){
  if(action==="status")return ok(await health(env));
  if(action==="read")return ok(await publicRead(env,input.read,preview));
  if(preview)return fail(403,"Preview access is limited to public information.");
+ if(action==="dueBillReceiptReference"){
+  if(typeof p?.token!=="string"||!/^(?:[a-zA-Z0-9]{32}|[a-f0-9]{64})$/.test(p.token))return fail(400,"Invalid receipt.");
+  const doc=await loadReceiptDocument(q,{token:p.token});
+  if(!doc)return fail(404,"Receipt unavailable.");
+  const [link]=await q({sql:"SELECT d.id FROM due_bill_documents d JOIN due_bill_payments l ON l.due_bill_id=d.id JOIN payment_receipts r ON r.payment_id=l.payment_id WHERE r.id=?",params:[doc.receiptId]});
+  return ok({reference:link.results[0]?"DUE-"+link.results[0].id.toUpperCase():null});
+ }
+ if(action==="dueBillVerify"){
+  const doc=await loadDueBill(q,{id:p.id});
+  if(!doc)return fail(404,"Due Bill unavailable.");
+  const current=!doc.superseded&&dueMatchesCurrent(doc,await projectContext(q,doc.projectCode));
+  const {projectId,lines,...publicDoc}=doc;
+  return ok({...publicDoc,current,lines:lines.map(({billId,...l})=>l)});
+ }
  if(action==="enquiry"&&env.MODE==="live")return ok(await submitEnquiry(db,input.lead));
  if(action==="clientLogin")return clientLogin(input,env,now);
  if(action==="logout"&&/^lvcc_[a-f0-9]{64}$/.test(accessToken)){
@@ -238,10 +255,21 @@ export async function dispatch(env,input,preview,now){
   if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
   return ok(await readBillHistory(q,p));
  }
+ if(action==="dueBillDocument"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  const doc=await loadDueBill(q,{id:p.id});
+  if(!doc)return fail(404,"Due Bill unavailable.");
+  return ok({...doc,current:!doc.superseded&&dueMatchesCurrent(doc,await projectContext(q,doc.projectCode))});
+ }
  if(action==="billingDocument"){
   if(actor.role!=="admin"&&actor.role!=="manager")return fail(403,"Administrator or manager required.");
   const reader={...actor,canReadBillingDocument:true};
-  if(p.kind==="receipt")return ok(await loadReceiptDocument(q,{id:p.id,actor:reader}));
+  if(p.kind==="receipt"){
+   const doc=await loadReceiptDocument(q,{id:p.id,actor:reader});
+   if(!doc)return fail(404,"Receipt unavailable.");
+   const [link]=await q({sql:"SELECT d.id FROM due_bill_documents d JOIN due_bill_payments l ON l.due_bill_id=d.id JOIN payment_receipts r ON r.payment_id=l.payment_id WHERE r.id=?",params:[doc.receiptId]});
+   return ok({...doc,dueBillReference:link.results[0]?"DUE-"+link.results[0].id.toUpperCase():null});
+  }
   if(p.kind==="invoice")return ok(await loadInvoiceDocument(q,p.id,reader));
   return fail(400,"Unknown document.");
  }
@@ -257,6 +285,12 @@ export async function dispatch(env,input,preview,now){
   if(library.results.length>500)throw Error("Service library too large.");
   return ok({library:library.results});
  }
+ if(action==="dueBillIssue")return ok(await issueDueBill(q,p.project,actor));
+ if(action==="dueBillActive"){
+  const ctx=await projectContext(q,p.project);
+  const doc=await loadDueBill(q,{projectId:ctx.project.id});
+  return ok(doc?{...doc,current:dueMatchesCurrent(doc,ctx)}:null);
+ }
  if(action==="billingOptions"){
   const [projects,accounts,library]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"},{sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"}]});
   if(projects.results.length>5000||accounts.results.length>100||library.results.length>500)throw Error("Oversized list.");
@@ -264,8 +298,12 @@ export async function dispatch(env,input,preview,now){
  }
  if(["billingQuote","reliefQuote","reliefOptions"].includes(action)){
   const ctx=await readPaymentContext(q,p.projectId,p.accountId);
-  if(action==="reliefOptions")return ok(detail(ctx));
+  if(action==="reliefOptions"){
+   const doc=await loadDueBill(q,{projectId:ctx.project.id});
+   return ok({...detail(ctx),dueBill:doc?{id:doc.id,reference:doc.reference,remaining:doc.remaining,current:dueMatchesCurrent(doc,ctx)}:null});
+  }
   if(action==="reliefQuote"){const r=await buildRelief(p,ctx,actor);return ok({...r.result,revision:ctx.revision});}
+  await validateDuePayment(q,p,ctx);
   const plan=planPaymentAllocations(p,ctx);
   return ok({revision:ctx.revision,amount:decimal(plan.total),allocated:decimal(plan.allocated),unallocated:decimal(plan.unallocated),collectible:decimal(plan.cap),lines:plan.chosen.map(l=>({billId:l.bill.id,billCode:l.bill.bill_code,invoiceCode:l.invoice.invoice_code,service:l.item.service_name,amount:decimal(l.take)}))});
  }
@@ -286,7 +324,7 @@ async function serve(req,env,ctx){
  const input=JSON.parse(body);
  try{return await dispatch(env,input,preview,now);}
  catch(e){
-  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave"].includes(input?.action)){
+  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave","dueBillIssue","dueBillActive"].includes(input?.action)){
    const msg=String(e?.message??"");
    const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
    return fail(409,safe?msg.slice(0,175):"Unable to confirm this change. Check the current balances and details before retrying.");
