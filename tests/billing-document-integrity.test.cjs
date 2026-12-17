@@ -37,9 +37,12 @@ test("invoice token is signed per bill, while old project tokens remain compatib
 
 test("public invoice verification excludes payments for other bills", () => {
   const source = read("lib/public-billing-verification.ts");
-  assert.match(source, /invoiceIds\.has\(text\(entry\.invoice_id\)\)/);
-  assert.match(source, /paymentsById\.get\(text\(entry\.payment_id\)\)/);
-  assert.match(source, /const due = state\.dueBeforeRelief;/);
+  assert.match(source, /state\.invoiceIds\[0\]!==invoice\?\.invoiceId/);
+  assert.match(source, /perInvoice\.get\(invoice\.invoiceId\)/);
+  assert.match(source, /effective\.get\(id\)/);
+  assert.match(source, /due=state\.dueBeforeRelief/);
+  assert.match(source, /options\.filters\?\.project_id !== projectId/);
+  assert.doesNotMatch(source, /handleLandviewDataAction/);
 });
 
 test("due-only printout never re-bills partially paid gross", () => {
