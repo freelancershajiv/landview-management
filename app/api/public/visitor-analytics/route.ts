@@ -5,7 +5,8 @@ export const runtime = "nodejs";
 const reply=(status:number)=>new NextResponse(null,{status,headers:{"cache-control":"no-store"}});
 export async function POST(request:NextRequest){
  const origin=request.headers.get("origin");
- const host=request.nextUrl.hostname;
+ // Vercel/Next may normalize nextUrl to the function host; validate the actual public Host.
+ const host=(request.headers.get("host")||request.nextUrl.hostname).toLowerCase();
  if(!publicHosts.has(host)||origin!=="https://"+host||request.headers.get("sec-fetch-site")!=="same-origin")return reply(403);
  if(request.headers.get("sec-gpc")==="1"||request.headers.get("dnt")==="1")return reply(204);
  if(!request.headers.get("content-type")?.startsWith("application/json"))return reply(415);
@@ -23,5 +24,8 @@ export async function POST(request:NextRequest){
  const country=/^[A-Z]{2}$/.test(cc)?cc:"ZZ";
  await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country});
  return reply(204);
- }catch{return reply(503);}
+ }catch{
+  console.warn("[visitor-analytics] Event delivery failed");
+  return reply(503);
+ }
 }

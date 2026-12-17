@@ -67,3 +67,17 @@ test("analytics Worker verifies production OIDC signature, claims and expiry bef
     assert.deepEqual(params.slice(1),["/","page_view","BD","mobile","direct"]);
   }finally{globalThis.fetch=fetchBefore;}
 });
+
+
+test("visitor analytics resolves Vercel production credentials and handles delivery failures independently", () => {
+ const server=read("lib/visitor-analytics-server.ts");
+ const route=read("app/api/public/visitor-analytics/route.ts");
+ const browser=read("components/public-visitor-analytics.tsx");
+ assert.match(server,/getVercelOidcToken/);
+ assert.match(server,/VERCEL_ENV !== "production"/);
+ assert.match(server,/headers\(\)\).get\("x-vercel-oidc-token"\) \|\| await getVercelOidcToken\(\)/);
+ assert.match(route,/request.headers.get\("host"\)/);
+ assert.match(route,/origin!=="https:\/\/"\+host/);
+ assert.match(browser,/referrerPolicy: "same-origin"/);
+ assert.ok(browser.indexOf("if (events[name]) record(events[name])") < browser.indexOf("try { track(name);"));
+});

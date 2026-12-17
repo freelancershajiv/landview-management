@@ -1,7 +1,7 @@
 # LAND VIEW Website Analytics
 
-Admin-only dashboard route: `/admin/website-analytics`.
+Management dashboard: `/admin/website-analytics` (admin and manager only).
 
-The dashboard reads the existing first-party visitor analytics store through `/api/admin/website-analytics`. It shows all-time visitor/session/page-view totals, recent activity, top pages, referrers, devices, browsers, approximate IP geography, raw IP addresses for administrators, and consented precise-location events.
+Collection is consent-based on public website pages only. Visitors may decline or change their preference; DNT and GPC are respected. The first-party service uses a separate Cloudflare D1 database with daily aggregate counters for views, coarse country, device category, referrer category and engagement. It stores no raw IPs, personal identities, private ERP activity or form contents. Counts are events, not unique visitors. Data is retained for 90 days.
 
-Precise browser location remains opt-in. IP-derived locations are approximate.
+Production requests authenticate to the isolated Worker via Vercel OIDC. Failed deliveries produce status-only diagnostics without credentials or visitor data. Verify an opted-in public visit against the D1 aggregate before declaring production collection healthy.
