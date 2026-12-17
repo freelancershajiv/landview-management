@@ -40,5 +40,6 @@ function ScopedTool({path,tool}:{path:string;tool:string}){
     const section=params.get("section")==="testimonial"?"testimonial":"content";
     return <Workspace key={section} live embedded="directory" directorySection={section}/>;
   }
-  return <Workspace key={path+file} live embedded={tool} fixedProjectId={file}/>;
+  const initialBillCode=tool==="bill"?params.get("billCode")?.trim().slice(0,150):undefined;
+  return <Workspace key={path+file+initialBillCode} live embedded={tool} fixedProjectId={file} initialBillCode={initialBillCode}/>;
 }

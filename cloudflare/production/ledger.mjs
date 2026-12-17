@@ -3,7 +3,7 @@ import {authAction,throttle,tokenHash,newToken} from "../migration-staging/auth-
 import {compileRead,convertRows,readInvoiceSnapshot} from "../migration-staging/worker.mjs";
 import {readPaymentContext,planPaymentAllocations,buildPaymentTransaction} from "../migration-staging/payment-engine.mjs";
 import {loadReceiptDocument,loadInvoiceDocument} from "../migration-staging/billing-documents.mjs";
-import {buildBillEdit} from "../migration-staging/bill-editor.mjs";
+import {buildBillEdit,issuedBillEditContext} from "../migration-staging/bill-editor.mjs";
 import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
 import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
@@ -103,7 +103,8 @@ function detail(ctx){
  }
  return {revision:ctx.revision,recentServices,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
- drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes}))};
+ drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes})),
+ issuedBills:ctx.data.bills.filter(b=>b.project_id===ctx.project.id&&String(b.status).toLowerCase()==="issued").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes,net:b.net_amount,editable:!!issuedBillEditContext(ctx,b)}))};
 }
 // A batch issues separate service bills/invoices in one D1 transaction. The original
 // per-service guards and audit records are preserved, with one outer replay key.

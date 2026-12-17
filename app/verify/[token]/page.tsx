@@ -41,42 +41,45 @@ function displayDateTime(value: string) {
   }).format(date);
 }
 
-export default async function VerifyBillingPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function VerifyBillingPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ lang?: string }> }) {
   const { token } = await params;
+  const bn = (await searchParams).lang === "bn";
+  const t = (en: string, bangla: string) => bn ? bangla : en;
+  const languageSwitch = <nav className={styles.languageSwitch} aria-label="Language"><a href="?lang=en" aria-current={!bn ? "page" : undefined}>EN</a><a href="?lang=bn" aria-current={bn ? "page" : undefined}>বাংলা</a></nav>;
   const decodedToken = decodeURIComponent(token || "");
   const verified = verifyProjectVerification(decodedToken);
 
   if (!verified) {
     return (
       <main className={styles.shell}>
-        <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+        <section className={styles.card}>{languageSwitch}
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
-          <h1>Verification failed</h1>
-          <p>This invoice verification QR is invalid or has been altered.</p>
-          <Link href="https://www.landview.com.bd">Visit LAND VIEW</Link>
+          <h1>{t("Verification failed","যাচাই ব্যর্থ")}</h1>
+          <p>{t("This invoice verification QR is invalid or has been altered.","এই ইনভয়েসের কিউআর কোড অবৈধ অথবা পরিবর্তিত হয়েছে।")}</p>
+          <Link href="https://www.landview.com.bd">{t("Visit LAND VIEW","ল্যান্ড ভিউ ওয়েবসাইট")}</Link>
         </section>
       </main>
     );
   }
 
   if (verified.version === 5) {
-    redirect(`/verify/${encodeURIComponent(decodedToken)}/invoice`);
+    redirect(`/verify/${encodeURIComponent(decodedToken)}/invoice${bn ? "?lang=bn" : ""}`);
   }
 
   let record;
   try {
     record = await loadPublicBillingVerification(verified.fileId);
-  } catch (error: any) {
+  } catch {
     return (
       <main className={styles.shell}>
-        <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+        <section className={styles.card}>{languageSwitch}
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
-          <h1>Live billing temporarily unavailable</h1>
-          <p>{error?.message || "The current billing record could not be loaded."}</p>
+          <h1>{t("Live billing temporarily unavailable","লাইভ বিল সাময়িকভাবে অনুপলব্ধ")}</h1>
+          <p>{"The current billing record could not be loaded. Please try again later."}</p>
           <p>The QR itself is valid for <strong>{verified.fileId}</strong>.</p>
-          <Link href="https://www.landview.com.bd">Visit LAND VIEW</Link>
+          <Link href="https://www.landview.com.bd">{t("Visit LAND VIEW","ল্যান্ড ভিউ ওয়েবসাইট")}</Link>
         </section>
       </main>
     );
@@ -86,37 +89,44 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
 
   return (
     <main className={styles.shell}>
-      <section className={styles.card}>
+      <section className={styles.card}>{languageSwitch}
         <header className={styles.header}>
           <div>
-            <div className={styles.brand}>LAND <span>VIEW</span></div>
-            <small>Engineers and Architects</small>
+            <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
+            
           </div>
-          <div className={styles.verified}><b>✓</b><span>LIVE & VERIFIED</span></div>
+          <div className={styles.verified}><b>✓</b><span>{t("VERIFIED","যাচাইকৃত")}</span></div>
         </header>
 
         <div className={styles.rule} />
 
         <section className={styles.hero}>
-          <span>OFFICIAL INVOICE VERIFICATION</span>
+          <span>{t("OFFICIAL INVOICE VERIFICATION","অফিসিয়াল ইনভয়েস যাচাই")}</span>
           <h1>{record.invoiceId}</h1>
-          <p>This QR verifies the project and always shows the latest approved billing and payment balance held by LAND VIEW.</p>
+          <p>{t("This QR verifies the project and always shows the latest approved billing and payment balance held by LAND VIEW.","এই কিউআর কোড প্রকল্পের সর্বশেষ অনুমোদিত বিল ও জমার হিসাব দেখায়।")}</p>
+        </section>
+
+        <section className={styles.totals}>
+          <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(record.totals.gross)}</strong></div>
+          <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>
+          <div><span>{t("Total Paid","মোট জমা")}</span><strong>{money(record.totals.paid)}</strong></div>
+          <div className={styles.totalDue}><span>{t("Current Due","বর্তমান বকেয়া")}</span><strong>{money(record.totals.due)}</strong></div>
         </section>
 
         <section className={styles.meta}>
-          <div><span>Project ID</span><strong>{record.fileId}</strong></div>
-          <div><span>Client</span><strong>{record.clientName || "—"}</strong></div>
-          <div><span>Project</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
-          <div><span>Invoice Date</span><strong>{displayDate(record.invoiceDate)}</strong></div>
-          <div><span>Last Payment</span><strong>{record.lastPayment ? displayDate(record.lastPayment.date) : "—"}</strong></div>
-          <div><span>Status</span><strong className={record.status === "FULL PAID" ? styles.paid : styles.due}>{record.status}</strong></div>
+          <div><span>{t("Project ID","ফাইল আইডি")}</span><strong>{record.fileId}</strong></div>
+          <div><span>{t("Client","গ্রাহক")}</span><strong>{record.clientName || "—"}</strong></div>
+          <div><span>{t("Project","প্রকল্প")}</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
+          <div><span>{t("Invoice Date","ইস্যুর তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>{t("Last Payment","সর্বশেষ জমা")}</span><strong>{record.lastPayment ? displayDate(record.lastPayment.date) : "—"}</strong></div>
+          <div><span>{t("Status","অবস্থা")}</span><strong className={record.status === "FULL PAID" ? styles.paid : styles.due}>{record.status}</strong></div>
         </section>
 
         {record.lastPayment && (
           <section className={styles.lastPayment}>
-            <div><span>Latest Payment</span><strong>{money(record.lastPayment.amount)}</strong></div>
-            <div><span>Method</span><strong>{record.lastPayment.method || "—"}</strong></div>
-            <div><span>Payment Ref.</span><strong>{record.lastPayment.paymentId || record.lastPayment.reference || "—"}</strong></div>
+            <div><span>{t("Latest Payment","সর্বশেষ জমা")}</span><strong>{money(record.lastPayment.amount)}</strong></div>
+            <div><span>{t("Method","পদ্ধতি")}</span><strong>{record.lastPayment.method || "—"}</strong></div>
+            <div><span>{t("Payment Ref.","জমার রেফারেন্স")}</span><strong>{record.lastPayment.paymentId || record.lastPayment.reference || "—"}</strong></div>
           </section>
         )}
 
@@ -126,30 +136,23 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
             .map((category) => (
               <article key={category.name}>
                 <header><h2>{category.name}</h2><strong>{money(category.due)}</strong></header>
-                <div><span>Bill</span><b>{money(category.gross)}</b></div>
-                <div><span>Discount</span><b>{money(category.discount)}</b></div>
-                <div><span>Deposited</span><b>{money(category.paid)}</b></div>
-                <div className={styles.categoryDue}><span>Due</span><b>{money(category.due)}</b></div>
+                <div><span>{t("Bill","বিল")}</span><b>{money(category.gross)}</b></div>
+                <div><span>{t("Discount","ছাড়")}</span><b>{money(category.discount)}</b></div>
+                <div><span>{t("Deposited","জমা")}</span><b>{money(category.paid)}</b></div>
+                <div className={styles.categoryDue}><span>{t("Due","বকেয়া")}</span><b>{money(category.due)}</b></div><details className={styles.expand}><summary>{t("Services & payments","সেবা ও জমা")}</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>
               </article>
             ))}
         </section>
 
-        <section className={styles.totals}>
-          <div><span>Total Bill</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>Total Discount</span><strong>{money(record.totals.discount)}</strong></div>
-          <div><span>Total Paid</span><strong>{money(record.totals.paid)}</strong></div>
-          <div className={styles.totalDue}><span>Current Due</span><strong>{money(record.totals.due)}</strong></div>
-        </section>
-
         <div className={styles.actions}>
-          <Link className={styles.primaryAction} href={fullInvoiceUrl}>View Full Invoice</Link>
-          <span>Full itemized bill, payment history, and Print / Save PDF are available inside.</span>
+          <Link className={styles.primaryAction} href={fullInvoiceUrl}>{t("View Full Invoice","সম্পূর্ণ ইনভয়েস দেখুন")}</Link>
+          <span>{t("Full itemized bill, payment history, and Print / Save PDF are available inside.","সম্পূর্ণ বিল, জমার ইতিহাস এবং প্রিন্ট বা পিডিএফ সংরক্ষণের সুবিধা রয়েছে।")}</span>
         </div>
 
         <p className={styles.notice}>Public read-only invoice verification. New approved bills, discounts and payments are reflected automatically. Last checked {displayDateTime(record.updatedAt)}.</p>
 
-        <footer>
-          <strong>LAND VIEW — Engineers and Architects</strong>
+        <footer><a href="tel:+8801902500400">{t("Contact LAND VIEW","ল্যান্ড ভিউতে যোগাযোগ")}</a>
+          <strong>LAND VIEW — Architects & Engineers</strong>
           <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
         </footer>
       </section>

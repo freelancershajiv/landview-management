@@ -1,5 +1,7 @@
-import { handleLandviewDataAction, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
-import { loadReceivableAuthority } from "@/lib/billing-receivable-authority";
+import "server-only";
+import { d1 } from "@/lib/d1-server";
+import { loadReceivableAuthority, type BillReceivableState, type ReceivableCategoryKey, type PaymentReceivableState } from "@/lib/billing-receivable-authority";
+import { masterRank } from "@/lib/service-master.mjs";
 
 type Row = Record<string, any>;
 export type PublicBillingCategoryName = "Engineering Bill" | "Supervision Bill" | "Other Services Bill";
@@ -51,209 +53,127 @@ export type PublicBillingVerification = {
   updatedAt: string;
 };
 
-function text(value: unknown) {
-  return String(value ?? "").trim();
-}
 
-function num(value: unknown) {
-  const parsed = Number(text(value).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : 0;
-}
+const text = (value: unknown) => String(value ?? "").trim();
+const cents = (value: unknown) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw Error("Billing amounts require review.");
+  return Math.round(n * 100);
+};
+const total = (values: number[]) => values.reduce((sum, value) => sum + cents(value), 0) / 100;
+const num = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
+const names: Record<ReceivableCategoryKey, PublicBillingCategoryName> = {
+  engineering: "Engineering Bill", supervision: "Supervision Bill", other: "Other Services Bill",
+};
+const categoryKeys = ["engineering", "supervision", "other"] as const;
+const allowedTables = new Set(["bills","invoices","payments","payment_invoice_allocations","billing_adjustments","billing_writeoff_log"]);
+const dateOrder = (a: string, b: string) => b.localeCompare(a);
 
-function billingCategory(row: Row): PublicBillingCategoryName {
-  const source = text(row.Billing_Category || row.Category || row.Payment_For || row.Income_Category || row.Description).toLowerCase();
-  if (/supervision/.test(source)) return "Supervision Bill";
-  if (/other|soil|survey|municipality|file pass/.test(source)) return "Other Services Bill";
-  return "Engineering Bill";
-}
-
-function activeBill(row: Row) {
-  return !["draft", "void", "voided", "cancelled", "canceled", "rejected"].includes(text(row.Status).toLowerCase());
-}
-
-function activePayment(row: Row) {
-  if (text(row.Transaction_Type).toLowerCase() === "personal income" || row.Affects_Business_Balance === false) return false;
-  const status = text(row.Approval_Status || row.Status).toLowerCase().replace(/[_-]+/g, " ");
-  return !status || ["approved", "received", "paid", "verified", "complete", "completed", "full paid", "fully paid", "posted"].includes(status);
-}
-
-function dateValue(value: unknown) {
-  const parsed = new Date(text(value));
-  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
-}
-
-export async function loadPublicBillingVerification(rawFileId: string): Promise<PublicBillingVerification> {
-  const fileId = normalizeProjectCode(rawFileId);
-  if (!/^LV-\d+$/.test(fileId)) throw new Error("Invalid File ID.");
-
-  const [project, billing, invoices] = await Promise.all([
-    handleLandviewDataAction("getProject", { projectId: fileId }, null) as Promise<Row>,
-    handleLandviewDataAction("getProjectBilling", { projectId: fileId }, null) as Promise<Row>,
-    handleLandviewDataAction("getInvoices", { projectId: fileId }, null).catch(() => []) as Promise<Row[]>,
-  ]);
-
-  const bills = (Array.isArray(billing?.bills) ? billing.bills : []).filter(activeBill) as Row[];
-  const payments = (Array.isArray(billing?.payments) ? billing.payments : []).filter(activePayment) as Row[];
-
-  const [identity]=await selectRows("projects",{select:"id",filters:{project_code:fileId},limit:1});
-  if(!identity?.id)throw Error("Project unavailable.");
-  const canonical=await loadReceivableAuthority({projectId:identity.id});
-  if(!canonical.complete)throw Error("Project records incomplete.");
-  const balances=canonical.projects.get(identity.id);
-  const categoryNames: PublicBillingCategoryName[] = ["Engineering Bill", "Supervision Bill", "Other Services Bill"];
-  const categories = categoryNames.map((name): PublicBillingCategory => {
-    const categoryBills = bills.filter((row) => billingCategory(row) === name);
-    const categoryPayments = payments.filter((row) => billingCategory(row) === name);
-    const gross = categoryBills.reduce((sum, row) => sum + num(row.Amount), 0);
-    const discount = categoryBills.reduce((sum, row) => sum + num(row.Discount), 0);
-    const paid = categoryPayments.reduce((sum, row) => sum + num(row.Amount), 0);
-
-    return {
-      name,
-      gross,
-      discount,
-      paid,
-      due: balances?.[name==="Engineering Bill"?"engineeringDue":name==="Supervision Bill"?"supervisionDue":"otherDue"]??0,
-      items: categoryBills.map((row) => ({
-        billId: text(row.Bill_ID),
-        date: text(row.Bill_Date),
-        description: text(row.Description) || name,
-        rate: num(row.Unit_Price),
-        quantity: num(row.Quantity),
-        amount: num(row.Amount),
-        discount: num(row.Discount),
-        net: num(row.Amount) - num(row.Discount),
-      })),
-      payments: categoryPayments.map((row) => ({
-        paymentId: text(row.Payment_ID),
-        date: text(row.Payment_Date),
-        amount: num(row.Amount),
-        method: text(row.Payment_Method) || "Client Payment",
-        reference: text(row.Reference_No),
-        status: text(row.Approval_Status || row.Status) || "Approved",
-      })),
-    };
-  });
-
-  const totals = categories.reduce(
-    (sum, category) => ({
-      gross: sum.gross + category.gross,
-      discount: sum.discount + category.discount,
-      paid: sum.paid + category.paid,
-      due: sum.due + category.due,
-    }),
-    { gross: 0, discount: 0, paid: 0, due: 0 },
-  );
-
-  const sortedPayments = categories
-    .flatMap((category) => category.payments)
-    .sort((a, b) => dateValue(b.date) - dateValue(a.date));
-  const latestBillDate = bills.map((row) => text(row.Bill_Date)).sort((a, b) => dateValue(b) - dateValue(a))[0] || "";
-  const latestInvoice = (Array.isArray(invoices) ? invoices : [invoices])
-    .filter(Boolean)
-    .sort((a, b) => dateValue(b.Issue_Date || b.Created_At) - dateValue(a.Issue_Date || a.Created_At))[0] as Row | undefined;
-
-  const invoiceId = text(latestInvoice?.Invoice_No || latestInvoice?.Invoice_ID) || `INV-${fileId.replace(/^LV-/, "")}-01`;
-  const updatedAt = new Date().toISOString();
-  const invoiceDate = text(latestInvoice?.Issue_Date) || sortedPayments[0]?.date || latestBillDate || updatedAt;
-
+function item(bill: BillReceivableState): PublicBillingItem {
   return {
-    fileId,
-    invoiceId,
-    invoiceDate,
-    clientName: text(project?.Client_Name),
-    projectName: text(project?.Project_Name),
-    projectType: text(project?.Project_Type),
-    floors: text(project?.Floors),
-    address: text(project?.Location),
-    phone: text(project?.Phone_Number),
-    status: totals.due > 0.009 ? "DUE" : "FULL PAID",
-    categories,
-    totals,
-    lastPayment: sortedPayments[0] || null,
-    updatedAt,
+    billId: bill.billCode, date: text(bill.row.bill_date),
+    description: text(bill.row.description).replace(/^\[[^\]]+\]\s*/, "") || names[bill.category],
+    rate: num(bill.row.unit_price), quantity: num(bill.row.quantity),
+    amount: total([bill.gross, bill.debitAdjustment]), discount: bill.effectiveDiscount,
+    net: bill.effectiveAmount,
   };
+}
+function payment(p: PaymentReceivableState, amount: number): PublicBillingPayment {
+  return {paymentId:p.paymentCode,date:text(p.row.payment_date),amount,method:text(p.row.payment_method)||"Client Payment",reference:text(p.row.reference_no),status:"Verified"};
 }
 
 /**
- * Public invoice-scoped verification. It intentionally reads only the selected
- * bill's actual invoice allocations; project-level deposits must never be
- * presented as payments for this bill.
+ * Signed QR pages validate their token before invoking these loaders. Never
+ * impersonate a staff session or reopen the protected legacy billing actions.
+ * The server-signed D1 read gateway only receives the exact project scope.
+ * Preview keys deliberately cannot access private finance records.
  */
+async function readProject(rawFileId: string) {
+  const fileId = text(rawFileId).toUpperCase();
+  if (!/^LV-\d+$/.test(fileId)) throw Error("Invalid File ID.");
+  const projects = await d1("read", {read:{
+    table:"projects",select:"id,project_code,client_name_snapshot,project_name,project_type,number_of_stories_text,floors,location,phone_number_snapshot",
+    filters:{project_code:fileId},limit:2,
+  }}) as Row[];
+  const project = projects?.[0];
+  if (!Array.isArray(projects) || projects.length !== 1 || !project?.id || project.project_code !== fileId) throw Error("Project unavailable.");
+  const projectId = text(project.id);
+  let allocations: Row[] = [];
+  const authority = await loadReceivableAuthority({projectId}, async (table, options = {}) => {
+    if (!allowedTables.has(table) || options.filters?.project_id !== projectId) throw Error("Invalid verification scope.");
+    const rows = await d1("read",{read:{...options,table,filters:{project_id:projectId}}}) as Row[];
+    if (!Array.isArray(rows) || rows.length >= 5000 || rows.some(r=>r.project_id!==projectId)) throw Error("Project records incomplete.");
+    if (table === "payment_invoice_allocations") allocations = rows;
+    return rows;
+  });
+  if (!authority.complete) throw Error("Project records incomplete.");
+  const effective = new Map(authority.payments.filter(p=>p.effective).map(p=>[p.paymentId,p]));
+  const invoices = new Map(authority.invoices.map(i=>[i.invoiceId,i]));
+  const perPayment = new Map<string,number>();
+  const perInvoice = new Map<string,Map<string,number>>();
+  for (const a of allocations) {
+    const p=effective.get(text(a.payment_id)),i=invoices.get(text(a.invoice_id));
+    if (!p || !i) continue;
+    const amount=cents(a.allocated_amount);
+    if (amount<0) throw Error("Payment allocations require review.");
+    if (!amount) continue;
+    perPayment.set(p.paymentId,(perPayment.get(p.paymentId)||0)+amount);
+    const linked=perInvoice.get(i.invoiceId)||new Map<string,number>();
+    linked.set(p.paymentId,(linked.get(p.paymentId)||0)+amount);
+    perInvoice.set(i.invoiceId,linked);
+  }
+  for (const p of effective.values()) {
+    if ((perPayment.get(p.paymentId)||0)!==cents(p.allocated)) throw Error("Payment allocations require review.");
+  }
+  const identity={fileId,clientName:text(project.client_name_snapshot),projectName:text(project.project_name),
+    projectType:text(project.project_type),floors:text(project.number_of_stories_text||project.floors),
+    address:text(project.location),phone:text(project.phone_number_snapshot),updatedAt:new Date().toISOString()};
+  return {identity,projectId,authority,effective,perInvoice};
+}
+
+export async function loadPublicBillingVerification(rawFileId: string): Promise<PublicBillingVerification> {
+  const {identity,projectId,authority,effective,perInvoice}=await readProject(rawFileId);
+  const balances=authority.projects.get(projectId);
+  const categories=categoryKeys.map((key):PublicBillingCategory=>{
+    const bills=authority.bills.filter(b=>b.category===key);
+    const items=bills.map(item).sort((a,b)=>masterRank(names[key],a.description)-masterRank(names[key],b.description)||a.date.localeCompare(b.date));
+    const credited=new Map<string,number>();
+    for (const inv of authority.invoices.filter(i=>i.category===key)) {
+      for (const [id,amount] of perInvoice.get(inv.invoiceId)||[]) credited.set(id,(credited.get(id)||0)+amount);
+    }
+    for (const p of effective.values()) {
+      if(p.category===key) credited.set(p.paymentId,(credited.get(p.paymentId)||0)+cents(p.unallocated));
+    }
+    const payments=[...credited].filter(([,amount])=>amount>0).map(([id,amount])=>payment(effective.get(id)!,amount/100)).sort((a,b)=>dateOrder(a.date,b.date));
+    return {name:names[key],gross:total(items.map(x=>x.amount)),discount:total(items.map(x=>x.discount)),
+      paid:total(payments.map(x=>x.amount)),due:balances?.[`${key}Due`]??0,items,payments};
+  });
+  const totals={gross:total(categories.map(x=>x.gross)),discount:total(categories.map(x=>x.discount)),
+    paid:total(categories.map(x=>x.paid)),due:total(categories.map(x=>x.due))};
+  const payments=[...effective.values()].map(p=>payment(p,p.amount)).sort((a,b)=>dateOrder(a.date,b.date));
+  const latestInvoice=[...authority.invoices].sort((a,b)=>dateOrder(text(a.row.issue_date),text(b.row.issue_date)))[0];
+  const latestBillDate=authority.bills.map(b=>text(b.row.bill_date)).sort(dateOrder)[0]||"";
+  return {...identity,invoiceId:latestInvoice?.invoiceCode||identity.fileId,
+    invoiceDate:text(latestInvoice?.row.issue_date)||latestBillDate||payments[0]?.date||"",
+    status:totals.due>0.009?"DUE":"FULL PAID",categories,totals,lastPayment:payments[0]||null};
+}
+
+/** A bill-specific QR never reports other bills or general project advances as its payments. */
 export async function loadPublicBillVerification(rawFileId: string, rawBillCode: string): Promise<PublicBillingVerification> {
-  const fileId = normalizeProjectCode(rawFileId);
-  const billCode = text(rawBillCode).toUpperCase();
-  if (!/^LV-\d+$/.test(fileId) || !/^BILL-[A-Z0-9-]{5,100}$/.test(billCode)) throw new Error("Invalid invoice reference.");
-
-  const project = (await selectRows("projects", { filters: { project_code: fileId }, limit: 1 }))[0];
-  if (!project) throw new Error("Project not found.");
-  const [authority, bills, allocations] = await Promise.all([
-    loadReceivableAuthority({ projectId: text(project.id) }),
-    selectRows("bills", { filters: { project_id: project.id, bill_code: billCode }, limit: 1 }),
-    selectRows("payment_invoice_allocations", {
-      select: "payment_id,invoice_id,allocated_amount",
-      filters: { project_id: project.id },
-      limit: 20000,
-    }),
-  ]);
-  const bill = bills[0];
-  const state = authority.billByCode.get(billCode);
-  const invoice = authority.invoices.find((entry) => entry.billCode === billCode);
-  if (!bill || !state || !invoice || !state.invoiceIds.length) throw new Error("This invoice is not available for verification.");
-
-  const paymentsById = new Map(authority.payments.filter((entry) => entry.effective).map((entry) => [entry.paymentId, entry]));
-  const invoiceIds = new Set(state.invoiceIds);
-  const linkedPayments: PublicBillingPayment[] = allocations
-    .filter((entry: Row) => invoiceIds.has(text(entry.invoice_id)))
-    .flatMap((entry: Row) => {
-      const payment = paymentsById.get(text(entry.payment_id));
-      const amount = Math.max(0, num(entry.allocated_amount));
-      if (!payment || amount <= 0.009) return [];
-      return [{
-        paymentId: payment.paymentCode,
-        date: text(payment.row.payment_date),
-        amount,
-        method: text(payment.row.payment_method) || "Client Payment",
-        reference: text(payment.row.reference_no),
-        status: "Verified",
-      }];
-    })
-    .sort((left, right) => dateValue(right.date) - dateValue(left.date));
-
-  const gross = state.gross + state.debitAdjustment;
-  const discount = state.effectiveDiscount;
-  const paid = state.paidForReceivable;
-  const due = state.dueBeforeRelief;
-  const name: PublicBillingCategoryName = state.category === "supervision"
-    ? "Supervision Bill" : state.category === "other" ? "Other Services Bill" : "Engineering Bill";
-  const item: PublicBillingItem = {
-    billId: billCode,
-    date: text(bill.bill_date || invoice.row.issue_date),
-    description: text(bill.description).replace(/^\[(Engineering Bill|Design Books|Supervision Bill|Other Services Bill)\]\s*/i, "") || name,
-    rate: num(bill.unit_price),
-    quantity: num(bill.quantity),
-    amount: gross,
-    discount,
-    net: state.effectiveAmount,
-  };
-  const category: PublicBillingCategory = {
-    name, gross, discount, paid, due, items: [item], payments: linkedPayments,
-  };
-  const generatedNow = new Date().toISOString();
-  return {
-    fileId,
-    invoiceId: invoice.invoiceCode,
-    invoiceDate: text(invoice.row.issue_date || bill.bill_date || generatedNow),
-    clientName: text(project.client_name_snapshot || project.project_name),
-    projectName: text(project.project_name),
-    projectType: text(project.project_type),
-    floors: text(project.number_of_stories_text || project.floors),
-    address: text(project.location),
-    phone: text(project.phone_number_snapshot),
-    status: due > 0.009 ? paid > 0.009 ? "PARTIALLY PAID" : "UNPAID" : "FULL PAID",
-    categories: [category],
-    totals: { gross, discount, paid, due },
-    lastPayment: linkedPayments[0] || null,
-    updatedAt: generatedNow,
-  };
+  const billCode=text(rawBillCode).toUpperCase();
+  if (!/^BILL-[A-Z0-9-]{5,100}$/.test(billCode)) throw Error("Invalid invoice reference.");
+  const {identity,projectId,authority,effective,perInvoice}=await readProject(rawFileId);
+  const state=authority.billByCode.get(billCode);
+  const matches=authority.invoices.filter(i=>i.billCode===billCode&&i.projectId===projectId);
+  const invoice=matches[0];
+  if (!state||state.projectId!==projectId||matches.length!==1||state.invoiceIds.length!==1||state.invoiceIds[0]!==invoice?.invoiceId||!invoice?.invoiceCode) throw Error("This invoice is not available for verification.");
+  if (state.settled&&state.allocated+0.01<state.effectiveAmount) throw Error("This invoice requires payment reconciliation.");
+  const line=item(state);
+  const payments=[...(perInvoice.get(invoice.invoiceId)||[])].map(([id,amount])=>payment(effective.get(id)!,amount/100)).sort((a,b)=>dateOrder(a.date,b.date));
+  const paid=total(payments.map(p=>p.amount)),due=state.dueBeforeRelief;
+  if (Math.abs(paid-state.paidForReceivable)>0.009) throw Error("This invoice requires payment reconciliation.");
+  const totals={gross:line.amount,discount:line.discount,paid,due};
+  return {...identity,invoiceId:invoice.invoiceCode,invoiceDate:text(invoice.row.issue_date)||line.date,
+    status:due>0.009?paid>0.009?"PARTIALLY PAID":"UNPAID":"FULL PAID",
+    categories:[{name:names[state.category],...totals,items:[line],payments}],totals,lastPayment:payments[0]||null};
 }

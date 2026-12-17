@@ -1,6 +1,6 @@
 "use client";
 
-import { documentA4Css, documentMeta, type DocumentField } from "@/lib/document-a4";
+import { documentA4Css, documentMeta, invoiceHeaderFields } from "@/lib/document-a4";
 
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
@@ -191,10 +191,8 @@ export default function ProjectBillingDocumentRevamp({
   const activeCategories = displayBilling.invoices.filter(hasBillingData);
   const printCategories = activeCategories.length ? activeCategories : displayBilling.invoices.slice(0, 1);
   const totalPages = printCategories.length;
-  const fields: DocumentField[] = [["Owner", result.client.name || "—"], ["File ID", result.client.fileId || result.id || "—"], ["Issue date", String(issueDate || "—")], ["Project type", result.client.type || "—"], ["Address", result.client.address || "—"], ["Floor / Story", result.client.floor || "—"], ["Land area", result.client.area || "—"], ["Status", projectStatus]];
-  if (result.client.phone) fields.push(["Contact No",result.client.phone]);
-  if (result.client.referredBy) fields.push(["Referred By",result.client.referredBy]);
-  if (result.client.refContact) fields.push(["Ref. Contact",result.client.refContact]);
+  const fields = invoiceHeaderFields({invoiceId:statementRef,issueDate,owner:result.client.name,fileId:result.client.fileId||result.id,phone:result.client.phone,projectType:result.client.type,referredBy:result.client.referredBy,floors:result.client.floor,refContact:result.client.refContact,area:result.client.area,address:result.client.address,status:projectStatus});
+  if (proposalDocument || result.document?.kind !== "single") fields[0] = [proposalDocument ? "Proposal ID" : "Statement Ref",statementRef];
 
   return (
     <div className={`lvInvoiceRevampRoot${designSample ? " lv-a4-sample-root" : ""}`} data-billing-id={result.id} data-document-kind={dueOnly ? "due" : result.document?.kind || "project"} data-document-template="a4-v10.3">
@@ -249,18 +247,18 @@ export default function ProjectBillingDocumentRevamp({
 
                 <div className="lv-a4-table-wrap" data-a4-table>
                   <table className={`lv-doc-table lv-a4-bill ${engineeringBill ? "lv-a4-engineering" : ""} ${simpleEngineeringBill ? "lv-a4-simple" : ""}`}>
-                    <colgroup>{(simpleEngineeringBill ? [8,72,20] : engineeringBill ? [8,40,16,16,20] : [8,42,18,12,20]).map((width,i)=><col key={i} style={{width:`${width}%`}} />)}</colgroup>
+                    <colgroup>{(simpleEngineeringBill ? [8,72,20] : engineeringBill ? [8,40,16,16,20] : [8,44,10,16,22]).map((width,i)=><col key={i} style={{width:`${width}%`}} />)}</colgroup>
                     <thead>
                       <tr>
-                        <th>SL.</th>
+                        <th>SL</th>
                         <th>DESCRIPTION</th>
                         {engineeringBill ? <>
                           <th>AMOUNT (BDT)</th>
                           {showDiscount && <th>DISCOUNT</th>}
                           {showDiscount && <th>NET AMOUNT</th>}
                         </> : <>
-                          <th>{dueOnly ? "ORIG. RATE (BDT)" : "RATE (BDT)"}</th>
-                          <th>{dueOnly ? "ORIG. QTY" : "QTY"}</th>
+                          <th>{dueOnly ? "Original Quantity" : "Quantity"}</th>
+                          <th>{dueOnly ? "Original Rate" : "Rate"}</th>
                           <th>AMOUNT (BDT)</th>
                         </>}
                       </tr>
@@ -286,8 +284,8 @@ export default function ProjectBillingDocumentRevamp({
                               {showDiscount && <td>{serviceDiscount > 0.009 ? amountText(serviceDiscount) : "—"}</td>}
                               {showDiscount && <td>{amountText(serviceNet)}</td>}
                             </> : <>
-                              <td>{String(item.price ?? "").trim() || "—"}</td>
                               <td>{String(item.quantity ?? "").trim() || "—"}</td>
+                              <td>{String(item.price ?? "").trim() ? amountText(item.price) : "—"}</td>
                               <td>{amountText(amount)}</td>
                             </>}
                           </tr>
@@ -383,7 +381,11 @@ export default function ProjectBillingDocumentRevamp({
           .lvInvoicePage.lv-doc .lv-doc-table td{color:var(--lv-ink)!important;background:white!important}
           .lvInvoicePage.lv-doc .lv-doc-table tbody tr:nth-child(even) td{background:#f8fafb!important}
           .lvInvoicePage.lv-doc .lv-doc-table th:first-child,.lvInvoicePage.lv-doc .lv-doc-table td:first-child{text-align:center}
-          .lvInvoicePage.lv-doc .lv-a4-bill th:nth-child(n+3),.lvInvoicePage.lv-doc .lv-a4-bill td:nth-child(n+3),.lvInvoicePage.lv-doc .lv-a4-deposit th:last-child,.lvInvoicePage.lv-doc .lv-a4-deposit td:last-child{text-align:right;white-space:nowrap}
+          .lvInvoicePage.lv-doc .lv-a4-bill thead th{text-align:center!important;white-space:normal;vertical-align:middle}
+          .lvInvoicePage.lv-doc .lv-a4-bill tbody td:nth-child(2){text-align:left!important}
+          .lvInvoicePage.lv-doc .lv-a4-bill tbody td:nth-child(n+3),.lvInvoicePage.lv-doc .lv-a4-deposit td:last-child{text-align:right;white-space:nowrap}
+          .lvInvoicePage.lv-doc .lv-a4-bill:not(.lv-a4-engineering) tbody td:nth-child(3){text-align:center!important}
+          .lvInvoicePage.lv-doc .lv-a4-deposit thead th{text-align:center!important}
           .lvInvoicePage.lv-doc .lv-a4-deposit td:nth-child(2){white-space:nowrap}
           .lvInvoicePage.lv-doc .lv-doc-totals{width:60%!important;margin:2mm 0 0 auto!important}
           .lvInvoicePage.lv-doc .lv-doc-totals .primary,.lvInvoicePage.lv-doc .lv-doc-totals .primary *{background:var(--lv-navy)!important;color:#fff!important}
