@@ -19,7 +19,7 @@ test("read-only project metadata populates exactly six pairs for individual and 
  await assert.rejects(docs.readInvoiceProjectHeader("LV-OTHER"),/unavailable/);
  const route=moduleFor("app/api/d1/document/route.ts",{"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:100,discount:0,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
  const individual=await route.GET({nextUrl:{searchParams:new URLSearchParams("kind=invoice&id=11111111-1111-1111-1111-111111111111")}});
- assert.deepEqual(getLabels(individual),[labels]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);
+ assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","100.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);
  const {categoryPages}=moduleFor("lib/engineering-invoice-a4.ts",{"@/lib/document-a4":core,"@/lib/d1-documents":docs,"@/lib/service-master.mjs":{orderSelected:(_category,rows)=>rows}});
  const detail={category:{key:"engineering",name:"Engineering",label:"Engineering Bill"},owner:"Sample Owner",charges:[{service:"Design",amount:100,discount:0}],payments:[],due:75};
  const ref={invoiceCode:"INV-123",issueDate:"2026-12-01",category:"engineering"};
@@ -27,4 +27,30 @@ test("read-only project metadata populates exactly six pairs for individual and 
  assert.deepEqual(getLabels(category),[labels]);assert.match(category,/INV-123/);assert.match(category,/2026-12-01/);
  const combined=categoryPages(detail,"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",project,[ref,{...ref,invoiceCode:"INV-124"}]);
  assert.match(combined,/Multiple invoices \(2\)/);assert.match(combined,/2026-12-17 \(generated\)/);
+});
+
+function tableCells(html,tag){
+ const table=html.match(/<table class="lv-doc-table">([\s\S]*?)<\/table>/)?.[1]||"";
+ const section=tag==="th"?table.match(/<thead>([\s\S]*?)<\/thead>/)?.[1]:table.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1];
+ return Array.from((section||"").matchAll(new RegExp("<"+tag+' class="([^"]*)">([^<]*)<\\/'+tag+">","g")),m=>[m[1],m[2]]);
+}
+test("invoice service columns are centered, category-specific and have numeric-only financial cells",()=>{
+ const docs={money:n=>"BDT "+Number(n).toFixed(2)};
+ const {categoryPages}=moduleFor("lib/engineering-invoice-a4.ts",{"@/lib/document-a4":core,"@/lib/d1-documents":docs,"@/lib/service-master.mjs":{orderSelected:(_category,rows)=>rows}});
+ const charge={service:"Architectural Design",quantity:"2.50",rate:"10000.00",amount:25000,discount:0};
+ for(const key of ["engineering","other","supervision"]){
+  const detail={category:{key,label:key+" Bill",name:key},owner:"Sample",charges:[charge],payments:[],due:25000};
+  const html=categoryPages(detail,"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",{},[]);
+  const eng=key==="engineering";
+  assert.deepEqual(tableCells(html,"th"),(eng?["SL","DESCRIPTION","Amount (BDT)"]:["SL","DESCRIPTION","Quantity","Rate","Amount (BDT)"]).map(x=>["center",x]));
+  assert.deepEqual(tableCells(html,"td"),[["center","1"],["","Architectural Design"],...(!eng?[["center","2.50"],["num","10,000.00"]]:[]),["num","25,000.00"]]);
+  const line=html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+  assert.doesNotMatch(line,/×|BDT/);
+ }
+ const discounted=core.invoiceChargeRow({...charge,discount:500,gross:25500},0,true);
+ assert.equal(discounted[2],"25,000.00");assert.match(discounted[1],/Gross BDT 25,500.00 · Discount BDT 500.00/);
+ assert.equal(core.invoiceNumber(null),"—");
+ assert.equal(core.invoiceNumber(0),"0.00");
+ assert.equal(core.invoiceNumber(1250.75),"1,250.75");
+ assert.ok(core.isEngineeringInvoice("Engineering Bill"));assert.ok(!core.isEngineeringInvoice("Supervision Bill"));assert.ok(!core.isEngineeringInvoice("Other Services Bill"));
 });
