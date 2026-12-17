@@ -1,18 +1,21 @@
 import type {liveWorkspace} from "@/lib/d1-workspace";
-import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
+import {documentPage,documentTable,documentTotals,invoiceHeaderFields,type InvoiceHeaderValues} from "@/lib/document-a4";
 import {money} from "@/lib/d1-documents";
 import {orderSelected} from "@/lib/service-master.mjs";
 
 type Detail=NonNullable<Awaited<ReturnType<typeof liveWorkspace>>["categoryBill"]>;
-export function categoryPages(d:Detail,code:string,date:string,qrSrc:string){
+type InvoiceReference={invoiceCode:string;issueDate:string;category:string};
+export function categoryPages(d:Detail,code:string,date:string,qrSrc:string,project:InvoiceHeaderValues,invoiceRows:InvoiceReference[]){
+
   const {name,label}=d.category;
   const sum=(rows:{amount:number}[])=>rows.reduce((n,r)=>n+Math.round(r.amount*100),0)/100;
   const net=sum(d.charges),received=sum(d.payments);
-  const fields=[
-    ["Owner",d.owner],["File ID",code],["Issue date",date],["Project type",d.type],
-    ["Address",d.address],["Floor / Story",d.floors],["Land area",d.area],
-    ["Status",d.due>0.009?"Outstanding":"No due"]
-  ] as const;
+  const rows=invoiceRows.filter(r=>r.category===d.category.key);
+  const ids=[...new Set(rows.map(r=>r.invoiceCode).filter(Boolean))];
+  // A category summary may consolidate several issued invoices. Never invent an issued invoice number.
+  const invoiceId=rows.length===1&&ids.length===1?ids[0]:rows.length>1?`Multiple invoices (${rows.length})`:"—";
+  const issueDate=rows.length===1&&rows[0].issueDate?rows[0].issueDate:date+" (generated)";
+  const fields=invoiceHeaderFields({...project,owner:project.owner||d.owner,fileId:code,invoiceId,issueDate,status:d.due>0.009?"Outstanding":"No due"});
   const charges=orderSelected(d.category.label,d.charges.map(r=>({...r,service:r.service.replace(/^\[[^\]]+\]\s*/,"")}))).map((r,i)=>[String(i+1),r.service+
     (r.rate!=null&&r.quantity!=null?" · "+r.quantity+" × "+money(Number(r.rate)):"")+
     (r.discount>0.009?" · Discount "+money(r.discount):""),money(r.amount)]);
