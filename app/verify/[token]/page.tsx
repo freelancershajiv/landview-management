@@ -63,7 +63,7 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
     );
   }
 
-  if (verified.version === 5) {
+  if (verified.version === 5 || verified.version === 6) {
     redirect(`/verify/${encodeURIComponent(decodedToken)}/invoice${bn ? "?lang=bn" : ""}`);
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import {billCategories} from "@/lib/bill-categories";
+import {billCategories,masterInvoiceNumber} from "@/lib/bill-categories";
 import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
 import {ageing,filterRegister,registerCsv,type RegisterFilter} from "@/lib/invoice-register";
 import {refreshBrowserSession} from "@/lib/staff-session-client";
@@ -202,7 +202,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
 
       {!report.complete && <p className="ic-error" role="alert">The finance data limit was reached; report totals may be incomplete. Do not use this export for reconciliation until pagination is available.</p>}
       <details className="ic-filters" open><summary>{preview?.scoped?"Company-wide billing overview":"Billing overview"}</summary><section className="ic-stats" aria-label="Invoice overview">
-        <div><span>Invoices</span><strong>{s?.invoiceCount || 0}</strong><small>{s?.counts.review || 0} historical reviews</small></div>
+        <div><span>Service records</span><strong>{s?.invoiceCount || 0}</strong><small>{s?.counts.review || 0} historical reviews</small></div>
         <div><span>Invoice value</span><strong>{money(s?.invoiceValue || 0)}</strong><small>Active invoice lines</small></div>
         <div><span>Invoice allocations</span><strong>{money(s?.invoiceAllocated || 0)}</strong><small>Verified allocations</small></div>
         <div><span>Project collectible due</span><strong>{money(s?.collectibleDue || 0)}</strong><small>After project relief & advances</small></div>
@@ -276,15 +276,15 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
                   </a>)}</div>
               </details>}
               <div className="ic-table"><table data-mobile-table="invoices">
-                <thead><tr><th>Invoice</th><th>Service</th><th>Billed</th><th>Discount</th><th>Paid</th><th>Invoice balance</th><th>Action</th></tr></thead>
+                <thead><tr><th>Master invoice</th><th>Service</th><th>Billed</th><th>Discount</th><th>Paid</th><th>Service balance</th><th>Action</th></tr></thead>
                 <tbody>{rows.map(row => <tr key={row.invoiceId}>
-                  <td data-mobile-label="Invoice"><strong>{row.invoiceCode || row.billCode}</strong><small>{row.issueDate.slice(0, 10)} · {statusNames[row.status]}</small>{row.dueDate&&<small>Due {row.dueDate.slice(0,10)}</small>}</td>
+                  <td data-mobile-label="Invoice"><strong>{preview?.live?masterInvoiceNumber(row.projectCode,row.category):row.invoiceCode || row.billCode}</strong><small>{row.issueDate.slice(0, 10)} · {statusNames[row.status]}</small>{row.dueDate&&<small>Due {row.dueDate.slice(0,10)}</small>}</td>
                   <td data-mobile-label="Service">{row.service || row.category}<small>{row.category==="engineering"?"":invoiceUnitPricing(row.rate, row.quantity)}</small></td>
                   <td data-mobile-label="Billed">{row.billed === null ? "Unavailable" : money(row.billed)}</td>
                   <td data-mobile-label="Discount">{row.discount === null ? "Unavailable" : row.discount ? money(row.discount) : "—"}</td>
                   <td data-mobile-label="Paid">{money(row.allocated)}</td>
                   <td data-mobile-label="Invoice balance">{money(row.invoiceUnallocatedBalance)}</td>
-                  <td data-mobile-label="Action">{preview?(preview.live&&(!report.complete||!preview.documents||row.status==="review")?<span>{row.status==="review"?"Review required":!report.complete?"Incomplete register":"View only"}</span>:<a target="_blank" rel="noopener noreferrer" href={(preview.live?"/api/d1/document":"/api/cloudflare-auth-preview/official-document")+"?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>{preview.live?"Open invoice":"Document preview"}</a>):row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}{preview?.live&&preview.editable&&row.status==="issued"&&row.billCode&&<Link className="ic-due-action" style={{display:"inline-block",marginTop:6}} href={"/admin/finance/full-bill-editor?fileId="+encodeURIComponent(row.projectCode)+"&billCode="+encodeURIComponent(row.billCode)}>Edit Bill</Link>}{preview?.live&&preview.editable&&row.status!=="issued"&&<small>Financial history protected</small>}{preview?.live&&preview.documents&&row.billCode&&<BillHistory project={row.projectCode} billCode={row.billCode}/>}</td>
+                  <td data-mobile-label="Action">{preview?(preview.live&&(!report.complete||!preview.documents||row.status==="review")?<span>{row.status==="review"?"Review required":!report.complete?"Incomplete register":"View only"}</span>:<a target="_blank" rel="noopener noreferrer" href={preview.live?"/api/d1/statement?kind="+encodeURIComponent(row.category)+"&project="+encodeURIComponent(row.projectCode):"/api/cloudflare-auth-preview/official-document?kind=invoice&id="+encodeURIComponent(row.invoiceId)}>{preview.live?"Open invoice":"Document preview"}</a>):row.printable ? <Link prefetch={false} href={documents + "#invoice=" + encodeURIComponent(row.invoiceCode) + "&bill=" + encodeURIComponent(row.billCode)}>Print Invoice</Link> : "Review bill link"}{preview?.live&&preview.editable&&row.status==="issued"&&row.billCode&&<Link className="ic-due-action" style={{display:"inline-block",marginTop:6}} href={"/admin/finance/full-bill-editor?fileId="+encodeURIComponent(row.projectCode)+"&billCode="+encodeURIComponent(row.billCode)}>Edit Bill</Link>}{preview?.live&&preview.editable&&row.status!=="issued"&&<small>Financial history protected</small>}{preview?.live&&preview.documents&&row.billCode&&<BillHistory project={row.projectCode} billCode={row.billCode}/>}</td>
                 </tr>)}</tbody>
               </table></div>
               <p className="ic-relief">Advances applied {money(project.advancesApplied)} · Write-offs {money(project.writeoffTotal)}</p>

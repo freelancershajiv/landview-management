@@ -608,3 +608,31 @@ test("Due Bill excludes fully paid lines, respects discounts and write-offs acro
  const response=await dispatch(s.env,{action:"dueBillReceiptReference",payment:{token:receipt.verification_token}},false,1700000000);
  assert.equal((await response.json()).data.reference,first.reference);
 });
+
+test("Due Bill detailed descriptions and source rates survive legacy document display without posting",async()=>{
+ const s=await setup(),{transact}=await ledger;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ for(const [unitPrice,quantity,discount] of [["1000","2","100"],["2000","3","200"]]){
+  const req=bill(s);await transact(s.q,"billSubmit",{...req,next:{...req.next,category:"Supervision Bill",service:"Site Visit",unitPrice,quantity,discount}},actor);
+ }
+ const db=s.env.DB;
+ const raw=(await s.q({sql:"SELECT id FROM bills ORDER BY id"}))[0].results;
+ for(let i=0;i<raw.length;i++){
+  const desc=["Water Tank & Roof Top 3D Design","Basement to 6th Floor Finishing Supervision"][i];
+  db.prepare("UPDATE bills SET description=? WHERE id=?").bind(desc,raw[i].id).run();
+ }
+ const doc=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(doc.amount,"7700.00");
+ assert.deepEqual(new Set(doc.lines.map(l=>l.service)),new Set(["Water Tank & Roof Top 3D Design","Basement to 6th Floor Finishing Supervision"]));
+ assert.deepEqual(new Set(doc.lines.map(l=>Number(l.quantity))),new Set([2,3]));
+ const legacy=doc.lines.map(l=>({billId:l.billId,invoiceCode:l.invoiceCode,category:l.category,service:"Site Visit",amount:l.amount}));
+ // Recreate the old generic label from each underlying item.
+ for(const line of legacy)line.service=db.prepare("SELECT service_name FROM invoice_items WHERE bill_id=?").bind(line.billId).first().service_name;
+ const old=JSON.stringify(legacy);
+ db.prepare("UPDATE due_bill_documents SET lines=? WHERE id=?").bind(old,doc.id).run();
+ const loaded=await loadDueBill(s.q,{id:doc.id});
+ assert.equal(loaded.id,doc.id);assert.equal(loaded.amount,doc.amount);assert.equal(loaded.paid,"0.00");
+ assert.deepEqual(new Set(loaded.lines.map(l=>l.service)),new Set(doc.lines.map(l=>l.service)));
+ assert.equal(db.prepare("SELECT lines FROM due_bill_documents WHERE id=?").bind(doc.id).first().lines,old);
+ assert.equal(db.prepare("SELECT count(*) n FROM transactions").first().n,0);
+});

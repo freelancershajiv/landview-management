@@ -7,6 +7,9 @@ const cents=n=>BigInt(Math.round(n*100));
 const sum=lines=>lines.reduce((a,l)=>a+paisa(l.amount),0n);
 export const dueReference=id=>"DUE-"+id.toUpperCase();
 const guard=(condition,params)=>({sql:"INSERT INTO migration_rehearsal_guard(stage,ok) SELECT 'assert',CASE WHEN ("+condition+") THEN 1 ELSE 0 END",params});
+// Display-only metadata; never used for payment calculations.
+const description=(bill,item)=>String(bill.description||item.description||item.service_name||"").replace(/^\[[^\]]+\]\s*/,"").trim()||item.service_name;
+const details=(bill,item)=>({service:description(bill,item),quantity:bill.quantity??null,rate:bill.unit_price??null,discount:item.discount_amount??bill.discount??null,detailVersion:1});
 export function collectibleLines(ctx){
  const state=ctx.authority.projects.get(ctx.project.id);
  const out=[];
@@ -15,7 +18,7 @@ export function collectibleLines(ctx){
   if(cap===0n)continue;
   const plan=planPaymentAllocations({category,amount:decimal(cap),targets:[]},ctx);
   if(plan.allocated!==cap||plan.unallocated!==0n)throw Error("Due bill requires reconciliation.");
-  for(const l of plan.chosen)out.push({billId:l.bill.id,invoiceCode:l.invoice.invoice_code,category,service:l.item.service_name,amount:decimal(l.take)});
+  for(const l of plan.chosen)out.push({billId:l.bill.id,invoiceCode:l.invoice.invoice_code,category,...details(l.bill,l.item),amount:decimal(l.take)});
  }
  return out;
 }
@@ -50,7 +53,15 @@ export async function loadDueBill(q,{id,projectId}){
   if(paid!==paisa(p.amount)||!p.receipt_code||p.voided_at||String(p.receipt_status).toLowerCase()!=="issued")throw Error("Due bill receipt mismatch.");
   history.push({paymentCode:p.payment_code,receiptCode:p.receipt_code,date:p.payment_date,amount:decimal(paid)});
  }
- const detailed=lines.map(l=>{const paid=paidByBill.get(l.billId)||0n,remaining=paisa(l.amount)-paid;if(remaining<0n)throw Error("Due bill overpayment.");return {...l,paid:decimal(paid),remaining:decimal(remaining)};});
+ // Legacy documents retain their issued amount and identity. Recover only display
+ // metadata from the exact bill/invoice linkage, never from another service.
+ const legacy=lines.filter(l=>l.detailVersion!==1);
+ const source=new Map();
+ if(legacy.length){
+  const [result]=await q({sql:"SELECT b.id AS bill_id,b.description,b.quantity,b.unit_price,b.discount,i.invoice_code,i.category,ii.description AS item_description,ii.service_name,ii.discount_amount FROM bills b JOIN invoices i ON i.project_id=b.project_id AND i.bill_code=b.bill_code JOIN invoice_items ii ON ii.invoice_id=i.id AND ii.bill_id=b.id AND ii.bill_code=b.bill_code WHERE b.project_id=? LIMIT 5001",params:[row.project_id]});
+  if(result.results.length<=5000)for(const r of result.results){const key=r.bill_id+"|"+r.invoice_code;source.set(key,source.has(key)?null:r);}
+ }
+ const detailed=lines.map(l=>{const paid=paidByBill.get(l.billId)||0n,remaining=paisa(l.amount)-paid;if(remaining<0n)throw Error("Due bill overpayment.");const r=source.get(l.billId+"|"+l.invoiceCode);const metadata=l.detailVersion!==1&&r&&r.category===l.category?{...details(r,{description:r.item_description,service_name:r.service_name,discount_amount:r.discount_amount}),service:l.service===r.service_name?description(r,{description:r.item_description,service_name:r.service_name}):l.service,legacyDetails:true}:{};return {...l,...metadata,paid:decimal(paid),remaining:decimal(remaining)};});
  const amount=sum(lines),paid=history.reduce((s,p)=>s+paisa(p.amount),0n);
  return {id:row.id,projectId:row.project_id,projectCode:row.project_code,projectName:row.project_name,reference:dueReference(row.id),issuedAt:row.issued_at,superseded:!!row.superseded_at,lines:detailed,payments:history,amount:decimal(amount),paid:decimal(paid),remaining:decimal(amount-paid)};
 }
