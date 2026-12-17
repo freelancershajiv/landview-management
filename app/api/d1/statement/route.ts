@@ -2,6 +2,7 @@ import {NextRequest} from "next/server";
 import {requireReader,unavailable,money,verification,printable,readInvoiceProjectHeader} from "@/lib/d1-documents";
 import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
 import {signProjectVerification} from "@/lib/billing-verification";
+import {orderOtherServiceRows} from "@/lib/service-master.mjs";
 import {billCategories} from "@/lib/bill-categories";
 import {categoryPages} from "@/lib/engineering-invoice-a4";
 import {liveWorkspace} from "@/lib/d1-workspace";
@@ -18,7 +19,7 @@ export async function GET(request:NextRequest){
   const data=await liveWorkspace(access,false,all?{code,category:"all"}:category?{code,category}:undefined);
   const p=data.report.projects.find(x=>x.projectCode===code);
   if(!p||due&&p.collectibleDue<=0)return unavailable({status:404});
-  const rows=data.invoiceCenter.rows.filter(x=>x.projectCode===code&&(!due||x.invoiceUnallocatedBalance>0)).map(x=>[x.service,x.issueDate||"—",money(x.amount),money(x.allocated),money(x.invoiceUnallocatedBalance)]);
+  const rows=orderOtherServiceRows(data.invoiceCenter.rows.filter(x=>x.projectCode===code&&(!due||x.invoiceUnallocatedBalance>0))).map(x=>[x.service,x.issueDate||"—",money(x.amount),money(x.allocated),money(x.invoiceUnallocatedBalance)]);
   const qrSrc=verification("/verify/"+signProjectVerification(p.projectCode));
   const projectInvoices=data.invoiceCenter.rows.filter(x=>x.projectCode===code);
   if(all){
@@ -44,3 +45,4 @@ export async function GET(request:NextRequest){
   return printable(p.projectCode,pages.join(""));
  }catch(e){return unavailable(e);}
 }
+
