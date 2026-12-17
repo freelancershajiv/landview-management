@@ -18,6 +18,8 @@ export function standardServiceLabel(value: unknown) {
   if (normalized === "3d design interior" || normalized === "3d interior" || normalized === "interior 3d") {
     return "3D Design - Interior";
   }
+  if (normalized === "digital survey") return "Digital Land Survey";
+  if (normalized === "engineer visit on soil test day" || normalized === "engineer visit (soil test day)") return "Engineer Visit Soil Test Day";
   if (normalized === "redesign fees" || normalized === "re design fees") return "Re-Design Fees";
   if (normalized === "fire safetry design" || normalized === "fire safety design") return "Fire Safety Design";
   return String(value ?? "").trim();
