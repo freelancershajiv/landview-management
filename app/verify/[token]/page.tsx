@@ -50,7 +50,7 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
     return (
       <main className={styles.shell}>
         <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
           <h1>Verification failed</h1>
           <p>This invoice verification QR is invalid or has been altered.</p>
@@ -67,14 +67,14 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
   let record;
   try {
     record = await loadPublicBillingVerification(verified.fileId);
-  } catch (error: any) {
+  } catch {
     return (
       <main className={styles.shell}>
         <section className={styles.card}>
-          <div className={styles.brand}>LAND <span>VIEW</span></div>
+          <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
           <div className={styles.invalidIcon}>!</div>
           <h1>Live billing temporarily unavailable</h1>
-          <p>{error?.message || "The current billing record could not be loaded."}</p>
+          <p>{"The current billing record could not be loaded. Please try again later."}</p>
           <p>The QR itself is valid for <strong>{verified.fileId}</strong>.</p>
           <Link href="https://www.landview.com.bd">Visit LAND VIEW</Link>
         </section>
@@ -89,10 +89,10 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
       <section className={styles.card}>
         <header className={styles.header}>
           <div>
-            <div className={styles.brand}>LAND <span>VIEW</span></div>
-            <small>Engineers and Architects</small>
+            <div className={styles.brand}><img src="/land-view-logo-full.svg" alt="LAND VIEW Architects & Engineers" width={190} height={54}/></div>
+            
           </div>
-          <div className={styles.verified}><b>✓</b><span>LIVE & VERIFIED</span></div>
+          <div className={styles.verified}><b>✓</b><span>VERIFIED · যাচাইকৃত</span></div>
         </header>
 
         <div className={styles.rule} />
@@ -103,13 +103,20 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
           <p>This QR verifies the project and always shows the latest approved billing and payment balance held by LAND VIEW.</p>
         </section>
 
+        <section className={styles.totals}>
+          <div><span>Total Bill · মোট বিল</span><strong>{money(record.totals.gross)}</strong></div>
+          <div><span>Total Discount · ছাড়</span><strong>{money(record.totals.discount)}</strong></div>
+          <div><span>Total Paid · জমা</span><strong>{money(record.totals.paid)}</strong></div>
+          <div className={styles.totalDue}><span>Current Due · বকেয়া</span><strong>{money(record.totals.due)}</strong></div>
+        </section>
+
         <section className={styles.meta}>
-          <div><span>Project ID</span><strong>{record.fileId}</strong></div>
-          <div><span>Client</span><strong>{record.clientName || "—"}</strong></div>
+          <div><span>Project ID · ফাইল আইডি</span><strong>{record.fileId}</strong></div>
+          <div><span>Client · গ্রাহক</span><strong>{record.clientName || "—"}</strong></div>
           <div><span>Project</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
-          <div><span>Invoice Date</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>Invoice Date · তারিখ</span><strong>{displayDate(record.invoiceDate)}</strong></div>
           <div><span>Last Payment</span><strong>{record.lastPayment ? displayDate(record.lastPayment.date) : "—"}</strong></div>
-          <div><span>Status</span><strong className={record.status === "FULL PAID" ? styles.paid : styles.due}>{record.status}</strong></div>
+          <div><span>Status · অবস্থা</span><strong className={record.status === "FULL PAID" ? styles.paid : styles.due}>{record.status}</strong></div>
         </section>
 
         {record.lastPayment && (
@@ -129,16 +136,9 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
                 <div><span>Bill</span><b>{money(category.gross)}</b></div>
                 <div><span>Discount</span><b>{money(category.discount)}</b></div>
                 <div><span>Deposited</span><b>{money(category.paid)}</b></div>
-                <div className={styles.categoryDue}><span>Due</span><b>{money(category.due)}</b></div>
+                <div className={styles.categoryDue}><span>Due</span><b>{money(category.due)}</b></div><details className={styles.expand}><summary>Services & payments · বিস্তারিত</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>
               </article>
             ))}
-        </section>
-
-        <section className={styles.totals}>
-          <div><span>Total Bill</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>Total Discount</span><strong>{money(record.totals.discount)}</strong></div>
-          <div><span>Total Paid</span><strong>{money(record.totals.paid)}</strong></div>
-          <div className={styles.totalDue}><span>Current Due</span><strong>{money(record.totals.due)}</strong></div>
         </section>
 
         <div className={styles.actions}>
@@ -148,8 +148,8 @@ export default async function VerifyBillingPage({ params }: { params: Promise<{ 
 
         <p className={styles.notice}>Public read-only invoice verification. New approved bills, discounts and payments are reflected automatically. Last checked {displayDateTime(record.updatedAt)}.</p>
 
-        <footer>
-          <strong>LAND VIEW — Engineers and Architects</strong>
+        <footer><a href="tel:+8801902500400">Contact LAND VIEW · যোগাযোগ</a>
+          <strong>LAND VIEW — Architects & Engineers</strong>
           <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
         </footer>
       </section>
