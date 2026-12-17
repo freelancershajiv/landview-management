@@ -36,6 +36,6 @@ export function categoryPages(d:Detail,code:string,date:string,qrSrc:string,proj
     deposits.slice(start,end),end>=deposits.length?invoiceNumber(received):undefined);
   if(deposits.length&&charges.length+deposits.length<=10)pages[0]+=paymentTable(0,deposits.length);
   else for(let i=0;i<deposits.length;i+=10)pages.push(paymentTable(i,i+10));
-  return pages.map((bodyHtml,i)=>documentPage({title:name+" invoice",subtitle:label,ref:code,
+  return pages.map((bodyHtml,i)=>documentPage({title:name+" Invoice",invoiceLayout:true,subtitle:label,ref:code,
     page:"Page "+(i+1)+" of "+pages.length,fields,bodyHtml,qrRequired:true,qrSrc})).join("");
 }

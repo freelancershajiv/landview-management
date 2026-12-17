@@ -498,3 +498,24 @@ test("Issued certificates use authenticated exact owner references, with no requ
  assert.equal((await call("myCertificates",{accessToken:ct})).status,401);
  assert.equal(db.prepare("SELECT count(*) n FROM certificates").get().n,7);
 });
+
+test("issued bill revision is atomic, audited, idempotent and rejects protected history",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ await transact(s.q,"billSubmit",bill(s),actor);
+ const read=table=>db.prepare("SELECT * FROM "+table).first();
+ const old=read("bills"),invoice=read("invoices"),item=read("invoice_items");
+ const edit={...bill(s),kind:"issued_update",billId:old.id,expectedUpdatedAt:old.updated_at,next:{...bill(s).next,service:"Structural Design",unitPrice:"7000",quantity:"2",discount:"1000",smartService:true},reason:"Correct agreed design service and fee"};
+ await assert.rejects(transact(s.q,"billSubmit",{...edit,expectedUpdatedAt:"stale"},actor),/changed|Refresh/);
+ await assert.rejects(transact(s.q,"billSubmit",{...edit,next:{...edit.next,category:"Other Services Bill"}},actor),/category/);
+ await assert.rejects(transact(s.q,"billSubmit",{...edit,next:{...edit.next,date:"2026-01-06"}},actor),/date/);
+ await assert.rejects(transact(s.q,"billSubmit",edit,{role:"manager",userId:"manager"}),/Invalid request|Invalid bill edit/);
+ assert.ok((await transact(s.q,"billSubmit",edit,actor,true)).rolledBack);
+ assert.deepEqual(read("bills"),old);assert.deepEqual(read("invoices"),invoice);assert.deepEqual(read("invoice_items"),item);
+ const r=await transact(s.q,"billSubmit",edit,actor);assert.equal(r.net,"13000.00");assert.equal(r.billCode,old.bill_code);assert.equal(r.invoiceCode,invoice.invoice_code);
+ assert.equal(read("bills").id,old.id);assert.equal(read("bills").net_amount,"13000.00");assert.equal(read("invoices").id,invoice.id);assert.equal(read("invoices").issue_date,invoice.issue_date);assert.equal(read("invoices").amount,"13000.00");assert.equal(read("invoice_items").id,item.id);assert.equal(read("invoice_items").net_amount,"13000.00");
+ const event=db.prepare("SELECT details FROM billing_events WHERE event_key=?").bind("cf-bill:"+edit.submissionKey).first();const audit=JSON.parse(event.details);assert.equal(audit.before.net_amount,old.net_amount);assert.equal(audit.invoiceBefore.id,invoice.id);assert.equal(audit.itemBefore.id,item.id);assert.equal(audit.reason,edit.reason);
+ assert.equal((await transact(s.q,"billSubmit",edit,actor)).replayed,true);
+ for(const table of ["payments","payment_receipts","transactions","payment_invoice_allocations"])assert.equal(db.prepare("SELECT count(*) n FROM "+table).first().n,0);
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ await assert.rejects(transact(s.q,"billSubmit",{...edit,revision:s.revision(),submissionKey:randomUUID(),expectedUpdatedAt:read("bills").updated_at},actor),/payment|relief|linkage|reconciliation/);
+});

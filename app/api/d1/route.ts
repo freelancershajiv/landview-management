@@ -78,7 +78,7 @@ export async function POST(r:NextRequest){
   }
   if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave"].includes(action))return fail("Unknown action.",400);
   const data=await d1(action,{accessToken,payment:input.payment});
-  if(data.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"))after(wakeBot);
+  if(data.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"&&data.kind!=="issued_update"))after(wakeBot);
   return reply({success:true,data});
  }catch(e){return e instanceof SyntaxError?fail("Invalid request.",400):handle(e);}
 }
