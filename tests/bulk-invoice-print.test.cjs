@@ -107,3 +107,36 @@ test("Due Bill uses master references and source quantity/rate without charging 
  assert.match(engineering,/INV-LV-178-ENG/);assert.doesNotMatch(engineering,/<th[^>]*>Rate<\/th>/);
  assert.equal(categories.masterInvoiceNumber("LV-178","Supervision Bill"),"INV-LV-178-SUP");
 });
+
+test("one-click Due Bill forms POST once, then redirect to read-only printing",async()=>{
+ const button=read("components/due-bill-button.tsx");
+ assert.match(button,/<form action="\/api\/d1\/due-bill" method="post" target="_blank" rel="noopener"/);
+ assert.match(button,/<input type="hidden" name="project" value=\{projectCode\}/);
+ assert.match(button,/<button type="submit"/);
+ assert.match(read("components/billing-invoice-center.tsx"),/<DueBillButton projectCode=\{code\}/);
+ assert.match(read("app/admin/projects/[projectId]/page.tsx"),/<DueBillButton projectCode=\{id\}/);
+ const {liveRoute}=await import("../lib/d1-routing.mjs");
+ assert.equal(liveRoute("/api/d1/due-bill","POST",true),"pass");
+ for(const method of ["GET","HEAD","DELETE","PATCH","PUT"])assert.equal(liveRoute("/api/d1/due-bill",method,true),"block");
+ assert.equal(liveRoute("/api/d1/due-bill","POST",false),"block");
+ const calls=[],id="36349715-bdfe-4cf2-b148-db402a84fbe8";
+ let denied=false,documentProject="LV-178",documentId=id,mode="production";
+ const exports={};
+ class Response {constructor(body,options){this.body=body;Object.assign(this,options);}static redirect(url,options){return {url:String(url),...options};}}
+ vm.runInNewContext(ts.transpileModule(read("app/api/d1/due-bill/route.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{
+  exports,URL,URLSearchParams,process:{env:{get VERCEL_ENV(){return mode;}}},
+  require(name){if(name==="next/server")return {NextResponse:Response};if(name==="@/lib/d1-documents")return {headers:{cache:"no-store"},requireReader:async()=>{if(denied)throw Object.assign(Error("Denied"),{status:401});return "staff";},unavailable:e=>({status:e.status||503})};if(name==="@/lib/d1-server")return {d1:async(action,input)=>{calls.push({action,input});return {projectCode:documentProject,id:documentId};}};throw Error(name);}
+ });
+ assert.equal(exports.GET,undefined);
+ const request=(body="project=LV-178",overrides={})=>({headers:{get:k=>({...{"host":"app.landview.com.bd","origin":"https://app.landview.com.bd","content-type":"application/x-www-form-urlencoded"},...overrides})[k]??null},text:async()=>body});
+ const first=await exports.POST(request());
+ assert.equal(first.status,303);assert.equal(first.url,"https://app.landview.com.bd/api/d1/statement?due=1&project=LV-178&id="+id);
+ assert.equal(calls.length,1);assert.equal(calls[0].action,"dueBillIssue");assert.equal(calls[0].input.payment.project,"LV-178");assert.equal(calls[0].input.accessToken,"staff");
+ for(const override of [{origin:"https://evil.example"},{origin:null},{host:"evil.example"},{ "content-type":"application/json"}])assert.ok([400,403].includes((await exports.POST(request(undefined,override))).status));
+ for(const body of ["project=oops","project=LV-178&project=LV-179","project=LV-178&ignored=1","project="+("x".repeat(200))])assert.equal((await exports.POST(request(body))).status,400);
+ denied=true;assert.equal((await exports.POST(request())).status,401);denied=false;
+ mode="preview";assert.equal((await exports.POST(request())).status,403);mode="production";
+ assert.equal(calls.length,1);
+ documentProject="LV-179";assert.equal((await exports.POST(request())).status,503);documentProject="LV-178";
+ documentId="https://evil.example";assert.equal((await exports.POST(request())).status,503);
+});

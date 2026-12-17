@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import DueBillButton from "@/components/due-bill-button";
 import {useParams,useSearchParams} from "next/navigation";
 import {useState,Suspense,type FormEvent} from "react";
 import {drive,safeUrl,settingsFields,projectType,stages,stageName,type Project,type Rights} from "@/lib/project-register";
@@ -33,7 +34,7 @@ function Billing({p}:{p:Project}){
         </div>)}
       <details><summary>Services and discounts ({data.invoices.length})</summary>{data.invoices.map((r,i)=><div key={i} className="pr-line"><div><strong>{r.service}</strong><p>{r.billCode} · {r.billDate}</p></div><div>Net {money(r.net)}{r.directDiscount>0&&<p>Discount {money(r.directDiscount)}</p>}</div></div>)}</details>
       <details><summary>Payment history ({data.payments.length})</summary>{data.payments.map(r=><div key={r.paymentCode} className="pr-line"><div>{r.date} · {r.method}<p>{r.paymentCode} {r.receiptCode}</p></div><strong>{money(r.amount)}</strong></div>)}</details>
-      <div className="pr-tools"><External href={"/api/d1/statement?project="+id}>Project statement</External>{t.amountDue>0.009&&<External href={"/api/d1/statement?due=1&project="+id}>Due bill</External>}</div>
+      <div className="pr-tools"><External href={"/api/d1/statement?project="+id}>Project statement</External>{t.amountDue>0.009&&<DueBillButton projectCode={id} label="Due bill"/>}</div>
     </>}
     {data&&data.project.code!==id&&<p role="alert">The billing record did not match this file.</p>}
   </section>;
