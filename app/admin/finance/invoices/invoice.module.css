@@ -1023,3 +1023,24 @@
   .printPage .sheetTitle b{border-top-color:var(--lv-doc-green,#39aa08)!important}
   .printPage .sheetQr{border-color:var(--lv-doc-rule,#d6dbe0)!important}
 }
+
+/* Invoice-specific tables only: centered headers, left descriptions and right numeric amounts. */
+.tableWrap .billTable[data-invoice-layout] thead th{text-align:center!important;vertical-align:middle}
+.tableWrap .billTable[data-invoice-layout] tbody td:first-child{text-align:center!important}
+.tableWrap .billTable[data-invoice-layout] tbody td:nth-child(2){text-align:left!important}
+.tableWrap .billTable[data-invoice-layout="standard"] tbody td:nth-child(3){text-align:center!important}
+.tableWrap .billTable[data-invoice-layout="standard"] tbody td:nth-child(4),
+.tableWrap .billTable[data-invoice-layout] tbody td:last-child{text-align:right!important;font-variant-numeric:tabular-nums}
+@media print{
+ .printPage .sheetMain .billTable[data-invoice-layout] thead th{text-align:center!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="engineering"] :is(th,td):nth-child(1){width:8%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="engineering"] :is(th,td):nth-child(2){width:65%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="engineering"] :is(th,td):nth-child(3){width:27%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] :is(th,td):nth-child(1){width:8%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] :is(th,td):nth-child(2){width:44%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] :is(th,td):nth-child(3){width:10%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] :is(th,td):nth-child(4){width:16%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] :is(th,td):nth-child(5){width:22%!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] tbody td:nth-child(3){text-align:center!important}
+ .printPage .sheetMain .billTable[data-invoice-layout="standard"] tbody td:nth-child(4){text-align:right!important}
+}

@@ -25,7 +25,35 @@ export function invoiceHeaderFields(v: InvoiceHeaderValues): DocumentField[] {
     ["Address",value(v.address)],["Status",value(v.status)],
   ];
 }
-export type DocumentColumn = { label: string; width: number; align?: "num" | "center" };
+export type DocumentColumn = { label: string; width: number; align?: "num" | "center"; headerAlign?: "center" };
+/** Currency is stated in the heading; do not repeat BDT in each cell. */
+export function invoiceNumber(value: unknown): string {
+  if (value == null || String(value).trim() === "") return "—";
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("en-BD", {minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+}
+export function isEngineeringInvoice(category: unknown): boolean {
+  return /^engineering(?:[ _-]+bill)?$/i.test(String(category??"").trim());
+}
+export function invoiceChargeColumns(engineering:boolean):DocumentColumn[] {
+  return [
+    {label:"SL",width:8,align:"center",headerAlign:"center"},
+    {label:"DESCRIPTION",width:engineering?65:44,headerAlign:"center"},
+    ...(!engineering?[
+      {label:"Quantity",width:10,align:"center",headerAlign:"center"},
+      {label:"Rate",width:16,align:"num",headerAlign:"center"}
+    ] as DocumentColumn[]:[]),
+    {label:"Amount (BDT)",width:engineering?27:22,align:"num",headerAlign:"center"}
+  ];
+}
+export type InvoiceCharge = {service:unknown;quantity?:unknown;rate?:unknown;amount:unknown;discount?:unknown;gross?:unknown};
+export function invoiceChargeRow(charge:InvoiceCharge,index:number,engineering:boolean):string[] {
+  const service=String(charge.service??"").trim()||"—";
+  // Retain the original discount disclosure, without inserting rate or quantity in the description.
+  const description=service+(Number(charge.discount)>0.009?
+    " · "+(charge.gross!=null?"Gross BDT "+invoiceNumber(charge.gross)+" · ":"")+"Discount BDT "+invoiceNumber(charge.discount):"");
+  return [String(index+1),description,...(!engineering?[String(charge.quantity??"").trim()||"—",invoiceNumber(charge.rate)]:[]),invoiceNumber(charge.amount)];
+}
 export type DocumentTotal = { label: string; value: string; emphasis?: "primary" | "balance" };
 const e = escapeDocumentText;
 export function documentMeta(fields: readonly DocumentField[]): string {
@@ -33,7 +61,7 @@ export function documentMeta(fields: readonly DocumentField[]): string {
 }
 export function documentTable(title: string, columns: readonly DocumentColumn[], rows: readonly (readonly string[])[], total?: string): string {
   if (columns.length === 0 || columns.some(c=>!Number.isFinite(c.width)||c.width<=0) || Math.abs(columns.reduce((sum,c)=>sum+c.width,0)-100)>0.001 || rows.some(row=>row.length!==columns.length)) throw new Error("Invalid document table dimensions");
-  const cell = (value:string,index:number,tag:"td"|"th") => '<'+tag+' class="'+(columns[index]?.align ?? "")+'">'+e(value)+'</'+tag+'>';
+  const cell = (value:string,index:number,tag:"td"|"th") => '<'+tag+' class="'+((tag==="th"?columns[index]?.headerAlign:undefined)??columns[index]?.align??"")+'">'+e(value)+'</'+tag+'>';
   return '<section class="lv-doc-section"><h2>'+e(title)+'</h2><table class="lv-doc-table"><colgroup>'+columns.map(c=>'<col style="width:'+c.width+'%">').join("")+'</colgroup><thead><tr>'+columns.map((c,i)=>cell(c.label,i,"th")).join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>cell(v,i,"td")).join("")+'</tr>').join("")+(rows.length?"":'<tr><td colspan="'+columns.length+'">No records.</td></tr>')+'</tbody>'+(total===undefined?"":'<tfoot><tr><td colspan="'+(columns.length-1)+'">Total (BDT)</td><td class="num">'+e(total)+'</td></tr></tfoot>')+'</table></section>';
 }
 export function documentTotals(totals: readonly DocumentTotal[]): string {
