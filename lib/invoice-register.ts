@@ -1,4 +1,5 @@
 // Read-only register projections. Never recompute or replace collectible balances.
+import {orderOtherServiceRows} from "./service-master.mjs";
 export type RegisterRow = {projectCode:string;projectName:string;clientName:string;invoiceCode:string;billCode:string;service:string;category:string;issueDate:string;dueDate:string;status:string;projectCollectibleDue:number;invoiceUnallocatedBalance:number;amount:number;allocated:number;discount:number|null};
 export type RegisterFilter = {q?:string;status?:string;category?:string;from?:string;to?:string;dueOnly?:boolean;project?:string};
 export const AGE_LABELS={current:"Not due",late30:"1–30 days",late60:"31–60 days",late90:"61–90 days",lateOlder:"90+ days",undated:"No due date"} as const;
@@ -14,7 +15,7 @@ export function dhakaDay(now=new Date()):string {
 }
 export function filterRegister<T extends RegisterRow>(rows:T[],f:RegisterFilter):T[]{
  const q=(f.q||"").trim().toLowerCase();
- return rows.filter(r=>(!f.project||r.projectCode===f.project)&&(!f.status||f.status==="all"||r.status===f.status)&&(!f.category||f.category==="all"||r.category===f.category)&&(!f.dueOnly||r.projectCollectibleDue>0.009)&&(!f.from||!!r.issueDate&&r.issueDate.slice(0,10)>=f.from)&&(!f.to||!!r.issueDate&&r.issueDate.slice(0,10)<=f.to)&&(!q||[r.projectCode,r.projectName,r.clientName,r.invoiceCode,r.billCode,r.service,r.category].some(v=>String(v??"").toLowerCase().includes(q))));
+ return orderOtherServiceRows(rows.filter(r=>(!f.project||r.projectCode===f.project)&&(!f.status||f.status==="all"||r.status===f.status)&&(!f.category||f.category==="all"||r.category===f.category)&&(!f.dueOnly||r.projectCollectibleDue>0.009)&&(!f.from||!!r.issueDate&&r.issueDate.slice(0,10)>=f.from)&&(!f.to||!!r.issueDate&&r.issueDate.slice(0,10)<=f.to)&&(!q||[r.projectCode,r.projectName,r.clientName,r.invoiceCode,r.billCode,r.service,r.category].some(v=>String(v??"").toLowerCase().includes(q)))));
 }
 export function ageing(rows:RegisterRow[],today=dhakaDay()){
  if(!dateOnly(today))throw Error("Invalid report date.");
@@ -42,7 +43,7 @@ export function registerPage<T extends RegisterRow>(rows:T[],filter:RegisterFilt
  const visible=new Set(projects.slice((safePage-1)*size,safePage*size));
  // Return ALL rows for page projects so print eligibility remains correct even
  // when the register is filtered to just a few invoices.
- return {rows:rows.filter(r=>visible.has(r.projectCode)),page:safePage,pageCount,matchingProjects:projects.length,matchingRows:matches.length,
+ return {rows:orderOtherServiceRows(rows.filter(r=>visible.has(r.projectCode))),page:safePage,pageCount,matchingProjects:projects.length,matchingRows:matches.length,
    projectCodes:[...visible],ageing:ageing(matches),discount:matches.reduce((n,r)=>n+Math.round((r.discount??0)*100),0)/100};
 }
 // Protect every CSV field against spreadsheet formula injection.
@@ -55,3 +56,4 @@ export function registerCsv(rows:RegisterRow[]){
  const seen=new Set<string>();
  return "\uFEFF"+[columns,...rows.map(r=>{const due=seen.has(r.projectCode)?"":r.projectCollectibleDue;seen.add(r.projectCode);return [r.projectCode,r.clientName,r.invoiceCode,r.billCode,r.service,r.category,r.issueDate,r.dueDate,r.status,r.amount,r.allocated,r.invoiceUnallocatedBalance,due];})].map(r=>r.map(csvCell).join(",")).join("\r\n");
 }
+

@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {SERVICE_MASTER,SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
+import {SERVICE_MASTER,SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,masterIdentityRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
 import {refreshBrowserSession} from "@/lib/staff-session-client";
 type LibraryEntry={category:string;name:string;unit:string;default_rate:string;active:0|1;sort_order:number};
 type Opt={projects:{id:string;project_code:string;project_name:string;project_area_text?:string}[];accounts:{id:string;account_name:string}[];mode:string;serviceBatch?:boolean;library?:LibraryEntry[]};
@@ -32,7 +32,7 @@ export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyC
  const [libraryName,setLibraryName]=useState(""),[libraryUnit,setLibraryUnit]=useState("fixed"),[libraryRate,setLibraryRate]=useState(""),[libraryActive,setLibraryActive]=useState(true),[libraryOrder,setLibraryOrder]=useState("100");
  const defaults:LibraryEntry[]=masterDefaults(category).map(x=>({...x,active:1 as const}));
  const stored=(options?.library||[]).filter(x=>x.category===category);
- const libraryKey=(x:LibraryEntry)=>{const rank=masterRank(x.category,x.name);return rank<SERVICE_MASTER.length?"standard:"+rank:"custom:"+x.name;};
+ const libraryKey=(x:LibraryEntry)=>{const rank=masterIdentityRank(x.category,x.name);return rank<SERVICE_MASTER.length?"standard:"+rank:"custom:"+x.name;};
  const merged=new Map(defaults.map(x=>[libraryKey(x),x]));
  for(const x of stored)merged.set(libraryKey(x),x);
  const library=orderLibrary([...merged.values()]);
@@ -122,3 +122,4 @@ export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyC
  <button className="rounded bg-emerald-700 text-white px-4 py-2 font-semibold disabled:opacity-50" disabled={busy||!detail||(issuedRevision&&!selectedExisting?.editable)||(editingService&&(multi?!batchValid:(!preview.valid||!service.trim())))} type="submit">{mode==="relief"&&!quote?"Calculate effect":mode==="relief"?"Confirm and save":multi?"Save "+lines.length+" service bill(s)":issuedRevision?"Save revised bill":"Save bill"}</button></form>}{busy&&<p role="status">Checking Cloudflare transaction…</p>}
  </section>;
 }
+
