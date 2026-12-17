@@ -69,7 +69,7 @@ export function planPaymentAllocations(input,context){
 async function paymentIdentity(input,base){
  if(!Array.isArray(input.targets)||input.targets.length>30)throw Error("Invalid bill targets.");
  const targetKey=input.targets.map(t=>({billId:t.billId,amount:decimal(paisa(t.amount))})).sort((a,b)=>a.billId.localeCompare(b.billId));
- return {targetKey,key:"cf-payment:"+input.submissionKey,digest:await paymentFingerprint({base:base.fingerprint,targets:targetKey})};
+ return {targetKey,key:"cf-payment:"+input.submissionKey,digest:await paymentFingerprint({base:base.fingerprint,targets:targetKey,...(input.dueBillId?{dueBillId:input.dueBillId}:{})})};
 }
 export async function buildPaymentTransaction(input,context,actor,now=new Date()){
  const base=await prepareAdvancePayment(input,context.project,context.account,actor,now);

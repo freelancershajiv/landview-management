@@ -1,0 +1,91 @@
+import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
+import {planPaymentAllocations,readPaymentContext} from "../migration-staging/payment-engine.mjs";
+import {receivablePaymentIsEffective} from "../migration-staging/receivable-authority.mjs";
+const categories=[["engineering","Engineering Bill"],["other","Other Services Bill"],["supervision","Supervision Bill"]];
+const uid=v=>typeof v==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+const cents=n=>BigInt(Math.round(n*100));
+const sum=lines=>lines.reduce((a,l)=>a+paisa(l.amount),0n);
+export const dueReference=id=>"DUE-"+id.toUpperCase();
+const guard=(condition,params)=>({sql:"INSERT INTO migration_rehearsal_guard(stage,ok) SELECT 'assert',CASE WHEN ("+condition+") THEN 1 ELSE 0 END",params});
+export function collectibleLines(ctx){
+ const state=ctx.authority.projects.get(ctx.project.id);
+ const out=[];
+ for(const [key,category] of categories){
+  const cap=cents(state?.[key+"Due"]??0);
+  if(cap===0n)continue;
+  const plan=planPaymentAllocations({category,amount:decimal(cap),targets:[]},ctx);
+  if(plan.allocated!==cap||plan.unallocated!==0n)throw Error("Due bill requires reconciliation.");
+  for(const l of plan.chosen)out.push({billId:l.bill.id,invoiceCode:l.invoice.invoice_code,category,service:l.item.service_name,amount:decimal(l.take)});
+ }
+ return out;
+}
+export async function projectContext(q,code){
+ if(!/^LV-\d{1,10}$/.test(code))throw Error("Invalid project.");
+ const [p,a]=await q({batch:[{sql:"SELECT id FROM projects WHERE project_code=? LIMIT 2",params:[code]},{sql:"SELECT id FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY id LIMIT 1"}]});
+ if(p.results.length!==1||!a.results.length)throw Error("Project unavailable.");
+ return readPaymentContext(q,p.results[0].id,a.results[0].id);
+}
+export async function loadDueBill(q,{id,projectId}){
+ if(id!==undefined&&!uid(id))throw Error("Invalid due bill.");
+ const [r]=await q({sql:"SELECT d.*,p.project_code,p.project_name FROM due_bill_documents d JOIN projects p ON p.id=d.project_id WHERE "+(id!==undefined?"d.id=?":"d.project_id=? AND d.superseded_at IS NULL")+" LIMIT 2",params:[id??projectId]});
+ if(r.results.length!==1)return null;
+ const row=r.results[0],lines=JSON.parse(row.lines);
+ if(!Array.isArray(lines)||!lines.length||lines.length>90||new Set(lines.map(l=>l.billId)).size!==lines.length||lines.some(l=>paisa(l.amount)<=0n))throw Error("Invalid due bill lines.");
+ const [payments,allocations]=await q({batch:[
+  {sql:"SELECT p.*,r.receipt_code,r.status AS receipt_status,r.voided_at FROM due_bill_payments d JOIN payments p ON p.id=d.payment_id LEFT JOIN payment_receipts r ON r.payment_id=p.id WHERE d.due_bill_id=? LIMIT 501",params:[row.id]},
+  {sql:"SELECT a.payment_id,a.bill_id,a.project_id,a.allocated_amount FROM due_bill_payments d JOIN payment_invoice_allocations a ON a.payment_id=d.payment_id WHERE d.due_bill_id=? LIMIT 2701",params:[row.id]}
+ ]});
+ if(payments.results.length>500||allocations.results.length>2700)throw Error("Due bill history too large.");
+ const paidByBill=new Map(),history=[];
+ for(const p of payments.results){
+  if(p.project_id!==row.project_id)throw Error("Due bill payment linkage mismatch.");
+  if(!receivablePaymentIsEffective({...p,affects_business_balance:p.affects_business_balance==null?null:!!p.affects_business_balance,is_legacy_manual:!!p.is_legacy_manual}))continue;
+  const linked=allocations.results.filter(a=>a.payment_id===p.id);
+  const paid=linked.reduce((s,a)=>{
+   const amount=paisa(a.allocated_amount);
+   if(a.project_id!==row.project_id||!lines.some(l=>l.billId===a.bill_id)||amount<=0n)throw Error("Due bill allocation mismatch.");
+   paidByBill.set(a.bill_id,(paidByBill.get(a.bill_id)||0n)+amount);
+   return s+amount;
+  },0n);
+  if(paid!==paisa(p.amount)||!p.receipt_code||p.voided_at||String(p.receipt_status).toLowerCase()!=="issued")throw Error("Due bill receipt mismatch.");
+  history.push({paymentCode:p.payment_code,receiptCode:p.receipt_code,date:p.payment_date,amount:decimal(paid)});
+ }
+ const detailed=lines.map(l=>{const paid=paidByBill.get(l.billId)||0n,remaining=paisa(l.amount)-paid;if(remaining<0n)throw Error("Due bill overpayment.");return {...l,paid:decimal(paid),remaining:decimal(remaining)};});
+ const amount=sum(lines),paid=history.reduce((s,p)=>s+paisa(p.amount),0n);
+ return {id:row.id,projectId:row.project_id,projectCode:row.project_code,projectName:row.project_name,reference:dueReference(row.id),issuedAt:row.issued_at,superseded:!!row.superseded_at,lines:detailed,payments:history,amount:decimal(amount),paid:decimal(paid),remaining:decimal(amount-paid)};
+}
+export function dueMatchesCurrent(doc,ctx){
+ if(doc.superseded||doc.projectId!==ctx.project.id)return false;
+ let current;try{current=collectibleLines(ctx);}catch{return false;}
+ const expected=doc.lines.filter(l=>paisa(l.remaining)>0n);
+ return current.length===expected.length&&expected.every(l=>current.some(c=>c.billId===l.billId&&c.category===l.category&&paisa(c.amount)===paisa(l.remaining)));
+}
+export async function issueDueBill(q,code,actor){
+ const ctx=await projectContext(q,code),existing=await loadDueBill(q,{projectId:ctx.project.id});
+ if(existing&&dueMatchesCurrent(existing,ctx))return existing;
+ const lines=collectibleLines(ctx);
+ if(!lines.length)throw Error("No outstanding services.");
+ const id=crypto.randomUUID(),now=new Date().toISOString();
+ await q({batch:[
+  guard("EXISTS(SELECT 1 FROM billing_data_revision WHERE id=1 AND revision=?) AND (SELECT id FROM due_bill_documents WHERE project_id=? AND superseded_at IS NULL) IS ?",[ctx.revision,ctx.project.id,existing?.id??null]),
+  {sql:"UPDATE due_bill_documents SET superseded_at=? WHERE project_id=? AND superseded_at IS NULL",params:[now,ctx.project.id]},
+  {sql:"INSERT INTO due_bill_documents(id,project_id,issued_at,issued_by,lines) VALUES(?,?,?,?,?)",params:[id,ctx.project.id,now,actor.userId,JSON.stringify(lines)]},
+  {sql:"DELETE FROM migration_rehearsal_guard WHERE stage='assert'"}
+ ]});
+ return loadDueBill(q,{id});
+}
+export async function validateDuePayment(q,input,ctx){
+ if(!input.dueBillId)return null;
+ const doc=await loadDueBill(q,{id:input.dueBillId});
+ if(!doc||!dueMatchesCurrent(doc,ctx)||input.targets?.length)throw Error("Refresh project Due Bill before payment.");
+ const plan=planPaymentAllocations(input,ctx);
+ if(plan.unallocated!==0n||plan.allocated!==plan.total||plan.chosen.some(l=>!doc.lines.some(d=>d.billId===l.bill.id&&d.category===input.category&&paisa(d.remaining)>=l.take)))throw Error("Payment exceeds Due Bill balance.");
+ return doc;
+}
+export function linkDuePayment(doc,paymentId){
+ return [
+  guard("EXISTS(SELECT 1 FROM due_bill_documents WHERE id=? AND project_id=? AND superseded_at IS NULL)",[doc.id,doc.projectId]),
+  {sql:"INSERT INTO due_bill_payments(payment_id,due_bill_id) VALUES(?,?)",params:[paymentId,doc.id]},
+  {sql:"DELETE FROM migration_rehearsal_guard WHERE stage='assert'"}
+ ];
+}

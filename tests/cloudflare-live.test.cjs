@@ -543,3 +543,68 @@ test("invoice control v2 preserves audit history, validates due dates, and rejec
  await assert.rejects(transact(s.q,"billSubmit",duplicate,actor),/Duplicate service line/);
  assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,count);
 });
+
+test("Due Bill is non-posting, only linked payments count, original balances and receipt agree",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {issueDueBill,loadDueBill,dueMatchesCurrent,projectContext}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ // Pay 5,000 before issuing; the original 12,000 invoice leaves 7,000 due.
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(first.amount,"7000.00");
+ assert.equal(first.paid,"0.00");
+ assert.equal(first.lines.length,1);
+ assert.equal(first.payments.length,0);
+ assert.equal((await issueDueBill(s.q,"LV-900",actor)).id,first.id);
+ const count=t=>db.prepare("SELECT count(*) n FROM "+t).first().n;
+ assert.equal(count("bills"),1);assert.equal(count("invoices"),1);
+ assert.equal(count("transactions"),1);assert.equal(count("payments"),1);
+ const p={...pay(s),amount:"2000",dueBillId:first.id};
+ await assert.rejects(transact(s.q,"billingSubmit",{...p,amount:"8000"},actor),/Payment exceeds/);
+ const rolled=await transact(s.q,"billingSubmit",p,actor,true);
+ assert.ok(rolled.rolledBack);assert.equal(count("due_bill_payments"),0);
+ const result=await transact(s.q,"billingSubmit",p,actor);
+ assert.equal((await transact(s.q,"billingSubmit",p,actor)).receiptCode,result.receiptCode);
+ const due=await loadDueBill(s.q,{id:first.id});
+ assert.equal(due.paid,"2000.00");assert.equal(due.remaining,"5000.00");
+ assert.equal(due.payments[0].receiptCode,result.receiptCode);
+ assert.equal(dueMatchesCurrent(due,await projectContext(s.q,"LV-900")),true);
+ assert.equal(db.prepare("SELECT due_amount_snapshot FROM invoices").first().due_amount_snapshot,"5000.00");
+ assert.equal(count("payments"),2);assert.equal(count("transactions"),2);assert.equal(count("due_bill_payments"),1);
+ // A direct main-invoice payment does not count as payment against the earlier Due Bill.
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"1000"},actor);
+ const stale=await loadDueBill(s.q,{id:first.id});
+ assert.equal(stale.paid,"2000.00");assert.equal(dueMatchesCurrent(stale,await projectContext(s.q,"LV-900")),false);
+ await assert.rejects(transact(s.q,"billingSubmit",{...pay(s),amount:"1000",dueBillId:first.id},actor),/Refresh project/);
+ const next=await issueDueBill(s.q,"LV-900",actor);
+ assert.notEqual(next.id,first.id);assert.equal(next.amount,"4000.00");assert.equal(next.paid,"0.00");
+ assert.equal((await loadDueBill(s.q,{id:first.id})).superseded,true);
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"4000",dueBillId:next.id},actor);
+ assert.equal((await loadDueBill(s.q,{id:next.id})).remaining,"0.00");
+ assert.equal(Number(db.prepare("SELECT due_amount_snapshot FROM invoices").first().due_amount_snapshot),0);
+ assert.equal(count("bills"),1);assert.equal(count("invoices"),1);assert.equal(count("transactions"),4);assert.equal(count("due_bill_payments"),2);
+});
+
+test("Due Bill excludes fully paid lines, respects discounts and write-offs across service categories",async()=>{
+ const s=await setup(),{transact,dispatch}=await ledger;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"12000"},actor);
+ for(const [category,service,unitPrice,discount] of [["Other Services Bill","Digital Land Survey","4000","1000"],["Other Services Bill","Soil Test","6000","0"],["Supervision Bill","Site Visit","2000","0"]]){
+  const req=bill(s);await transact(s.q,"billSubmit",{...req,next:{...req.next,category,service,unitPrice,quantity:"1",discount}},actor);
+ }
+ await transact(s.q,"reliefSubmit",{projectId:s.projectId,accountId,submissionKey:randomUUID(),revision:s.revision(),category:"Supervision Bill",amount:"1000",kind:"write_off",effectiveDate:date,notes:"Test only",reason:"Approved write-off"},actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(first.amount,"10000.00");assert.equal(first.lines.length,3);
+ assert.ok(first.lines.every(l=>l.category!=="Engineering Bill"));
+ const quoted={...pay(s),category:"Other Services Bill",dueBillId:first.id,amount:"5000"};
+ await transact(s.q,"billingSubmit",quoted,actor);
+ const d=await loadDueBill(s.q,{id:first.id});assert.equal(d.paid,"5000.00");assert.equal(d.remaining,"5000.00");
+ const result=await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},false,1700000000);
+ assert.equal(result.status,200);
+ const {data}=await result.json();assert.equal(data.paid,"5000.00");assert.equal(data.current,true);assert.equal(data.projectId,undefined);assert.equal(data.lines[0].billId,undefined);
+ assert.equal((await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},true,1700000000)).status,403);
+ const receipt=s.env.DB.prepare("SELECT verification_token FROM payment_receipts WHERE receipt_code=?").bind(d.payments[0].receiptCode).first();
+ const response=await dispatch(s.env,{action:"dueBillReceiptReference",payment:{token:receipt.verification_token}},false,1700000000);
+ assert.equal((await response.json()).data.reference,first.reference);
+});

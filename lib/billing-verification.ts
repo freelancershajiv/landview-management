@@ -93,3 +93,18 @@ export function verifyProjectVerification(token: string): ProjectVerificationPay
     return null;
   }
 }
+
+// Separate namespace protects historical project/invoice QR payloads.
+export function signDueBillVerification(id:string) {
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid Due Bill ID.");
+  const body=encode("due:"+id.toLowerCase());
+  return body+"."+signatureFor(body);
+}
+export function verifyDueBillVerification(token:string) {
+  const [body,sig,extra]=token.split(".");
+  if(!body||!sig||extra)return null;
+  const expected=Buffer.from(signatureFor(body)),actual=Buffer.from(sig);
+  if(expected.length!==actual.length||!timingSafeEqual(expected,actual))return null;
+  const value=decode(body);
+  return /^due:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)?value.slice(4):null;
+}
