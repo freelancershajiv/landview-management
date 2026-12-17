@@ -5,13 +5,13 @@ import { loadPublicBillVerification, loadPublicBillingVerification } from "@/lib
 import styles from "../verify.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 const money = (value: number) =>
   new Intl.NumberFormat("en-BD", {
     style: "currency",
     currency: "BDT",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(Number(value || 0));
 
 function displayDate(value: string) {
@@ -92,20 +92,22 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
         <section className={styles.invoiceTitle}>
           <div>
             <span>{verified.version === 5 ? "INDIVIDUAL VERIFIED INVOICE" : "PROJECT BILLING STATEMENT"}</span>
-            <h1>{record.invoiceId}</h1>
+            <h1>{verified.version === 5 ? record.invoiceId : record.fileId}</h1>
           </div>
           <div className={record.status === "FULL PAID" ? styles.invoicePaidStamp : styles.invoiceDueStamp}>{record.status}</div>
         </section>
 
         <section className={styles.invoiceInfoGrid}>
           <div><span>{t("File ID","ফাইল আইডি")}</span><strong>{record.fileId}</strong></div>
-          <div><span>{t("Invoice Date","ইস্যুর তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>{verified.version === 5 ? t("Invoice Date","ইস্যুর তারিখ") : t("Latest Invoice Date","সর্বশেষ ইনভয়েসের তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
           <div><span>{t("Client","গ্রাহক")}</span><strong>{record.clientName || "—"}</strong></div>
           <div><span>{t("Project","প্রকল্প")}</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
           <div><span>{t("Project Type","প্রকল্পের ধরন")}</span><strong>{record.projectType || "—"}</strong></div>
           <div><span>{t("Floor / Story","তলা")}</span><strong>{record.floors || "—"}</strong></div>
-          <div className={styles.invoiceWide}><span>{t("Address","ঠিকানা")}</span><strong>{record.address || "—"}</strong></div>
+          
           <div><span>{t("Contact","যোগাযোগ")}</span><strong>{record.phone || "—"}</strong></div>
+          {record.paymentDueDate&&<div><span>{t("Payment Due Date","পরিশোধের শেষ তারিখ")}</span><strong>{displayDate(record.paymentDueDate)}</strong></div>}
+          {record.billUpdatedAt&&<div><span>{t("Bill record updated","বিল রেকর্ড আপডেট")}</span><strong>{displayDate(record.billUpdatedAt)}</strong></div>}
         </section>
 
         {activeCategories.map((category) => (
@@ -141,14 +143,13 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
             {category.payments.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Payment Ref.","জমার রেফারেন্স")}</th><th>{t("Method","পদ্ধতি")}</th><th>{t("Reference","রেফারেন্স")}</th><th>{t("Status","অবস্থা")}</th><th>{t("Amount","পরিমাণ")}</th></tr></thead>
+                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Payment Ref.","জমার রেফারেন্স")}</th><th>{t("Method","পদ্ধতি")}</th><th>{t("Status","অবস্থা")}</th><th>{t("Amount","পরিমাণ")}</th></tr></thead>
                   <tbody>
                     {category.payments.map((payment, index) => (
                       <tr key={`${payment.paymentId}-${index}`}>
                         <td>{displayDate(payment.date)}</td>
                         <td>{payment.paymentId || "—"}</td>
                         <td>{payment.method || "—"}</td>
-                        <td>{payment.reference || "—"}</td>
                         <td>{payment.status || "Approved"}</td>
                         <td><strong>{money(payment.amount)}</strong></td>
                       </tr>
@@ -175,7 +176,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
         </section>
 
         <p className={styles.notice}>{verified.version === 5
-          ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; balances update after approved allocations and corrections."
+          ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; this shows the current bill revision and approved allocations, not an archived copy of a printed invoice."
           : "This is a live, read-only LAND VIEW project statement. Approved bills, discounts and payments update the figures shown here automatically."}</p>
 
         <footer><a href="tel:+8801902500400">{t("Contact LAND VIEW","ল্যান্ড ভিউতে যোগাযোগ")}</a>

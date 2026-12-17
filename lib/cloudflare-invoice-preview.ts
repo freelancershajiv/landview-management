@@ -68,12 +68,18 @@ export function compileCloudflareInvoiceSnapshot(data:Snapshot,authority:Receiva
   const summary=invoiceCenterSummary(rows,authority.totals);
   if(!authority.complete)throw new Error("Incomplete invoice snapshot.");
   const paymentById=new Map(data.payments.map(row=>[row.id,row]));
+  const allocationByPayment=new Map<string,Record<string,any>[]>();
+  for(const allocation of data.payment_invoice_allocations){
+    const id=String(allocation.payment_id);
+    const list=allocationByPayment.get(id);
+    if(list)list.push(allocation);else allocationByPayment.set(id,[allocation]);
+  }
   const receipts=data.payment_receipts.map(row=>{
     const p=paymentById.get(row.payment_id),project=byId.get(row.project_id);
     if(!p||!project||p.project_id!==row.project_id||p.payment_code!==row.payment_code||String(row.status).toLowerCase()!=="issued"||row.voided_at||!receivablePaymentIsEffective(p))throw Error("Receipt linkage or status mismatch.");
     const amount=Number(row.amount);
     if(!Number.isFinite(amount)||amount<=0||Math.abs(amount-Number(p.amount))>0.009)throw Error("Receipt amount mismatch.");
-    const allocations=data.payment_invoice_allocations.filter(a=>a.payment_id===row.payment_id);
+    const allocations=allocationByPayment.get(String(row.payment_id))||[];
     const allocated=allocations.reduce((s,a)=>s+Number(a.allocated_amount),0);
     if(!Number.isFinite(allocated)||allocated<0||allocated>amount+0.009||allocations.some(a=>a.project_id!==row.project_id))throw Error("Receipt allocation mismatch.");
     return {receiptId:row.id,receiptCode:String(row.receipt_code),paymentCode:String(row.payment_code),projectCode:String(project.project_code),projectName:String(project.project_name||""),paymentDate:String(row.payment_date||p.payment_date||""),paymentMethod:String(row.payment_method||p.payment_method||""),amount,allocated:Math.round(allocated*100)/100,advance:Math.round(Math.max(0,amount-allocated)*100)/100};

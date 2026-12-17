@@ -92,6 +92,7 @@ async function portal(actor,db){
   receipts:receipts.results.map(r=>({...r,receipt_path:/^\/verify\/receipt\/[a-z0-9]{32,64}$/i.test(r.receipt_path)?r.receipt_path:null}))};
 }
 function detail(ctx){
+ const dueDates=new Map(ctx.data.invoices.map(i=>[i.bill_code,i.due_date??""]));
  const s=ctx.authority.projects.get(ctx.project.id);
  const recentServices=[],seen=new Set();
  for(const b of [...ctx.data.bills].sort((a,b)=>String(b.bill_date||"").localeCompare(String(a.bill_date||""))||String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
@@ -103,8 +104,8 @@ function detail(ctx){
  }
  return {revision:ctx.revision,recentServices,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
- drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes})),
- issuedBills:ctx.data.bills.filter(b=>b.project_id===ctx.project.id&&String(b.status).toLowerCase()==="issued").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes,net:b.net_amount,editable:!!issuedBillEditContext(ctx,b)}))};
+ drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,dueDate:dueDates.get(b.bill_code)||"",notes:b.notes})),
+ issuedBills:ctx.data.bills.filter(b=>b.project_id===ctx.project.id&&String(b.status).toLowerCase()==="issued").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,dueDate:dueDates.get(b.bill_code)||"",notes:b.notes,net:b.net_amount,editable:!!issuedBillEditContext(ctx,b)}))};
 }
 // A batch issues separate service bills/invoices in one D1 transaction. The original
 // per-service guards and audit records are preserved, with one outer replay key.
@@ -114,6 +115,12 @@ export async function buildServiceBatch(p,ctx,actor){
  const category=entries[0]?.category,status=entries[0]?.status,date=entries[0]?.date;
  if(entries.some(n=>!n||n.category!==category||n.status!==status||n.date!==date))throw Error("Invalid bill batch: use one category, date and status.");
  if(entries.some(n=>typeof n.service!=="string"||!n.service.trim()))throw Error("Invalid service.");
+ const distinct=new Set();
+ for(const n of entries){
+  const key=JSON.stringify([n.service.trim().normalize("NFC").toLowerCase(),decimal(paisa(n.unitPrice)),decimal(paisa(n.quantity)),decimal(paisa(n.discount??"0"))]);
+  if(distinct.has(key))throw Error("Duplicate service line. Combine identical services into one quantity.");
+  distinct.add(key);
+ }
  const plans=[];
  for(const next of entries)plans.push(await buildBillEdit({...p,next,submissionKey:crypto.randomUUID()},ctx,actor));
  // The initial revision guard must run once, before any write. Each child guard
@@ -188,6 +195,19 @@ async function health(env){
  if(!good)throw Error("Readiness checks failed.");
  return {ok:true,storage:"cloudflare-d1",mode:env.MODE,revision:state.revision,counts:Object.fromEntries(Object.entries(snap).map(([k,v])=>[k,v.length])),totals:a.totals};
 }
+// Exact, read-only audit scope. Never publish audit actor/reason through QR.
+export async function readBillHistory(q,p){
+ if(!p||typeof p.project!=="string"||!/^LV-\d{1,10}$/.test(p.project)||typeof p.billCode!=="string"||!p.billCode||p.billCode.length>150)throw Error("Invalid bill reference.");
+ const [bill]=await q({sql:"SELECT b.project_id FROM bills b JOIN projects p ON p.id=b.project_id WHERE p.project_code=? AND b.bill_code=? LIMIT 2",params:[p.project,p.billCode]});
+ if(bill.results.length!==1)throw Error("Bill unavailable.");
+ const [result]=await q({sql:"SELECT id,created_at,actor,amount,details FROM billing_events WHERE project_id=? AND event_type='cloudflare_bill_edit' AND CASE WHEN json_valid(details) THEN json_extract(details,'$.result.billCode') END=? ORDER BY created_at DESC,id DESC LIMIT 501",params:[bill.results[0].project_id,p.billCode]});
+ if(result.results.length>500)throw Error("Audit trail exceeds the safe display limit.");
+ const entries=result.results.map(r=>{
+  const d=JSON.parse(r.details);
+  return {id:String(r.id),at:String(r.created_at),actor:String(r.actor??""),kind:String(d.result?.kind??"revision"),reason:String(d.reason??""),before:d.before?decimal(paisa(d.before.net_amount??"0")):null,after:decimal(paisa(d.result?.net??r.amount)),dueDateBefore:d.invoiceBefore?.due_date??null,dueDateAfter:Object.hasOwn(d.after??{},"dueDate")?d.after.dueDate:d.invoiceBefore?.due_date??null};
+ });
+ return {entries};
+}
 export async function dispatch(env,input,preview,now){
  const {action,accessToken,payment:p}=input,db=env.DB,q=adapter(db);
  if(action==="status")return ok(await health(env));
@@ -214,6 +234,10 @@ export async function dispatch(env,input,preview,now){
  if(action==="myCertificates")return ok(await myCertificates(actor,db));
  if(!actor.finance)return fail(403,"Billing access required.");
  if(action==="snapshot")return ok(await readInvoiceSnapshot({INTEGRATION_DB:db},true));
+ if(action==="billHistory"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  return ok(await readBillHistory(q,p));
+ }
  if(action==="billingDocument"){
   if(actor.role!=="admin"&&actor.role!=="manager")return fail(403,"Administrator or manager required.");
   const reader={...actor,canReadBillingDocument:true};

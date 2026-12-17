@@ -115,8 +115,13 @@ test("Invoice Center supports search, status/category/date filters and safe CSV 
   assert.match(page, /setCategory\(/);
   assert.match(page, /setFromDate\(/);
   assert.match(page, /setToDate\(/);
-  assert.match(page, /csvCell/);
-  assert.match(page, /formula/i);
+  assert.match(page, /registerCsv\(rows\)/);
+  const csv = read("lib/invoice-register.ts");
+  assert.match(csv, /function csvCell/);
+  assert.match(csv, /rows\.map|map\(csvCell\)/);
+  assert.match(csv, /spreadsheet formula/i);
+  assert.match(read("app/api/d1/route.ts"), /registerCsv\(filterRegister/);
+  assert.match(read("app/api/d1/route.ts"), /Incomplete register cannot be exported/);
   assert.match(page, /\/admin\/billing\/project\?fileId=/);
 });
 
