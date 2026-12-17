@@ -3,6 +3,7 @@ import {NextRequest,NextResponse,after} from "next/server";
 import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
 import {staffRefreshCookieAge,staffRenewAfter,staffRenewCookie} from "@/lib/staff-session-policy";
 import {liveWorkspace} from "@/lib/d1-workspace";
+import {dateOnly,filterRegister,registerPage,registerCsv} from "@/lib/invoice-register";
 import {signCertificateReference} from "@/lib/certificate-verification";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -44,6 +45,30 @@ export async function GET(r:NextRequest){
    return reply({success:true,data:{certificates}});
   }
   const {user}=await d1("getUser",{accessToken});
+  // Staff-only read projections; the ledger still supplies one authoritative
+  // snapshot. Filtering limits response size and browser work, not D1 authority.
+  if(r.nextUrl.searchParams.get("view")==="invoice-register"){
+   if(!user.finance||user.role==="client")return fail("Billing access required.",403);
+   const params=r.nextUrl.searchParams,project=params.get("project")||"",status=params.get("status")||"all",category=params.get("category")||"all",from=params.get("from")||"",to=params.get("to")||"";
+   if(project&&!/^LV-\d{1,10}$/.test(project)||!["all","issued","partial","paid","review"].includes(status)||!["all","engineering","supervision","other"].includes(category)||from&&dateOnly(from)!==from||to&&dateOnly(to)!==to||from&&to&&from>to)return fail("Invalid register filters.",400);
+   const filter={project,status,category,from,to,q:(params.get("q")||"").slice(0,180),dueOnly:params.get("dueOnly")==="1"};
+   const workspace=await liveWorkspace(accessToken,user.role==="admin"&&user.edit===true);
+   const report=workspace.invoiceCenter;
+   const scoped=project?report.rows.filter(row=>row.projectCode===project):report.rows;
+   if(params.get("format")==="csv"){
+    if(!report.complete)return fail("Incomplete register cannot be exported.",409);
+    return new NextResponse(registerCsv(filterRegister(scoped,filter)),{headers:{...headers,"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=LAND-VIEW-invoices.csv"}});
+   }
+   const {rows, ...page}=registerPage(scoped,filter,Number(params.get("page")||1));
+   const codes=new Set(page.projectCodes);
+   return reply({success:true,data:{...report,rows,pagination:page,review:workspace.report.review.filter(row=>!project||row.projectCode===project),receipts:["admin","manager"].includes(user.role)?workspace.receipts.filter(row=>codes.has(row.projectCode)):[]}});
+  }
+  if(r.nextUrl.searchParams.get("view")==="bill-history"){
+   if(!user.finance||!["admin","manager"].includes(user.role))return fail("Billing access required.",403);
+   const project=r.nextUrl.searchParams.get("project")||"",billCode=r.nextUrl.searchParams.get("billCode")||"";
+   if(!/^LV-\d{1,10}$/.test(project)||!billCode||billCode.length>150)return fail("Invalid bill reference.",400);
+   return reply({success:true,data:await d1("billHistory",{accessToken,payment:{project,billCode}})});
+  }
   if(r.nextUrl.searchParams.get("view")==="workspace"){
    // An employee with a separate finance grant can still land on the assigned-project dashboard.
    // Role and identity are determined by the verified D1 user, never by the query parameter.

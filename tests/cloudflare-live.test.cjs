@@ -519,3 +519,27 @@ test("issued bill revision is atomic, audited, idempotent and rejects protected 
  await transact(s.q,"billingSubmit",pay(s),actor);
  await assert.rejects(transact(s.q,"billSubmit",{...edit,revision:s.revision(),submissionKey:randomUUID(),expectedUpdatedAt:read("bills").updated_at},actor),/payment|relief|linkage|reconciliation/);
 });
+
+test("invoice control v2 preserves audit history, validates due dates, and rejects duplicate lines atomically",async()=>{
+ const s=await setup(),{transact,readBillHistory}=await ledger,db=s.env.DB;
+ const base=bill(s);base.next.dueDate="2026-02-01";
+ const created=await transact(s.q,"billSubmit",base,actor);
+ const read=()=>db.prepare("SELECT * FROM invoices WHERE invoice_code=?").bind(created.invoiceCode).first();
+ assert.equal(read().due_date,"2026-02-01");
+ const old=db.prepare("SELECT * FROM bills WHERE bill_code=?").bind(created.billCode).first();
+ const edit={...bill(s),kind:"issued_update",billId:old.id,expectedUpdatedAt:old.updated_at,next:{...base.next,unitPrice:"8000",dueDate:"2026-02-10"},reason:"Revised agreed design and payment deadline"};
+ await transact(s.q,"billSubmit",edit,actor);
+ assert.equal(read().due_date,"2026-02-10");
+ const history=await readBillHistory(s.q,{project:"LV-900",billCode:created.billCode});
+ assert.equal(history.entries.length,2);
+ const revision=history.entries.find(e=>e.kind==="issued_update");
+ assert.equal(revision.before,"12000.00");assert.equal(revision.after,"16000.00");
+ assert.equal(revision.dueDateBefore,"2026-02-01");assert.equal(revision.dueDateAfter,"2026-02-10");
+ await assert.rejects(readBillHistory(s.q,{project:"LV-901",billCode:created.billCode}),/Bill unavailable/);
+ const invalid=bill(s);invalid.next.dueDate="2026-01-01";
+ await assert.rejects(transact(s.q,"billSubmit",invalid,actor),/Invalid payment due date/);
+ const duplicate=bill(s),next=duplicate.next;delete duplicate.next;duplicate.nextItems=[next,{...next,unitPrice:"6000.00"}];
+ const count=db.prepare("SELECT count(*) n FROM bills").first().n;
+ await assert.rejects(transact(s.q,"billSubmit",duplicate,actor),/Duplicate service line/);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,count);
+});

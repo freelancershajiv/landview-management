@@ -6,13 +6,13 @@ import { loadPublicBillingVerification } from "@/lib/public-billing-verification
 import styles from "./verify.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 const money = (value: number) =>
   new Intl.NumberFormat("en-BD", {
     style: "currency",
     currency: "BDT",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(Number(value || 0));
 
 function displayDate(value: string) {
@@ -85,7 +85,7 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
     );
   }
 
-  const fullInvoiceUrl = `/verify/${encodeURIComponent(decodedToken)}/invoice`;
+  const fullInvoiceUrl = `/verify/${encodeURIComponent(decodedToken)}/invoice${bn ? "?lang=bn" : ""}`;
 
   return (
     <main className={styles.shell}>
@@ -101,8 +101,8 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
         <div className={styles.rule} />
 
         <section className={styles.hero}>
-          <span>{t("OFFICIAL INVOICE VERIFICATION","অফিসিয়াল ইনভয়েস যাচাই")}</span>
-          <h1>{record.invoiceId}</h1>
+          <span>{t("PROJECT BILLING VERIFICATION","অফিসিয়াল ইনভয়েস যাচাই")}</span>
+          <h1>{record.fileId}</h1>
           <p>{t("This QR verifies the project and always shows the latest approved billing and payment balance held by LAND VIEW.","এই কিউআর কোড প্রকল্পের সর্বশেষ অনুমোদিত বিল ও জমার হিসাব দেখায়।")}</p>
         </section>
 
@@ -117,7 +117,7 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
           <div><span>{t("Project ID","ফাইল আইডি")}</span><strong>{record.fileId}</strong></div>
           <div><span>{t("Client","গ্রাহক")}</span><strong>{record.clientName || "—"}</strong></div>
           <div><span>{t("Project","প্রকল্প")}</span><strong>{record.projectName || record.projectType || "—"}</strong></div>
-          <div><span>{t("Invoice Date","ইস্যুর তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
+          <div><span>{t("Latest Invoice Date","সর্বশেষ ইনভয়েসের তারিখ")}</span><strong>{displayDate(record.invoiceDate)}</strong></div>
           <div><span>{t("Last Payment","সর্বশেষ জমা")}</span><strong>{record.lastPayment ? displayDate(record.lastPayment.date) : "—"}</strong></div>
           <div><span>{t("Status","অবস্থা")}</span><strong className={record.status === "FULL PAID" ? styles.paid : styles.due}>{record.status}</strong></div>
         </section>
