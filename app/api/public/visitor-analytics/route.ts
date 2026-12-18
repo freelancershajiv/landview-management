@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eventNames, publicHosts, safePath, sourceNames } from "@/lib/visitor-analytics-shared";
+import { deviceInfo, maskVisitorIp, safeGeo } from "@/lib/visitor-analytics-metadata";
 import { visitorAnalytics } from "@/lib/visitor-analytics-server";
 export const runtime = "nodejs";
 const reply=(status:number)=>new NextResponse(null,{status,headers:{"cache-control":"no-store"}});
@@ -19,10 +20,19 @@ export async function POST(request:NextRequest){
  const ref=new URL(referer);if(ref.origin!==origin||safePath(ref.pathname)!==path)return reply(403);
  const ua=request.headers.get("user-agent")||"";
  if(/bot|crawler|spider|headless/i.test(ua))return reply(204);
- const device=/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)?"tablet":/Mobile|iPhone|Android/i.test(ua)?"mobile":ua?"desktop":"unknown";
+ const details=deviceInfo(ua,b.model);
+ const {device}=details;
  const cc=(request.headers.get("x-vercel-ip-country")||"ZZ").toUpperCase();
  const country=/^[A-Z]{2}$/.test(cc)?cc:"ZZ";
- await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country});
+ // The previous consent version authorizes aggregate events only.
+ if(b.consent===2){
+  if(typeof b.pageId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.pageId))return reply(400);
+  // Vercel-derived request metadata only; never forward full IP, raw UA, URL queries or form values.
+  await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country,version:2,pageId:b.pageId,
+   ...(b.event==="page_view"?{region:safeGeo(request.headers.get("x-vercel-ip-country-region")),city:safeGeo(request.headers.get("x-vercel-ip-city")),
+    maskedIp:maskVisitorIp(request.headers.get("x-vercel-forwarded-for")),model:details.deviceModel,browser:details.browser,browserVersion:details.browserVersion,os:details.os}:{}),
+  });
+ }else await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country});
  return reply(204);
  }catch{
   console.warn("[visitor-analytics] Event delivery failed");
