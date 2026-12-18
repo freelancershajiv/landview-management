@@ -45,13 +45,13 @@ test('Cloudflare source polls D1 export without sending API token to signed URL 
  const f=async(url,opt)=>{url=String(url);calls.push({url,opt});if(url.includes('/d1/database?'))return Response.json({success:true,result:m.DATABASES.map((name,i)=>({name,uuid:'00000000-0000-0000-0000-00000000000'+i}))});
  if(url.endsWith('/query'))return Response.json({success:true,result:[{results:[{name:'bills'}]}]});
  if(url.endsWith('/export'))return Response.json({success:true,result:{status:'complete',at_bookmark:'fixture',result:{signed_url:'https://example.r2.cloudflarestorage.com/dump'}}});
- if(url.includes('example.r2.cloudflarestorage.com'))return new Response(sql);
+ if(new URL(url).hostname==='example.r2.cloudflarestorage.com')return new Response(sql);
  if(url.includes('/objects?'))return Response.json({success:true,result:[{key:'media/a',size:5,etag:'xyz'}],result_info:{is_truncated:false}});
  if(url.includes('/objects/'))return new Response('hello',{headers:{etag:'"xyz"'}});
  throw Error('unexpected request');};
  let entries=[];for await(const e of m.makeSource('a'.repeat(32),'test-token',f).entries())entries.push(e);
  assert.equal(entries.length,7);
- const signed=calls.filter(c=>c.url.includes('example.r2.cloudflarestorage.com'));assert.equal(signed.length,3);
+ const signed=calls.filter(c=>new URL(c.url).hostname==='example.r2.cloudflarestorage.com');assert.equal(signed.length,3);
  assert.ok(signed.every(c=>!c.opt.headers&&c.opt.redirect==='error'));
  assert.ok(calls.filter(c=>c.opt.method==='POST').every(c=>c.url.endsWith('/export')||c.url.endsWith('/query')&&JSON.parse(c.opt.body).sql.startsWith('SELECT name FROM sqlite_schema')));
  assert.ok(calls.every(c=>!c.url.includes('restore')));
