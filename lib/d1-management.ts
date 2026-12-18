@@ -26,3 +26,19 @@ export async function managementData(action:string,input:Record<string,any>) {
     action==="selectRows"||action==="countRows"?"Could not load the management records.":"Change could not be confirmed. Refresh before retrying.");
   return result.data;
 }
+
+// Explicit rollout gate: old Workers and preview environments use Phase 01.
+// Authentication or data failures must never silently downgrade authorization.
+export async function projectManagementSnapshot(projectId: string) {
+  if (process.env.LANDVIEW_PM_NATIVE_READ !== "1" || process.env.VERCEL_ENV !== "production" || (await headers()).get("x-landview-management") !== "1") return null;
+  const data = await managementData("projectManagementSnapshot", {input:{projectId}});
+  if (!data || !["ledger","transactions","expenses","summary","contracts","bills"].every(key=>Array.isArray(data[key]))) throw Error("Could not load the project management snapshot.");
+  return data;
+}
+
+// Run a read-only comparison within the existing authenticated management request.
+// Never return financial rows or hashes to the browser or write them to logs.
+export async function verifyProjectManagementSnapshot(projectId: string) {
+  if (process.env.VERCEL_ENV !== "production" || (await headers()).get("x-landview-management") !== "1") throw Error("Verification requires the production management session.");
+  return managementData("projectManagementParity", {input:{projectId}});
+}

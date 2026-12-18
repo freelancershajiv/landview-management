@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession } from "@/lib/local-session";
 import { employeeCodeOf, insertRows, normalizeProjectCode, selectRows, updateRows, deleteRows, upsertRows } from "@/lib/supabase-data";
 import { PM_EXPENSE_CATEGORIES } from "@/lib/project-management-categories";
+import { projectManagementSnapshot, verifyProjectManagementSnapshot } from "@/lib/d1-management";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -160,8 +161,8 @@ function calculate(rows: Row[]) {
       supplier_allocation: supplierAllocation, cheque_on_hold: chequeOnHold, available_cash_balance: availableCash };
   });
 }
-async function projectSummaryFor(project: Row) {
-  const rows = await selectRows("project_management_summary", { filters: { project_id: project.id }, limit: 1 });
+async function projectSummaryFor(project: Row, snapshot?: Row) {
+  const rows = snapshot?.summary ?? await selectRows("project_management_summary", { filters: { project_id: project.id }, limit: 1 });
   const row = rows[0] || {};
   return {
     supplierAdvance: num(row.supplier_advance),
@@ -194,8 +195,8 @@ function contractorBillCode() {
 function validContractorBill(row: Row) {
   return clean(row.status,30).toLowerCase() === "certified";
 }
-async function contractorWorkspaceFor(project: Row, entries: Row[]) {
-  const [contracts, bills] = await Promise.all([
+async function contractorWorkspaceFor(project: Row, entries: Row[], snapshot?: Row) {
+  const [contracts, bills] = snapshot ? [snapshot.contracts, snapshot.bills] : await Promise.all([
     selectRows("project_contractor_contracts", { filters:{ project_id:project.id, active:true }, order:"category:asc", limit:500 }),
     selectRows("project_contractor_bills", { filters:{ project_id:project.id }, order:"bill_date:asc", limit:5000 })
   ]);
@@ -285,9 +286,9 @@ async function contractorWorkspaceFor(project: Row, entries: Row[]) {
   };
 }
 
-async function masterLedgerFor(user: Row, project: Row, ledgerRows: Row[]) {
+async function masterLedgerFor(user: Row, project: Row, ledgerRows: Row[], snapshot?: Row) {
   if (!isManagement(user)) return [];
-  const [transactions, expenses] = await Promise.all([
+  const [transactions, expenses] = snapshot ? [snapshot.transactions, snapshot.expenses] : await Promise.all([
     selectRows("transactions", { filters: { project_id: project.id }, order: "transaction_date:asc", limit: 5000 }),
     selectRows("expenses", { filters: { project_id: project.id }, order: "expense_date:asc", limit: 5000 })
   ]);
@@ -343,7 +344,9 @@ async function workspace(user: Row, requested?: string, captureLedger?: (rows: R
     };
   }
 
-  const rows = await selectRows("project_management_ledger", { filters: { project_id: selected.id }, order: "entry_date:asc", limit: 10000 });
+  // The snapshot is opt-in until the compatible Worker is deployed and verified.
+  const snapshot = isManagement(user) ? await projectManagementSnapshot(selected.id) : null;
+  const rows = snapshot?.ledger ?? await selectRows("project_management_ledger", { filters: { project_id: selected.id }, order: "entry_date:asc", limit: 10000 });
   captureLedger?.(rows);
   const sattapurBricks = sattapurSnapshot(rows);
   let incomeBalance = 0;
@@ -369,9 +372,9 @@ async function workspace(user: Row, requested?: string, captureLedger?: (rows: R
   const categoryNames = Array.from(new Set(entries.map(r => clean(r.category || "Other Expenses", 120)).filter(Boolean))).sort((a,b) => String(a).localeCompare(String(b)));
   const categories = categoryNames.map(category => ({ category, total: entries.filter(r => String(r.category || "") === category).reduce((s,r) => s + num(r.credit) + num(r.debit), 0), count: entries.filter(r => String(r.category || "") === category).length }));
   const [masterLedger, summary, contractorBills] = await Promise.all([
-    masterLedgerFor(user, selected, rows),
-    projectSummaryFor(selected),
-    contractorWorkspaceFor(selected, entries)
+    masterLedgerFor(user, selected, rows, snapshot),
+    projectSummaryFor(selected, snapshot),
+    contractorWorkspaceFor(selected, entries, snapshot)
   ]);
   const linkedSupplierAdvance = sattapurBricks.holdAmount;
   const currentChequeOnHold = rows.reduce((sum:number,row:any) => {
@@ -405,6 +408,24 @@ function errorStatus(message: string) {
 }
 
 export async function GET(request: NextRequest, captureLedger?: (rows: Row[]) => void) {
+  // Explicit diagnostic mode uses the same session and project eligibility as the
+  // ordinary workspace. It cannot change the rollout flag or return ledger data.
+  if (request.nextUrl.searchParams.get("verifyNative") === "1") {
+    try {
+      const user = await requireUser(request);
+      if (!isAdmin(user)) return fail("Management administrator required.", 403);
+      const requested = request.nextUrl.searchParams.get("projectId") || "";
+      if (!requested) return fail("Project is required.", 400);
+      const projects = await projectsFor(user);
+      const selected = projects.find(p => normalizeProjectCode(p.project_code) === normalizeProjectCode(requested));
+      if (!selected) return fail("Project not found.", 404);
+      const eligible = await selectRows("project_management_ledger", { select:"id", filters:{project_id:selected.id}, limit:1 });
+      if (!eligible.length) return fail("Project is not configured for Project Management.", 404);
+      const result = await verifyProjectManagementSnapshot(selected.id);
+      return ok({ nativeVerification: { stable: result?.stable === true, match: result?.match === true, batchMs: Number.isFinite(result?.batchMs) ? result.batchMs : null } });
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); return fail(m, errorStatus(m)); }
+  }
+
   try { const user = await requireUser(request); return ok(await workspace(user, request.nextUrl.searchParams.get("projectId") || "", captureLedger)); }
   catch (e) { const m = e instanceof Error ? e.message : String(e); return fail(m, errorStatus(m)); }
 }

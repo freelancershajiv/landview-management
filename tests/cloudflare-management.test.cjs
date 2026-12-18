@@ -127,3 +127,68 @@ test("website content updates are singleton-scoped, admin-only and cannot insert
  for(const role of ["manager","employee","client"])assert.throws(()=>compile(q,role));
  for(const invalid of [{...q,filters:{}},{...q,filters:{id:"other"}},{...q,inFilters:{id:["other"]}},{...q,changes:{...q.changes,id:"other"}},{...q,changes:{content:"raw",updated_by:"Fixture"}},{...q,changes:{content:{},updated_by:"Fixture"}},{...q,action:"deleteRows"},{...q,action:"insertRows",rows:[{id:"default"}]}])assert.throws(()=>compile(invalid,"admin"));
 });
+
+test("native PM snapshot batches six scoped reads with unchanged compiler semantics", async () => {
+  const {projectManagementSnapshot,compile}=await gateway;
+  const projectId="fixture-pm";
+  const calls=[];
+  const db={
+    prepare(sql){return {bind(...args){const item={sql,args};calls.push(item);return item;}}},
+    async batch(stmts){assert.equal(stmts.length,6);return stmts.map((_,i)=>({success:true,results:[{id:"fixture-"+i}]}));}
+  };
+  const data=await projectManagementSnapshot(db,{projectId},"manager");
+  assert.deepEqual(Object.keys(data),["ledger","transactions","expenses","summary","contracts","bills"]);
+  const filters={project_id:projectId};
+  const queries=[
+    {table:"project_management_ledger",filters,order:"entry_date:asc",limit:10000},
+    {table:"transactions",filters,order:"transaction_date:asc",limit:5000},
+    {table:"expenses",filters,order:"expense_date:asc",limit:5000},
+    {table:"project_management_summary",filters,limit:1},
+    {table:"project_contractor_contracts",filters:{...filters,active:true},order:"category:asc",limit:500},
+    {table:"project_contractor_bills",filters,order:"bill_date:asc",limit:5000}
+  ];
+  assert.deepEqual(calls,queries.map(q=>compile({...q,action:"selectRows"},"manager")[0]));
+  assert.equal(data.ledger[0].id,"fixture-0");
+  assert.ok(calls.every(q=>/^SELECT /.test(q.sql)&&q.args[0]===projectId));
+});
+test("native PM snapshot rejects unprivileged roles and arbitrary query input", async()=>{
+  const {projectManagementSnapshot}=await gateway;
+  const db={prepare(){throw Error("unexpected database access");}};
+  for(const role of ["client","employee",null])await assert.rejects(projectManagementSnapshot(db,{projectId:"p"} ,role),/Invalid operation/);
+  for(const input of [null,{}, {projectId:""},{projectId:"p",table:"payments"},{projectId:"p",limit:1},{projectId:1}])
+    await assert.rejects(projectManagementSnapshot(db,input,"admin"),/Invalid operation/);
+});
+test("native PM snapshot cannot accept partial batch results",async()=>{
+  const {projectManagementSnapshot}=await gateway;
+  const db={prepare(){return {bind(){return {};}}},async batch(){return []}};
+  await assert.rejects(projectManagementSnapshot(db,{projectId:"p"},"admin"),/Invalid operation/);
+});
+test("native PM snapshot rollout is explicitly gated and keeps legacy accounting",()=>{
+  const fs=require("node:fs");
+  const helper=fs.readFileSync("lib/d1-management.ts","utf8");
+  const legacy=fs.readFileSync("app/api/project-management/legacy.ts","utf8");
+  assert.match(helper,/LANDVIEW_PM_NATIVE_READ !== "1"/);
+  assert.match(helper,/managementData\("projectManagementSnapshot", \{input:\{projectId\}\}\)/);
+  assert.match(legacy,/isManagement\(user\) \? await projectManagementSnapshot\(selected.id\) : null/);
+  assert.match(legacy,/snapshot\?\.ledger \?\? await selectRows/);
+  assert.match(legacy,/const entries = calculate\(rows\)/);
+});
+
+test("PM parity reports only diagnostics and detects mismatch or concurrent changes",async()=>{
+ const {projectManagementParity}=await gateway;
+ for(const mode of ["match","mismatch","changed"]){
+  let batched=false, reads=0;
+  const db={prepare(sql){assert.match(sql,/^SELECT /);return {bind(...args){assert.equal(args[0],"fixture");return {async all(){reads++;return {success:true,results:[{id:mode==="changed"&&batched?"changed":"fixture"}]}}}}}},async batch(stmts){batched=true;assert.equal(stmts.length,6);return stmts.map(()=>({success:true,results:[{id:mode==="mismatch"?"different":"fixture"}]}))}};
+  const result=await projectManagementParity(db,{projectId:"fixture"},"admin");
+  assert.equal(reads,12);
+  assert.equal(result.stable,mode!=="changed");
+  assert.equal(result.match,mode==="match");
+  assert.deepEqual(Object.keys(result).sort(),["batchMs","checked","match","stable"]);
+  assert.equal(result.checked.length,6);
+ }
+});
+test("PM parity rejects unauthorized roles before any database read",async()=>{
+ const {projectManagementParity}=await gateway;
+ const db={prepare(){throw Error("unexpected database access")}};
+ for(const role of ["client","employee",null])await assert.rejects(projectManagementParity(db,{projectId:"fixture"},role),/Invalid operation/);
+});
