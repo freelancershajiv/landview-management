@@ -185,10 +185,42 @@ test("Project cheque clearing queues once and delivers only to the configured pr
  await run({code:"EMP-0004"});assert.equal(log.length,0);
  await run({readiness:{groupOK:false}});assert.equal(history()[0].status,"suppressed");
  await run({readiness:{groupOK:false}});assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");
- assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Current Balance: ৳200,000.00*");
+ assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Balance after transaction: ৳200,000.00*");
  assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
 });
 
+
+test("Project Management snapshots preserve four delayed expense balances and LV-157 ledger-only accounting",async()=>{
+ const {s,db,run,sock,log,history}=await messaging();
+ const cols=new Set(db.db.prepare("PRAGMA table_info(projects)").all().map(x=>x.name));
+ if(!cols.has("whatsapp_group_updates_enabled"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_updates_enabled INTEGER DEFAULT 0");
+ if(!cols.has("whatsapp_group_target"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_target TEXT");
+ db.db.exec("UPDATE projects SET project_code='LV-157',whatsapp_group_updates_enabled=1,whatsapp_group_target='name:FENI HOME'");
+ db.db.exec("CREATE TABLE project_management_ledger(id TEXT PRIMARY KEY,project_id TEXT,serial_no TEXT,entry_date TEXT,details TEXT,category TEXT,debit TEXT,credit TEXT,cheque_status TEXT,approval_status TEXT,updated_by TEXT,created_by TEXT,received_from TEXT,paid_to TEXT,supplier TEXT,source TEXT,memo TEXT)");
+ const insert=db.db.prepare("INSERT INTO project_management_ledger(id,project_id,serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status,created_by,memo) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+ const add=(serial,details,cat,d,c,status=null,memo=null)=>insert.run(randomUUID(),s.projectId,serial,date,details,cat,d,c,status,"approved","test",memo);
+ add("1","Sattapur brick funding","Cash","1000000","0");
+ add("2","Sattapur brick delivery","Bricks","0","43477.21");
+ add("3","Held cheque","Cheque","800000","0","on_hold","CHEQUE_STATUS:ON_HOLD");
+ // Start with 956,522.79 (the held cheque adds no available cash).
+ db.db.exec(readFileSync("cloudflare/production/project-management-whatsapp.sql","utf8"));
+ // Reapply without duplicating triggers.
+ db.db.exec(readFileSync("cloudflare/production/project-management-whatsapp.sql","utf8"));
+ const expenses=["3205","3205","2105","2105"];
+ for(let i=0;i<expenses.length;i++)add(String(i+4),"Fixture expense","Finishing Masonry","0",expenses[i]);
+ assert.deepEqual(history().map(r=>JSON.parse(r.payload).balanceCents),[95331779,95011279,94800779,94590279]);
+ sock.groupFetchAllParticipating=async()=>({"2@g.us":{subject:"Feni Home"}});
+ for(let i=0;i<4;i++)await run({readiness:{groupOK:false}});
+ assert.deepEqual(log.map(x=>x[1].text.match(/Balance after transaction: ৳([0-9,.]+)/)[1]),["953,317.79","950,112.79","948,007.79","945,902.79"]);
+ const first=history()[0];
+ db.db.prepare("INSERT INTO wa_outbox(dedupe,kind,project,reference,amount,created_by,payload) VALUES(?,?,?,?,?,?,?)").run(first.dedupe+":balance-correction-v1","finance",s.projectId,first.reference,first.amount,"test",JSON.stringify({type:"project-ledger",event:"expense",groupTarget:"name:FENI HOME",balanceCents:95331779,correction:true}));
+ await run({readiness:{groupOK:false}});
+ assert.match(log[4][1].text,/Payment Update Correction/);
+ assert.match(log[4][1].text,/Ledger Entry: 4/);
+ assert.match(log[4][1].text,/953,317.79/);
+ assert.equal(db.db.prepare("SELECT count(*) n FROM project_management_ledger").get().n,7);
+ assert.ok(history().every(r=>r.status==="sent"));
+});
 
 test("Project location routes allow only authenticated management methods after D1 cutover",async()=>{
  const {managementRoute:m}=await import("../lib/management-routing.mjs");
