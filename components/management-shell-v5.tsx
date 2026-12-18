@@ -33,6 +33,7 @@ const SIDEBAR: SidebarEntry[] = [
     kind: "link",
     item: { href: "/admin", label: "Dashboard", icon: "⌂", permission: "dashboard.view" },
   },
+  { kind: "link", item: { href: "/admin/ai", label: "AI Code Desk", icon: "✧", adminOnly: true } },
   {
     kind: "group",
     label: "Projects",
