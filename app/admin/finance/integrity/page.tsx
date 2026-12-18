@@ -81,7 +81,7 @@ export default function InvoiceIntegrityPage() {
     <header className="integrity-head">
       <div><small>LAND VIEW / FINANCE 2.0</small><h1>Invoice Integrity</h1>
         <p>Read-only checks of bill links, invoice allocations and Paid status exceptions. This screen cannot modify bills or payments.</p></div>
-<div className="integrity-head-buttons"><Link className="integrity-action-link" href="/admin/finance/allocation-corrections">Allocation Corrections</Link><button type="button" onClick={() => saveExceptionsCsv(exceptions)} disabled={!data || !data.complete || !exceptions.length}>Export exceptions CSV</button><button type="button" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Refresh Audit"}</button></div>
+<div className="integrity-head-buttons"><Link className="integrity-action-link" href="/admin/finance/allocation-corrections">Allocation Corrections</Link><button type="button" onClick={() => saveExceptionsCsv(exceptions)} disabled={loading || !data || !data.complete || !exceptions.length}>Export exceptions CSV</button><button type="button" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Refresh Audit"}</button></div>
     </header>
     {error && <p className="integrity-error" role="alert">{error}</p>}
     {loading && <p className="integrity-info" role="status">Checking current financial records…</p>}

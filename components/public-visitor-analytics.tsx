@@ -9,7 +9,8 @@ import { safePath, type AnalyticsEvent } from "@/lib/visitor-analytics-shared";
 
 const hosts = new Set(["landview.com.bd", "www.landview.com.bd"]);
 const paths = new Set(["/", "/services", "/projects", "/projects/map", "/team", "/contact", "/accreditations", "/feni", "/case-studies", "/guides/building-design-feni", ...publicServices.map(s => "/services/" + s.slug)]);
-const preferenceKey = "landview-analytics-preference-v2";
+const preferenceKey = "landview-analytics-detailed-consent-v3";
+const previousPreferenceKey = "landview-analytics-preference-v2";
 const preferenceEvent = "landview-analytics-preference-change";
 
 function publicUrl(value: string) {
@@ -28,7 +29,7 @@ function preference(): "unavailable" | "ask" | "allow" | "deny" {
   if (nav.globalPrivacyControl || nav.doNotTrack === "1") return "unavailable";
   try {
     const value = localStorage.getItem(preferenceKey);
-    return value === "allow" || value === "deny" ? value : "ask";
+    return value === "allow" || value === "deny" ? value : localStorage.getItem(previousPreferenceKey)==="deny" ? "deny" : "ask";
   } catch { return "unavailable"; }
 }
 function subscribe(callback: () => void) {
@@ -41,6 +42,7 @@ function subscribe(callback: () => void) {
 }
 function choose(value: "allow" | "deny" | "ask") {
   try {
+    localStorage.removeItem(previousPreferenceKey);
     if (value === "ask") localStorage.removeItem(preferenceKey);
     else localStorage.setItem(preferenceKey, value);
     window.dispatchEvent(new Event(preferenceEvent));
@@ -69,29 +71,42 @@ function trafficSource() {
     return "other";
   } catch { return "other"; }
 }
-function record(event: AnalyticsEvent) {
-  if (!permitted()) return;
-  const path = safePath(location.pathname);
-  if (!path) return;
-  void fetch("/api/public/visitor-analytics", {
-    method: "POST", headers: {"content-type":"application/json"},
-    body: JSON.stringify({event, path, source: trafficSource()}),
-    credentials: "omit", keepalive: true, cache: "no-store"
-  }).catch(() => {});
+async function modelHint():Promise<string> {
+  // Ask for the single model hint only after explicit detailed consent; no fingerprint or persistent ID.
+  const nav=navigator as Navigator & {userAgentData?:{getHighEntropyValues?:(hints:string[])=>Promise<{model?:string}>}};
+  if(!permitted()||!nav.userAgentData?.getHighEntropyValues)return "";
+  try {
+    return (await Promise.race([nav.userAgentData.getHighEntropyValues(["model"]),new Promise<{model?:string}>(resolve=>window.setTimeout(()=>resolve({}),750))])).model?.slice(0,60)||"";
+  } catch { return ""; }
+}
+async function record(event: AnalyticsEvent,pageId:string,path:string,model="") {
+  if (!permitted()||safePath(location.pathname)!==path) return;
+  try {
+    const response=await fetch("/api/public/visitor-analytics", {
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({event,path,source:trafficSource(),pageId,consent:2,...(event==="page_view"?{model}:{})}),
+      credentials: "omit", keepalive: true, cache: "no-store", referrerPolicy: "same-origin"
+    });
+    if(!response.ok)console.warn("[visitor-analytics] Event delivery failed",response.status);
+  }catch{console.warn("[visitor-analytics] Event delivery unavailable");}
 }
 export default function PublicVisitorAnalytics() {
   const pathname = usePathname();
   const selection = useSyncExternalStore(subscribe, preference, () => "unavailable" as const);
   useEffect(() => {
     if (selection !== "allow" || !permitted()) return;
+    const path=safePath(location.pathname)||"";
+    if(!path)return;
+    const pageId=crypto.randomUUID();
+    let stopped=false;
     const sent = new Set<string>();
-    record("page_view");
+    const start=modelHint().then(model=>{if(!stopped)return record("page_view",pageId,path,model);});
     function emit(name: string) {
       if (sent.has(name) || !permitted()) return;
       sent.add(name);
-      track(name);
       const events: Record<string, AnalyticsEvent> = {"Contact phone click":"phone","Contact email click":"email","WhatsApp inquiry click":"whatsapp","Scrolled 50 percent":"scroll50","Scrolled 90 percent":"scroll90","Page open 30 seconds":"engaged30"};
-      if (events[name]) record(events[name]);
+      if (events[name]) void start.then(()=>{if(!stopped)return record(events[name],pageId,path);});
+      try { track(name); } catch { /* independent Vercel analytics must not block first-party recording */ }
     }
     function click(e: MouseEvent) {
       if (!permitted() || !(e.target instanceof Element)) return;
@@ -114,15 +129,20 @@ export default function PublicVisitorAnalytics() {
       if (depth >= 0.5) emit("Scrolled 50 percent");
       if (depth >= 0.9) emit("Scrolled 90 percent");
     }
-    const engagement = window.setTimeout(() => {
-      if (document.visibilityState === "visible") emit("Page open 30 seconds");
-    }, 30000);
+    let visibleMs=0,lastTick=performance.now();
+    const engagement = window.setInterval(() => {
+      const now=performance.now();
+      if(document.visibilityState==="visible")visibleMs+=Math.min(now-lastTick,1000);
+      lastTick=now;
+      if(visibleMs>=30000){emit("Page open 30 seconds");window.clearInterval(engagement);}
+    },1000);
     document.addEventListener("click", click);
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
+      stopped=true;
       document.removeEventListener("click", click);
       window.removeEventListener("scroll", scroll);
-      window.clearTimeout(engagement);
+      window.clearInterval(engagement);
     };
   }, [selection, pathname]);
 
@@ -136,7 +156,7 @@ export default function PublicVisitorAnalytics() {
     }} />}
     {selection === "ask" ? (
       <aside aria-label={bn ? "ওয়েবসাইট বিশ্লেষণ" : "Website analytics preferences"} style={{ padding: "1rem", borderTop: "1px solid currentColor", textAlign: "center", fontSize: "0.875rem" }}>
-        <p>{bn ? "ওয়েবসাইট উন্নত করতে আমরা LAND VIEW-এর নিজস্ব সমষ্টিগত বিশ্লেষণ ও Vercel-এর মাধ্যমে পৃষ্ঠা পরিদর্শন, আনুমানিক দেশ, ডিভাইসের ধরন, ট্রাফিক উৎস, স্ক্রল এবং যোগাযোগের বাটনে ক্লিকের পরিসংখ্যান সংগ্রহ করতে পারি। ফর্মের তথ্য বা ব্যক্তিগত পোর্টালের কার্যকলাপ সংগ্রহ করা হয় না। আপনার অনুমতি ঐচ্ছিক।" : "With your permission, LAND VIEW uses its own aggregate analytics and Vercel Analytics to measure public page visits, approximate country, device category, traffic source, scroll depth and contact clicks. We do not record form entries or private portal activity. Analytics is optional."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
+        <p>{bn ? "আপনার অনুমতিতে LAND VIEW ও Vercel ওয়েবসাইটের পৃষ্ঠা, ভিজিটের সময়, আনুমানিক দেশ/অঞ্চল/শহর, আংশিক আইপি, ডিভাইসের ধরন ও মডেল (যদি পাওয়া যায়), ব্রাউজার, অপারেটিং সিস্টেম, ট্রাফিক উৎস ও স্ক্রল/যোগাযোগ ক্লিকের তথ্য বিশ্লেষণ করে। বিস্তারিত রেকর্ড ৩০ দিন রাখা হয়। সম্পূর্ণ আইপি, GPS, MAC, ব্যক্তিগত পোর্টাল বা ফর্মের তথ্য সংগ্রহ করা হয় না। অনুমতি ঐচ্ছিক এবং পরিবর্তনযোগ্য।" : "With your permission, LAND VIEW and Vercel measure public page visits. LAND VIEW stores visit time, approximate country/region/city, masked IP, device category/model (when exposed), browser, operating system, source, scroll and contact clicks. Detailed records are deleted after 30 days; aggregate counts after 90. No full IP, GPS, MAC, persistent visitor ID, form contents or private portal activity is stored. Analytics is optional and you can change your choice."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
         <button type="button" onClick={() => choose("allow")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি দিন" : "Allow analytics"}</button>
         <button type="button" onClick={() => choose("deny")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি নয়" : "Decline"}</button>
       </aside>

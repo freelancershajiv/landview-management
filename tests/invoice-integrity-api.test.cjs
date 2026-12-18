@@ -132,6 +132,16 @@ test("financial integrity counts exact paisa and preserves historical manual pay
   fixture.payment_invoice_allocations.push({ project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "-0.01" });
   fixture.payment_invoice_allocations.push({ project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "0.001" });
   assert.equal((await scan()).counts.invalidAmount, 2);
+  fixture.bills[0].net_amount = "-0.01";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.bills[0].net_amount = "invalid";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.bills[0].net_amount = "0.30";
+  fixture.payments[0].amount = "-0.01";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.payments[0].amount = "0.30";
+  role = "accounts";
+  assert.equal((await scan()).counts.invalidAmount, 2);
   fixture.payments[0].is_legacy_manual = false;
   const excluded = await scan();
   assert.equal(excluded.counts.paidAllocationGap, 1);

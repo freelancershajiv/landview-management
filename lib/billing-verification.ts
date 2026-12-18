@@ -10,6 +10,15 @@ export type InvoiceVerificationPayload = {
   billCode: string;
 };
 
+export type MasterInvoiceVerificationPayload = { version: 6; fileId: string; category: "engineering"|"other"|"supervision" };
+
+export function signMasterInvoiceVerification(fileId:string,category:MasterInvoiceVerificationPayload["category"]) {
+  const f=fileId.trim().toUpperCase();
+  if(!/^LV-\d+$/.test(f)||!["engineering","other","supervision"].includes(category))throw Error("Invalid master invoice.");
+  const body=encode(JSON.stringify({v:6,f,c:category}));
+  return body+"."+signatureFor(body);
+}
+
 function secret() {
   const value = process.env.LAND_VIEW_VERIFICATION_SECRET || process.env.LAND_VIEW_PROXY_SECRET || "";
   if (!value) throw new Error("LAND_VIEW_VERIFICATION_SECRET is not configured.");
@@ -48,7 +57,7 @@ export function signBillVerification(fileId: string, billCode: string) {
   return `${body}.${signatureFor(body)}`;
 }
 
-export function verifyProjectVerification(token: string): ProjectVerificationPayload | InvoiceVerificationPayload | null {
+export function verifyProjectVerification(token: string): ProjectVerificationPayload | InvoiceVerificationPayload | MasterInvoiceVerificationPayload | null {
   const [body, signature, extra] = String(token || "").split(".");
   if (!body || !signature || extra) return null;
 
@@ -60,6 +69,11 @@ export function verifyProjectVerification(token: string): ProjectVerificationPay
   try {
     const payload = JSON.parse(decode(body)) as any;
 
+    if(payload?.v===6){
+      const fileId=String(payload.f||"").trim().toUpperCase(),category=payload.c;
+      if(!/^LV-\d+$/.test(fileId)||!["engineering","other","supervision"].includes(category))return null;
+      return {version:6,fileId,category};
+    }
     // Individually signed invoice QR: project and immutable bill identifier.
     // Amounts remain live and are read from canonical allocations, never the token.
     if (Number(payload?.v) === 5) {
@@ -92,4 +106,19 @@ export function verifyProjectVerification(token: string): ProjectVerificationPay
   } catch {
     return null;
   }
+}
+
+// Separate namespace protects historical project/invoice QR payloads.
+export function signDueBillVerification(id:string) {
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid Due Bill ID.");
+  const body=encode("due:"+id.toLowerCase());
+  return body+"."+signatureFor(body);
+}
+export function verifyDueBillVerification(token:string) {
+  const [body,sig,extra]=token.split(".");
+  if(!body||!sig||extra)return null;
+  const expected=Buffer.from(signatureFor(body)),actual=Buffer.from(sig);
+  if(expected.length!==actual.length||!timingSafeEqual(expected,actual))return null;
+  const value=decode(body);
+  return /^due:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)?value.slice(4):null;
 }

@@ -128,9 +128,9 @@ export async function GET(request: NextRequest) {
       if (status === "paid" && invoice) {
         const net = billPaisa(b);
         const allocated = allocatedByInvoice.get(text(invoice.id)) ?? BigInt(0);
-        if (net === null) {
+        if (net === null || net < BigInt(0)) {
           add({ type: "invalid_amount", projectCode, billCode, paymentCode: "", amount: 0,
-            explanation: "Paid bill has an invalid recorded net amount. Review the original bill before interpreting allocation totals." }, "invalidAmount");
+            explanation: "Paid bill has an invalid or negative recorded net amount. Review the original bill before interpreting allocation totals." }, "invalidAmount");
           continue;
         }
         if (net > BigInt(0) && allocated < net) {
@@ -208,8 +208,9 @@ export async function GET(request: NextRequest) {
         }));
         const isSettled = linked.every(({ bill, invoice }) => {
           if (!invoice || INACTIVE.has(text(invoice.status).toLowerCase())) return false;
-          const net = Math.max(0, num(bill.net_amount ?? (num(bill.amount) - num(bill.discount))));
-          return text(bill.status).toLowerCase() === "paid" || taka(allocatedByInvoice.get(text(invoice.id)) ?? BigInt(0)) + 0.009 >= net;
+          const net = billPaisa(bill);
+          if (net === null || net < BigInt(0)) return false;
+          return text(bill.status).toLowerCase() === "paid" || (allocatedByInvoice.get(text(invoice.id)) ?? BigInt(0)) >= net;
         });
         if (!isSettled) continue;
         const [{ bill, invoice }] = linked;

@@ -1,10 +1,11 @@
 "use client";
+import {masterInvoiceNumber} from "@/lib/bill-categories";
 import {useEffect,useRef,useState} from "react";
-import {SERVICE_MASTER,SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
+import {SERVICE_MASTER,SERVICE_CATEGORIES,masterDefaults,masterGroup,masterRank,masterIdentityRank,orderLibrary,orderSelected} from "@/lib/service-master.mjs";
 import {refreshBrowserSession} from "@/lib/staff-session-client";
 type LibraryEntry={category:string;name:string;unit:string;default_rate:string;active:0|1;sort_order:number};
 type Opt={projects:{id:string;project_code:string;project_name:string;project_area_text?:string}[];accounts:{id:string;account_name:string}[];mode:string;serviceBatch?:boolean;library?:LibraryEntry[]};
-type EditableBill={billId:string;billCode:string;updatedAt:string;category:string;service:string;unitPrice:string;quantity:string;discount:string;date:string;notes:string;net?:string;editable?:boolean};
+type EditableBill={billId:string;billCode:string;updatedAt:string;category:string;service:string;unitPrice:string;quantity:string;discount:string;date:string;dueDate?:string;notes:string;net?:string;editable?:boolean};
 type ProjectOpt={recentServices?:{category:string;service:string;rate:string;quantity:string}[];revision:number;collectible:Record<string,number>;writeoffs:Record<string,number>;bills:{billId:string;billCode:string;category:string;service:string;due:number}[];drafts:EditableBill[];issuedBills?:EditableBill[]};
 const api="/api/d1";
 const categories=SERVICE_CATEGORIES;
@@ -25,12 +26,14 @@ async function request(action:string,payment?:unknown){
 export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyChange}:{onSave:()=>void;fixedProjectId?:string;initialBillCode?:string;onBusyChange?:(v:boolean)=>void;mode:"relief"|"bill"}){
  const [options,setOptions]=useState<Opt|null>(null),[project,setProject]=useState(""),[account,setAccount]=useState(""),[detail,setDetail]=useState<ProjectOpt|null>(null),[kind,setKind]=useState(mode==="relief"?"discount":initialBillCode?"issued_update":"create"),[category,setCategory]=useState(categories[0]),[billId,setBillId]=useState(""),[amount,setAmount]=useState(""),[date,setDate]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())),[reason,setReason]=useState(""),[notes,setNotes]=useState(""),[method,setMethod]=useState("Cash"),[service,setService]=useState(""),[rate,setRate]=useState(""),[quantity,setQuantity]=useState("1"),[discount,setDiscount]=useState("0"),[status,setStatus]=useState("Issued"),[busy,setBusy]=useState(true),[error,setError]=useState(""),[result,setResult]=useState(""),[quote,setQuote]=useState<any>(null),[key,setKey]=useState("");
  const prefilled=useRef(false);
+ const pending=useRef(false);
+ const [dueDate,setDueDate]=useState("");
  const [lines,setLines]=useState<Line[]>([]),[refreshVersion,setRefreshVersion]=useState(0),[search,setSearch]=useState("");
  const multi=mode==="bill"&&kind==="create"&&options?.serviceBatch===true;
  const [libraryName,setLibraryName]=useState(""),[libraryUnit,setLibraryUnit]=useState("fixed"),[libraryRate,setLibraryRate]=useState(""),[libraryActive,setLibraryActive]=useState(true),[libraryOrder,setLibraryOrder]=useState("100");
  const defaults:LibraryEntry[]=masterDefaults(category).map(x=>({...x,active:1 as const}));
  const stored=(options?.library||[]).filter(x=>x.category===category);
- const libraryKey=(x:LibraryEntry)=>{const rank=masterRank(x.category,x.name);return rank<SERVICE_MASTER.length?"standard:"+rank:"custom:"+x.name;};
+ const libraryKey=(x:LibraryEntry)=>{const rank=masterIdentityRank(x.category,x.name);return rank<SERVICE_MASTER.length?"standard:"+rank:"custom:"+x.name;};
  const merged=new Map(defaults.map(x=>[libraryKey(x),x]));
  for(const x of stored)merged.set(libraryKey(x),x);
  const library=orderLibrary([...merged.values()]);
@@ -41,14 +44,16 @@ export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyC
  const loadLibraryEntry=(name:string)=>{const item=library.find(x=>x.name===name);setLibraryName(name);setLibraryUnit(item?.unit||"fixed");setLibraryRate(item?.default_rate||"");setLibraryActive(item?.active!==0);setLibraryOrder(String(item?.sort_order??100));};
  const saveLibrary=async()=>{if(busy||!libraryName.trim()||!libraryUnit.trim())return;setBusy(true);setError("");try{const response=await request("serviceLibrarySave",{category,name:libraryName.trim(),unit:libraryUnit.trim(),default_rate:libraryRate.trim(),active:libraryActive?1:0,sort_order:Number(libraryOrder)});setOptions(prev=>prev?{...prev,library:response.library}:prev);setResult("Service library updated.");}catch(e){setError(e instanceof Error?e.message:"Could not save service.");}finally{setBusy(false);}};
  const reset=()=>{setQuote(null);setKey("");setResult("");};
- const applyBill=(b:EditableBill)=>{setCategory(b.category);setService(String(b.service||"").replace(/^\[[^\]]+\]\s*/,""));setRate(String(b.unitPrice??""));setQuantity(String(b.quantity??""));setDiscount(String(b.discount??"0"));setDate(String(b.date||""));setNotes(b.notes||"");};
+ const applyBill=(b:EditableBill)=>{setCategory(b.category);setService(String(b.service||"").replace(/^\[[^\]]+\]\s*/,""));setRate(String(b.unitPrice??""));setQuantity(String(b.quantity??""));setDiscount(String(b.discount??"0"));setDate(String(b.date||""));setDueDate(b.dueDate||"");setNotes(b.notes||"");};
  const issuedRevision=mode==="bill"&&kind==="issued_update";
  const selectedExisting=(issuedRevision?detail?.issuedBills:detail?.drafts)?.find(b=>b.billId===billId);
  const clearLines=()=>{setLines([]);setSearch("");reset();};
  const addServices=(names:string[])=>{setLines(prev=>{const next=[...prev];for(const name of names){if(next.length>=12)break;if(name&&(next.some(x=>x.service===name)||library.some(x=>x.name===name&&!x.active)))continue;const recent=detail?.recentServices?.find(x=>x.category===category&&x.service===name);next.push({id:crypto.randomUUID(),service:name,rate:library.find(x=>x.name===name)?.default_rate||recent?.rate||"",quantity:"1",discount:"0"});}return next;});reset();};
  const editLine=(id:string,patch:Partial<Line>)=>{setLines(prev=>prev.map(l=>l.id===id?{...l,...patch}:l));reset();};
  const lineValid=(l:Line)=>!!l.service.trim()&&l.service.trim().length<=250&&billPreview(l.rate,l.quantity,l.discount).valid;
- const batchValid=lines.length>0&&lines.every(lineValid);
+ const lineIdentity=(l:Line)=>{const p=billPreview(l.rate,l.quantity,l.discount);return JSON.stringify([l.service.trim().normalize("NFC").toLowerCase(),Number(l.rate),Number(l.quantity),p.discount]);};
+ const duplicateLines=new Set(lines.map(lineIdentity)).size!==lines.length;
+ const batchValid=lines.length>0&&lines.every(lineValid)&&!duplicateLines;
  const totals=lines.reduce((sum,l)=>{const p=billPreview(l.rate,l.quantity,l.discount);return {gross:sum.gross+p.gross,discount:sum.discount+p.discount,net:sum.net+p.net};},{gross:0,discount:0,net:0});
  useEffect(()=>{let live=true;request("billingOptions").then((o:Opt)=>{if(!live)return;if(o.mode!=="live")throw Error("Editing unavailable.");if(fixedProjectId){
     const selected=o.projects.find((p:{project_code:string})=>p.project_code===fixedProjectId);
@@ -61,10 +66,10 @@ export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyC
  const catKey=category==="Engineering Bill"?"engineering":category==="Supervision Bill"?"supervision":"other";
  const payload=()=>{
  const base={projectId:project,accountId:account,category,kind,billId,amount,effectiveDate:date,reason,notes,method,revision:quote?.revision??detail?.revision,submissionKey:key||crypto.randomUUID(),expectedUpdatedAt:selectedExisting?.updatedAt};
- const toNext=(l:Pick<Line,"service"|"rate"|"quantity"|"discount">)=>({category,service:l.service.trim(),unitPrice:l.rate,quantity:l.quantity,discount:l.discount,date,status,notes,smartService:options?.serviceBatch===true});
+ const toNext=(l:Pick<Line,"service"|"rate"|"quantity"|"discount">)=>({category,service:l.service.trim(),unitPrice:l.rate,quantity:l.quantity,discount:l.discount,date,dueDate,status,notes,smartService:options?.serviceBatch===true});
  return multi&&lines.length>1?{...base,nextItems:orderedLines.map(toNext)}:{...base,next:toNext(multi?lines[0]:{service,rate,quantity,discount})};
  };
- const run=async(e:React.FormEvent)=>{e.preventDefault();if(busy)return;if(issuedRevision&&!selectedExisting?.editable){setError("This bill is not eligible for revision. Review its payment or adjustment history.");return;}if(mode==="bill"&&(kind==="create"||kind==="draft_update"||kind==="issued_update")&&(multi?!batchValid:(!service.trim()||!billPreview(rate,quantity,discount).valid))){setError("Enter a service and valid bill amounts.");return;}setBusy(true);setError("");setResult("");try{const p=payload();setKey(p.submissionKey);if(mode==="relief"&&!quote){setQuote(await request("reliefQuote",p));}else{if(!window.confirm((multi?"Save "+lines.length+" service bill(s) · Net "+money(totals.net):"Save this "+kind.replaceAll("_"," "))+" for "+options?.projects.find(row=>row.id===project)?.project_code+"?"))return;const r=await request(mode==="relief"?"reliefSubmit":"billSubmit",p);if(!r?.saved)throw Error("Change could not be confirmed. Refresh before retrying.");setResult(mode==="relief"?"Saved · "+r.code+" · Collectible due "+money(r.dueBefore)+" → "+money(r.dueAfter):"Saved · "+(r.count?r.count+" service bills":r.invoiceCode)+" · Net "+money(r.net)+" · "+r.status);setQuote(null);setKey("");setDetail(null);if(!fixedProjectId)setProject("");setBillId("");setService("");setRate("");setQuantity("1");setAmount("");setReason("");setNotes("");setDiscount("0");setLines([]);setSearch("");if(fixedProjectId)setRefreshVersion(v=>v+1);onSave();}}catch(e){setError(e instanceof Error?e.message:"Save failed.");}finally{setBusy(false);}};
+ const run=async(e:React.FormEvent)=>{e.preventDefault();if(busy||pending.current)return;if(issuedRevision&&!selectedExisting?.editable){setError("This bill is not eligible for revision. Review its payment or adjustment history.");return;}if(mode==="bill"&&(kind==="create"||kind==="draft_update"||kind==="issued_update")&&(multi?!batchValid:(!service.trim()||!billPreview(rate,quantity,discount).valid))){setError("Enter a service and valid bill amounts.");return;}pending.current=true;setBusy(true);setError("");setResult("");try{const p=payload();setKey(p.submissionKey);if(mode==="relief"&&!quote){setQuote(await request("reliefQuote",p));}else{if(!window.confirm((multi?"Save "+lines.length+" service bill(s) · Net "+money(totals.net):"Save this "+kind.replaceAll("_"," "))+" for "+options?.projects.find(row=>row.id===project)?.project_code+"?"))return;const r=await request(mode==="relief"?"reliefSubmit":"billSubmit",p);if(!r?.saved)throw Error("Change could not be confirmed. Refresh before retrying.");setResult(mode==="relief"?"Saved · "+r.code+" · Collectible due "+money(r.dueBefore)+" → "+money(r.dueAfter):"Saved · "+(r.count?r.count+" service bills · ":"")+masterInvoiceNumber(options?.projects.find(x=>x.id===project)?.project_code||"",category)+" · Net "+money(r.net)+" · "+r.status);setQuote(null);setKey("");setDetail(null);if(!fixedProjectId)setProject("");setBillId("");setService("");setRate("");setQuantity("1");setAmount("");setReason("");setNotes("");setDiscount("0");setDueDate("");setLines([]);setSearch("");if(fixedProjectId)setRefreshVersion(v=>v+1);onSave();}}catch(e){setError(e instanceof Error?e.message:"Save failed.");}finally{pending.current=false;setBusy(false);}};
  const field="block w-full border border-current/20 rounded-lg bg-transparent p-2 mt-1";
  const editingService=mode==="bill"&&(kind==="create"||kind==="draft_update"||kind==="issued_update");
  const preview=billPreview(rate,quantity,discount);
@@ -110,9 +115,12 @@ export default function Edit({mode,onSave,fixedProjectId,initialBillCode,onBusyC
  <label>Status<select className={field} value={status} onChange={e=>{setStatus(e.target.value);reset();}}><option>Issued</option><option>Draft</option></select></label>
  </div>}
  <label>Date<input className={field} disabled={issuedRevision} required type="date" value={date} onChange={e=>{setDate(e.target.value);reset();}}/></label>
+ {mode==="bill"&&editingService&&<label>Payment due date (optional)<input className={field} type="date" min={date} value={dueDate} onChange={e=>{setDueDate(e.target.value);reset();}}/><span className="text-xs opacity-75">Used for ageing reports; leave blank when no deadline is agreed.</span></label>}
+ {multi&&duplicateLines&&<p role="alert" className="md:col-span-2 text-red-600">Duplicate service lines. Combine identical services into one quantity.</p>}
  <label className="md:col-span-2">Reason<input className={field} required minLength={mode==="bill"?12:1} value={reason} maxLength={500} onChange={e=>{setReason(e.target.value);reset();}}/></label>
  <label className="md:col-span-2">Notes<input className={field} required={mode==="relief"} value={notes} maxLength={1200} onChange={e=>{setNotes(e.target.value);reset();}}/></label>
  </fieldset>{quote&&<p className="rounded border p-3">Proposed change: {money(quote.amount)} · Collectible {money(quote.dueBefore)} → {money(quote.dueAfter)}</p>}
  <button className="rounded bg-emerald-700 text-white px-4 py-2 font-semibold disabled:opacity-50" disabled={busy||!detail||(issuedRevision&&!selectedExisting?.editable)||(editingService&&(multi?!batchValid:(!preview.valid||!service.trim())))} type="submit">{mode==="relief"&&!quote?"Calculate effect":mode==="relief"?"Confirm and save":multi?"Save "+lines.length+" service bill(s)":issuedRevision?"Save revised bill":"Save bill"}</button></form>}{busy&&<p role="status">Checking Cloudflare transaction…</p>}
  </section>;
 }
+

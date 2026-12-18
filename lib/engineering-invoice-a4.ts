@@ -1,6 +1,7 @@
 import type {liveWorkspace} from "@/lib/d1-workspace";
 import {documentPage,documentTable,documentTotals,invoiceHeaderFields,invoiceChargeColumns,invoiceChargeRow,invoiceNumber,type InvoiceHeaderValues} from "@/lib/document-a4";
 import {money} from "@/lib/d1-documents";
+import {masterInvoiceNumber} from "@/lib/bill-categories";
 import {orderSelected} from "@/lib/service-master.mjs";
 
 type Detail=NonNullable<Awaited<ReturnType<typeof liveWorkspace>>["categoryBill"]>;
@@ -11,9 +12,7 @@ export function categoryPages(d:Detail,code:string,date:string,qrSrc:string,proj
   const sum=(rows:{amount:number}[])=>rows.reduce((n,r)=>n+Math.round(r.amount*100),0)/100;
   const net=sum(d.charges),received=sum(d.payments);
   const rows=invoiceRows.filter(r=>r.category===d.category.key);
-  const ids=[...new Set(rows.map(r=>r.invoiceCode).filter(Boolean))];
-  // A category summary may consolidate several issued invoices. Never invent an issued invoice number.
-  const invoiceId=rows.length===1&&ids.length===1?ids[0]:rows.length>1?`Multiple invoices (${rows.length})`:"—";
+  const invoiceId=masterInvoiceNumber(code,d.category.key);
   const issueDate=rows.length===1&&rows[0].issueDate?rows[0].issueDate:date+" (generated)";
   const fields=invoiceHeaderFields({...project,owner:project.owner||d.owner,fileId:code,invoiceId,issueDate,status:d.due>0.009?"Outstanding":"No due"});
   const engineering=d.category.key==="engineering";

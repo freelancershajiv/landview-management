@@ -64,6 +64,22 @@ test("analytics Worker verifies production OIDC signature, claims and expiry bef
     assert.equal(writes,0);
     assert.equal((await worker.fetch(req(event,token),env)).status,200);
     assert.equal(writes,1);
+    assert.equal((await worker.fetch(req(event,await sign({nbf:undefined,exp:now+86400})),env)).status,200);
+    assert.equal((await worker.fetch(req(event,await sign({iat:now-4000,nbf:undefined,exp:now+86400})),env)).status,401);
     assert.deepEqual(params.slice(1),["/","page_view","BD","mobile","direct"]);
   }finally{globalThis.fetch=fetchBefore;}
+});
+
+
+test("visitor analytics resolves Vercel production credentials and handles delivery failures independently", () => {
+ const server=read("lib/visitor-analytics-server.ts");
+ const route=read("app/api/public/visitor-analytics/route.ts");
+ const browser=read("components/public-visitor-analytics.tsx");
+ assert.match(server,/getVercelOidcToken/);
+ assert.match(server,/VERCEL_ENV !== "production"/);
+ assert.match(server,/headers\(\)\).get\("x-vercel-oidc-token"\) \|\| await getVercelOidcToken\(\)/);
+ assert.match(route,/request.headers.get\("host"\)/);
+ assert.match(route,/origin!=="https:\/\/"\+host/);
+ assert.match(browser,/referrerPolicy: "same-origin"/);
+ assert.ok(browser.indexOf("if (events[name]) void start.then") < browser.indexOf("try { track(name);"));
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import {masterInvoiceNumber} from "@/lib/bill-categories";
 import { d1 } from "@/lib/d1-server";
 import { loadReceivableAuthority, type BillReceivableState, type ReceivableCategoryKey, type PaymentReceivableState } from "@/lib/billing-receivable-authority";
 import { masterRank } from "@/lib/service-master.mjs";
@@ -51,6 +52,8 @@ export type PublicBillingVerification = {
   totals: { gross: number; discount: number; paid: number; due: number };
   lastPayment: PublicBillingPayment | null;
   updatedAt: string;
+  billUpdatedAt?: string;
+  paymentDueDate?: string;
 };
 
 
@@ -61,6 +64,11 @@ const cents = (value: unknown) => {
   return Math.round(n * 100);
 };
 const total = (values: number[]) => values.reduce((sum, value) => sum + cents(value), 0) / 100;
+// A signed project QR can be shared; never publish a raw phone or street address.
+export function maskContact(raw:unknown){
+ const digits=String(raw??"").replace(/\D/g,"");
+ return digits.length>=7?"••••••"+digits.slice(-4):"";
+}
 const num = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const names: Record<ReceivableCategoryKey, PublicBillingCategoryName> = {
   engineering: "Engineering Bill", supervision: "Supervision Bill", other: "Other Services Bill",
@@ -79,7 +87,7 @@ function item(bill: BillReceivableState): PublicBillingItem {
   };
 }
 function payment(p: PaymentReceivableState, amount: number): PublicBillingPayment {
-  return {paymentId:p.paymentCode,date:text(p.row.payment_date),amount,method:text(p.row.payment_method)||"Client Payment",reference:text(p.row.reference_no),status:"Verified"};
+  return {paymentId:p.paymentCode,date:text(p.row.payment_date),amount,method:text(p.row.payment_method)||"Client Payment",reference:"",status:"Verified"};
 }
 
 /**
@@ -92,7 +100,7 @@ async function readProject(rawFileId: string) {
   const fileId = text(rawFileId).toUpperCase();
   if (!/^LV-\d+$/.test(fileId)) throw Error("Invalid File ID.");
   const projects = await d1("read", {read:{
-    table:"projects",select:"id,project_code,client_name_snapshot,project_name,project_type,number_of_stories_text,floors,location,phone_number_snapshot",
+    table:"projects",select:"id,project_code,client_name_snapshot,project_name,project_type,number_of_stories_text,floors,phone_number_snapshot",
     filters:{project_code:fileId},limit:2,
   }}) as Row[];
   const project = projects?.[0];
@@ -101,7 +109,7 @@ async function readProject(rawFileId: string) {
   let allocations: Row[] = [];
   const authority = await loadReceivableAuthority({projectId}, async (table, options = {}) => {
     if (!allowedTables.has(table) || options.filters?.project_id !== projectId) throw Error("Invalid verification scope.");
-    const rows = await d1("read",{read:{...options,table,filters:{project_id:projectId}}}) as Row[];
+    const rows = await d1("read",{read:{...options,select:table==="bills"?String(options.select)+",updated_at":options.select,table,filters:{project_id:projectId}}}) as Row[];
     if (!Array.isArray(rows) || rows.length >= 5000 || rows.some(r=>r.project_id!==projectId)) throw Error("Project records incomplete.");
     if (table === "payment_invoice_allocations") allocations = rows;
     return rows;
@@ -127,14 +135,14 @@ async function readProject(rawFileId: string) {
   }
   const identity={fileId,clientName:text(project.client_name_snapshot),projectName:text(project.project_name),
     projectType:text(project.project_type),floors:text(project.number_of_stories_text||project.floors),
-    address:text(project.location),phone:text(project.phone_number_snapshot),updatedAt:new Date().toISOString()};
+    address:"",phone:maskContact(project.phone_number_snapshot),updatedAt:new Date().toISOString()};
   return {identity,projectId,authority,effective,perInvoice};
 }
 
-export async function loadPublicBillingVerification(rawFileId: string): Promise<PublicBillingVerification> {
+export async function loadPublicBillingVerification(rawFileId: string, masterCategory?:ReceivableCategoryKey): Promise<PublicBillingVerification> {
   const {identity,projectId,authority,effective,perInvoice}=await readProject(rawFileId);
   const balances=authority.projects.get(projectId);
-  const categories=categoryKeys.map((key):PublicBillingCategory=>{
+  const categories=categoryKeys.filter(key=>!masterCategory||key===masterCategory).map((key):PublicBillingCategory=>{
     const bills=authority.bills.filter(b=>b.category===key);
     const items=bills.map(item).sort((a,b)=>masterRank(names[key],a.description)-masterRank(names[key],b.description)||a.date.localeCompare(b.date));
     const credited=new Map<string,number>();
@@ -150,10 +158,10 @@ export async function loadPublicBillingVerification(rawFileId: string): Promise<
   });
   const totals={gross:total(categories.map(x=>x.gross)),discount:total(categories.map(x=>x.discount)),
     paid:total(categories.map(x=>x.paid)),due:total(categories.map(x=>x.due))};
-  const payments=[...effective.values()].map(p=>payment(p,p.amount)).sort((a,b)=>dateOrder(a.date,b.date));
-  const latestInvoice=[...authority.invoices].sort((a,b)=>dateOrder(text(a.row.issue_date),text(b.row.issue_date)))[0];
-  const latestBillDate=authority.bills.map(b=>text(b.row.bill_date)).sort(dateOrder)[0]||"";
-  return {...identity,invoiceId:latestInvoice?.invoiceCode||identity.fileId,
+  const payments=masterCategory?categories.flatMap(c=>c.payments):[...effective.values()].map(p=>payment(p,p.amount)).sort((a,b)=>dateOrder(a.date,b.date));
+  const latestInvoice=authority.invoices.filter(i=>!masterCategory||i.category===masterCategory).sort((a,b)=>dateOrder(text(a.row.issue_date),text(b.row.issue_date)))[0];
+  const latestBillDate=authority.bills.filter(b=>!masterCategory||b.category===masterCategory).map(b=>text(b.row.bill_date)).sort(dateOrder)[0]||"";
+  return {...identity,invoiceId:masterCategory?masterInvoiceNumber(identity.fileId,masterCategory):latestInvoice?.invoiceCode||identity.fileId,
     invoiceDate:text(latestInvoice?.row.issue_date)||latestBillDate||payments[0]?.date||"",
     status:totals.due>0.009?"DUE":"FULL PAID",categories,totals,lastPayment:payments[0]||null};
 }
@@ -168,12 +176,13 @@ export async function loadPublicBillVerification(rawFileId: string, rawBillCode:
   const invoice=matches[0];
   if (!state||state.projectId!==projectId||matches.length!==1||state.invoiceIds.length!==1||state.invoiceIds[0]!==invoice?.invoiceId||!invoice?.invoiceCode) throw Error("This invoice is not available for verification.");
   if (state.settled&&state.allocated+0.01<state.effectiveAmount) throw Error("This invoice requires payment reconciliation.");
+  const billUpdatedAt=text(state.row.updated_at);
   const line=item(state);
   const payments=[...(perInvoice.get(invoice.invoiceId)||[])].map(([id,amount])=>payment(effective.get(id)!,amount/100)).sort((a,b)=>dateOrder(a.date,b.date));
   const paid=total(payments.map(p=>p.amount)),due=state.dueBeforeRelief;
   if (Math.abs(paid-state.paidForReceivable)>0.009) throw Error("This invoice requires payment reconciliation.");
   const totals={gross:line.amount,discount:line.discount,paid,due};
-  return {...identity,invoiceId:invoice.invoiceCode,invoiceDate:text(invoice.row.issue_date)||line.date,
+  return {...identity,billUpdatedAt,paymentDueDate:text(invoice.row.due_date),invoiceId:invoice.invoiceCode,invoiceDate:text(invoice.row.issue_date)||line.date,
     status:due>0.009?paid>0.009?"PARTIALLY PAID":"UNPAID":"FULL PAID",
     categories:[{name:names[state.category],...totals,items:[line],payments}],totals,lastPayment:payments[0]||null};
 }

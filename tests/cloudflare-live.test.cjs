@@ -185,10 +185,42 @@ test("Project cheque clearing queues once and delivers only to the configured pr
  await run({code:"EMP-0004"});assert.equal(log.length,0);
  await run({readiness:{groupOK:false}});assert.equal(history()[0].status,"suppressed");
  await run({readiness:{groupOK:false}});assert.equal(log.length,1);assert.equal(log[0][0],"2@g.us");
- assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Current Balance: ৳200,000.00*");
+ assert.equal(log[0][1].text,"💰 *Payment Update | LV-900*\n\nCheque Cashed: ৳200,000.00\nDate: 05 Jan 2026\nCategory: Cheque\nFor: Fixture cheque\n\n*Balance after transaction: ৳200,000.00*");
  assert.equal(history()[1].status,"sent");await run();assert.equal(log.length,1);
 });
 
+
+test("Project Management snapshots preserve four delayed expense balances and LV-157 ledger-only accounting",async()=>{
+ const {s,db,run,sock,log,history}=await messaging();
+ const cols=new Set(db.db.prepare("PRAGMA table_info(projects)").all().map(x=>x.name));
+ if(!cols.has("whatsapp_group_updates_enabled"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_updates_enabled INTEGER DEFAULT 0");
+ if(!cols.has("whatsapp_group_target"))db.db.exec("ALTER TABLE projects ADD COLUMN whatsapp_group_target TEXT");
+ db.db.exec("UPDATE projects SET project_code='LV-157',whatsapp_group_updates_enabled=1,whatsapp_group_target='name:FENI HOME'");
+ db.db.exec("CREATE TABLE project_management_ledger(id TEXT PRIMARY KEY,project_id TEXT,serial_no TEXT,entry_date TEXT,details TEXT,category TEXT,debit TEXT,credit TEXT,cheque_status TEXT,approval_status TEXT,updated_by TEXT,created_by TEXT,received_from TEXT,paid_to TEXT,supplier TEXT,source TEXT,memo TEXT)");
+ const insert=db.db.prepare("INSERT INTO project_management_ledger(id,project_id,serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status,created_by,memo) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+ const add=(serial,details,cat,d,c,status=null,memo=null)=>insert.run(randomUUID(),s.projectId,serial,date,details,cat,d,c,status,"approved","test",memo);
+ add("1","Sattapur brick funding","Cash","1000000","0");
+ add("2","Sattapur brick delivery","Bricks","0","43477.21");
+ add("3","Held cheque","Cheque","800000","0","on_hold","CHEQUE_STATUS:ON_HOLD");
+ // Start with 956,522.79 (the held cheque adds no available cash).
+ db.db.exec(readFileSync("cloudflare/production/project-management-whatsapp.sql","utf8"));
+ // Reapply without duplicating triggers.
+ db.db.exec(readFileSync("cloudflare/production/project-management-whatsapp.sql","utf8"));
+ const expenses=["3205","3205","2105","2105"];
+ for(let i=0;i<expenses.length;i++)add(String(i+4),"Fixture expense","Finishing Masonry","0",expenses[i]);
+ assert.deepEqual(history().map(r=>JSON.parse(r.payload).balanceCents),[95331779,95011279,94800779,94590279]);
+ sock.groupFetchAllParticipating=async()=>({"2@g.us":{subject:"Feni Home"}});
+ for(let i=0;i<4;i++)await run({readiness:{groupOK:false}});
+ assert.deepEqual(log.map(x=>x[1].text.match(/Balance after transaction: ৳([0-9,.]+)/)[1]),["953,317.79","950,112.79","948,007.79","945,902.79"]);
+ const first=history()[0];
+ db.db.prepare("INSERT INTO wa_outbox(dedupe,kind,project,reference,amount,created_by,payload) VALUES(?,?,?,?,?,?,?)").run(first.dedupe+":balance-correction-v1","finance",s.projectId,first.reference,first.amount,"test",JSON.stringify({type:"project-ledger",event:"expense",groupTarget:"name:FENI HOME",balanceCents:95331779,correction:true}));
+ await run({readiness:{groupOK:false}});
+ assert.match(log[4][1].text,/Payment Update Correction/);
+ assert.match(log[4][1].text,/Ledger Entry: 4/);
+ assert.match(log[4][1].text,/953,317.79/);
+ assert.equal(db.db.prepare("SELECT count(*) n FROM project_management_ledger").get().n,7);
+ assert.ok(history().every(r=>r.status==="sent"));
+});
 
 test("Project location routes allow only authenticated management methods after D1 cutover",async()=>{
  const {managementRoute:m}=await import("../lib/management-routing.mjs");
@@ -518,4 +550,229 @@ test("issued bill revision is atomic, audited, idempotent and rejects protected 
  for(const table of ["payments","payment_receipts","transactions","payment_invoice_allocations"])assert.equal(db.prepare("SELECT count(*) n FROM "+table).first().n,0);
  await transact(s.q,"billingSubmit",pay(s),actor);
  await assert.rejects(transact(s.q,"billSubmit",{...edit,revision:s.revision(),submissionKey:randomUUID(),expectedUpdatedAt:read("bills").updated_at},actor),/payment|relief|linkage|reconciliation/);
+});
+
+test("invoice control v2 preserves audit history, validates due dates, and rejects duplicate lines atomically",async()=>{
+ const s=await setup(),{transact,readBillHistory}=await ledger,db=s.env.DB;
+ const base=bill(s);base.next.dueDate="2026-02-01";
+ const created=await transact(s.q,"billSubmit",base,actor);
+ const read=()=>db.prepare("SELECT * FROM invoices WHERE invoice_code=?").bind(created.invoiceCode).first();
+ assert.equal(read().due_date,"2026-02-01");
+ const old=db.prepare("SELECT * FROM bills WHERE bill_code=?").bind(created.billCode).first();
+ const edit={...bill(s),kind:"issued_update",billId:old.id,expectedUpdatedAt:old.updated_at,next:{...base.next,unitPrice:"8000",dueDate:"2026-02-10"},reason:"Revised agreed design and payment deadline"};
+ await transact(s.q,"billSubmit",edit,actor);
+ assert.equal(read().due_date,"2026-02-10");
+ const history=await readBillHistory(s.q,{project:"LV-900",billCode:created.billCode});
+ assert.equal(history.entries.length,2);
+ const revision=history.entries.find(e=>e.kind==="issued_update");
+ assert.equal(revision.before,"12000.00");assert.equal(revision.after,"16000.00");
+ assert.equal(revision.dueDateBefore,"2026-02-01");assert.equal(revision.dueDateAfter,"2026-02-10");
+ await assert.rejects(readBillHistory(s.q,{project:"LV-901",billCode:created.billCode}),/Bill unavailable/);
+ const invalid=bill(s);invalid.next.dueDate="2026-01-01";
+ await assert.rejects(transact(s.q,"billSubmit",invalid,actor),/Invalid payment due date/);
+ const duplicate=bill(s),next=duplicate.next;delete duplicate.next;duplicate.nextItems=[next,{...next,unitPrice:"6000.00"}];
+ const count=db.prepare("SELECT count(*) n FROM bills").first().n;
+ await assert.rejects(transact(s.q,"billSubmit",duplicate,actor),/Duplicate service line/);
+ assert.equal(db.prepare("SELECT count(*) n FROM bills").first().n,count);
+});
+
+test("Due Bill is non-posting, only linked payments count, original balances and receipt agree",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {issueDueBill,loadDueBill,dueMatchesCurrent,projectContext}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ // Pay 5,000 before issuing; the original 12,000 invoice leaves 7,000 due.
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(first.amount,"7000.00");
+ assert.equal(first.reference,"INV-LV-900-DUE");
+ assert.equal(first.paid,"0.00");
+ assert.equal(first.lines.length,1);
+ assert.equal(first.payments.length,0);
+ assert.equal((await issueDueBill(s.q,"LV-900",actor)).id,first.id);
+ const count=t=>db.prepare("SELECT count(*) n FROM "+t).first().n;
+ assert.equal(count("bills"),1);assert.equal(count("invoices"),1);
+ assert.equal(count("transactions"),1);assert.equal(count("payments"),1);
+ const p={...pay(s),amount:"2000",dueBillId:first.id};
+ await assert.rejects(transact(s.q,"billingSubmit",{...p,amount:"8000"},actor),/Payment exceeds/);
+ const rolled=await transact(s.q,"billingSubmit",p,actor,true);
+ assert.ok(rolled.rolledBack);assert.equal(count("due_bill_payments"),0);
+ const result=await transact(s.q,"billingSubmit",p,actor);
+ assert.equal((await transact(s.q,"billingSubmit",p,actor)).receiptCode,result.receiptCode);
+ const due=await loadDueBill(s.q,{id:first.id});
+ assert.equal(due.paid,"2000.00");assert.equal(due.remaining,"5000.00");
+ assert.equal(due.payments[0].receiptCode,result.receiptCode);
+ assert.equal(dueMatchesCurrent(due,await projectContext(s.q,"LV-900")),true);
+ assert.equal(db.prepare("SELECT due_amount_snapshot FROM invoices").first().due_amount_snapshot,"5000.00");
+ assert.equal(count("payments"),2);assert.equal(count("transactions"),2);assert.equal(count("due_bill_payments"),1);
+ // A direct main-invoice payment does not count as payment against the earlier Due Bill.
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"1000"},actor);
+ const stale=await loadDueBill(s.q,{id:first.id});
+ assert.equal(stale.paid,"2000.00");assert.equal(dueMatchesCurrent(stale,await projectContext(s.q,"LV-900")),false);
+ await assert.rejects(transact(s.q,"billingSubmit",{...pay(s),amount:"1000",dueBillId:first.id},actor),/Refresh project/);
+ const next=await issueDueBill(s.q,"LV-900",actor);
+ assert.notEqual(next.id,first.id);assert.equal(next.reference,"INV-LV-900-DUE-R02");assert.equal(next.amount,"4000.00");assert.equal(next.paid,"0.00");
+ assert.equal((await loadDueBill(s.q,{id:first.id})).superseded,true);
+ assert.equal((await loadDueBill(s.q,{id:first.id})).reference,first.reference);
+ const {dueReceiptReference}=await import("../cloudflare/production/due-bills.mjs");
+ const receiptId=db.prepare("SELECT id FROM payment_receipts WHERE receipt_code=?").bind(result.receiptCode).first().id;
+ assert.equal(await dueReceiptReference(s.q,receiptId),first.reference);
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"4000",dueBillId:next.id},actor);
+ assert.equal((await loadDueBill(s.q,{id:next.id})).remaining,"0.00");
+ assert.equal(Number(db.prepare("SELECT due_amount_snapshot FROM invoices").first().due_amount_snapshot),0);
+ assert.equal(count("bills"),1);assert.equal(count("invoices"),1);assert.equal(count("transactions"),4);assert.equal(count("due_bill_payments"),2);
+});
+
+test("Due Bill excludes fully paid lines, respects discounts and write-offs across service categories",async()=>{
+ const s=await setup(),{transact,dispatch}=await ledger;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"12000"},actor);
+ for(const [category,service,unitPrice,discount] of [["Other Services Bill","Digital Land Survey","4000","1000"],["Other Services Bill","Soil Test","6000","0"],["Supervision Bill","Site Visit","2000","0"]]){
+  const req=bill(s);await transact(s.q,"billSubmit",{...req,next:{...req.next,category,service,unitPrice,quantity:"1",discount}},actor);
+ }
+ await transact(s.q,"reliefSubmit",{projectId:s.projectId,accountId,submissionKey:randomUUID(),revision:s.revision(),category:"Supervision Bill",amount:"1000",kind:"write_off",effectiveDate:date,notes:"Test only",reason:"Approved write-off"},actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(first.amount,"10000.00");assert.equal(first.lines.length,3);
+ assert.ok(first.lines.every(l=>l.category!=="Engineering Bill"));
+ const quoted={...pay(s),category:"Other Services Bill",dueBillId:first.id,amount:"5000"};
+ await transact(s.q,"billingSubmit",quoted,actor);
+ const d=await loadDueBill(s.q,{id:first.id});assert.equal(d.paid,"5000.00");assert.equal(d.remaining,"5000.00");
+ const result=await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},false,1700000000);
+ assert.equal(result.status,200);
+ const {data}=await result.json();assert.equal(data.reference,"INV-LV-900-DUE");assert.equal(data.paid,"5000.00");assert.equal(data.current,true);assert.equal(data.projectId,undefined);assert.equal(data.lines[0].billId,undefined);
+ assert.equal((await dispatch(s.env,{action:"dueBillVerify",payment:{id:first.id}},true,1700000000)).status,403);
+ const receipt=s.env.DB.prepare("SELECT verification_token FROM payment_receipts WHERE receipt_code=?").bind(d.payments[0].receiptCode).first();
+ const response=await dispatch(s.env,{action:"dueBillReceiptReference",payment:{token:receipt.verification_token}},false,1700000000);
+ assert.equal((await response.json()).data.reference,first.reference);
+});
+
+test("Due Bill detailed descriptions and source rates survive legacy document display without posting",async()=>{
+ const s=await setup(),{transact}=await ledger;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ for(const [unitPrice,quantity,discount] of [["1000","2","100"],["2000","3","200"]]){
+  const req=bill(s);await transact(s.q,"billSubmit",{...req,next:{...req.next,category:"Supervision Bill",service:"Site Visit",unitPrice,quantity,discount}},actor);
+ }
+ const db=s.env.DB;
+ const raw=(await s.q({sql:"SELECT id FROM bills ORDER BY id"}))[0].results;
+ for(let i=0;i<raw.length;i++){
+  const desc=["Water Tank & Roof Top 3D Design","Basement to 6th Floor Finishing Supervision"][i];
+  db.prepare("UPDATE bills SET description=? WHERE id=?").bind(desc,raw[i].id).run();
+ }
+ const doc=await issueDueBill(s.q,"LV-900",actor);
+ assert.equal(doc.amount,"7700.00");
+ assert.deepEqual(new Set(doc.lines.map(l=>l.service)),new Set(["Water Tank & Roof Top 3D Design","Basement to 6th Floor Finishing Supervision"]));
+ assert.deepEqual(new Set(doc.lines.map(l=>Number(l.quantity))),new Set([2,3]));
+ const legacy=doc.lines.map(l=>({billId:l.billId,invoiceCode:l.invoiceCode,category:l.category,service:"Site Visit",amount:l.amount}));
+ // Recreate the old generic label from each underlying item.
+ for(const line of legacy)line.service=db.prepare("SELECT service_name FROM invoice_items WHERE bill_id=?").bind(line.billId).first().service_name;
+ const old=JSON.stringify(legacy);
+ db.prepare("UPDATE due_bill_documents SET lines=? WHERE id=?").bind(old,doc.id).run();
+ const loaded=await loadDueBill(s.q,{id:doc.id});
+ assert.equal(loaded.id,doc.id);assert.equal(loaded.amount,doc.amount);assert.equal(loaded.paid,"0.00");
+ assert.deepEqual(new Set(loaded.lines.map(l=>l.service)),new Set(doc.lines.map(l=>l.service)));
+ assert.equal(db.prepare("SELECT lines FROM due_bill_documents WHERE id=?").bind(doc.id).first().lines,old);
+ assert.equal(db.prepare("SELECT count(*) n FROM transactions").first().n,0);
+});
+
+
+test("Due Bill fails closed on missing payment links and inconsistent allocation or receipt evidence",async()=>{
+ const s=await setup(),{transact,dispatch}=await ledger,db=s.env.DB;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ const doc=await issueDueBill(s.q,"LV-900",actor);
+ const missing=randomUUID();
+ db.prepare("INSERT INTO due_bill_payments(payment_id,due_bill_id) VALUES(?,?)").bind(missing,doc.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/payment linkage mismatch/);
+ db.prepare("DELETE FROM due_bill_payments WHERE payment_id=?").bind(missing).run();
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"2000",dueBillId:doc.id},actor);
+ assert.equal((await loadDueBill(s.q,{id:doc.id})).paid,"2000.00");
+ const receipt=db.prepare("SELECT id,amount FROM payment_receipts").first();
+ db.prepare("UPDATE payment_receipts SET amount='1999.00' WHERE id=?").bind(receipt.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/receipt mismatch/);
+ await assert.rejects(dispatch(s.env,{action:"dueBillVerify",payment:{id:doc.id}},false,1700000000),/receipt mismatch/);
+ db.prepare("UPDATE payment_receipts SET amount=? WHERE id=?").bind(receipt.amount,receipt.id).run();
+ const allocation=db.prepare("SELECT id,invoice_code FROM payment_invoice_allocations").first();
+ db.prepare("UPDATE payment_invoice_allocations SET invoice_code='INCORRECT' WHERE id=?").bind(allocation.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/allocation mismatch/);
+ db.prepare("UPDATE payment_invoice_allocations SET invoice_code=? WHERE id=?").bind(allocation.invoice_code,allocation.id).run();
+ const repaired=await loadDueBill(s.q,{id:doc.id});
+ assert.equal(repaired.remaining,"10000.00");
+ for(const table of ["bills","invoices","payments","transactions","due_bill_payments","payment_receipts"])assert.equal(db.prepare("SELECT count(*) n FROM "+table).first().n,1);
+});
+
+test("Invoice 2.2 reconciliation detects evidence gaps, audits review and safely restores an existing source link",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {reconciliationSnapshot,reconcile}=await import("../cloudflare/production/reconciliation.mjs");
+ const admin={...actor,edit:true};
+ await transact(s.q,"billSubmit",bill(s),actor);
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ let snapshot=await reconciliationSnapshot(s.q);
+ assert.equal(snapshot.cases.length,0);
+ const b=db.prepare("SELECT id FROM bills").first(),p=db.prepare("SELECT id,ledger_transaction_id,ledger_transaction_code FROM payments").first();
+ db.prepare("UPDATE bills SET discount='1000.00',status='Paid' WHERE id=?").bind(b.id).run();
+ db.prepare("UPDATE payments SET ledger_transaction_id=NULL,ledger_transaction_code=NULL WHERE id=?").bind(p.id).run();
+ snapshot=await reconciliationSnapshot(s.q);
+ assert.deepEqual(snapshot.cases.map(c=>c.type).sort(),["historical_paid","invoice_amount","ledger_reference"]);
+ const gap=snapshot.cases.find(c=>c.type==="invoice_amount");
+ assert.equal(gap.difference,"1000.00");
+ const link=snapshot.cases.find(c=>c.type==="ledger_reference");assert.equal(link.link.id,p.ledger_transaction_id);assert.equal(link.difference,"0.00");
+ const original=Object.fromEntries(["bills","invoices","transactions","payment_invoice_allocations","payment_receipts","due_bill_documents"].map(t=>[t,db.prepare("SELECT * FROM "+t).all().results]));
+ const request={caseId:gap.caseId,fingerprint:gap.fingerprint,decision:"reviewed",reason:"Original invoice checked against signed evidence",submissionKey:randomUUID()};
+ await assert.rejects(reconcile(s.q,request,{role:"manager",userId:"manager",edit:true}),/Administrator/);
+ await reconcile(s.q,request,admin);
+ assert.equal((await reconcile(s.q,request,admin)).replayed,true);
+ await assert.rejects(reconcile(s.q,{...request,reason:"Different reason must not replay"},admin),/Submission key/);
+ assert.equal((await reconciliationSnapshot(s.q)).cases.find(c=>c.caseId===gap.caseId).review,"reviewed");
+ const linkRequest={caseId:link.caseId,fingerprint:link.fingerprint,decision:"link",reason:"Verified original cash deposit reference",submissionKey:randomUUID()};
+ db.prepare("UPDATE transactions SET credit='4999.00' WHERE id=?").bind(p.ledger_transaction_id).run();
+ await assert.rejects(reconcile(s.q,linkRequest,admin),/Refresh reconciliation/);
+ db.prepare("UPDATE transactions SET credit='5000.00' WHERE id=?").bind(p.ledger_transaction_id).run();
+ await reconcile(s.q,linkRequest,admin);
+ assert.equal((await reconcile(s.q,linkRequest,admin)).replayed,true);
+ assert.equal(db.prepare("SELECT ledger_transaction_id FROM payments").first().ledger_transaction_id,p.ledger_transaction_id);
+ assert.equal((await reconciliationSnapshot(s.q)).cases.some(c=>c.type==="ledger_link"||c.type==="ledger_reference"),false);
+ assert.equal((await reconciliationSnapshot(s.q)).history.length,2);
+ for(const [t,rows] of Object.entries(original))assert.deepEqual(db.prepare("SELECT * FROM "+t).all().results,rows);
+ assert.equal(db.prepare("SELECT count(*) n FROM payments").first().n,1);
+ db.prepare("UPDATE bills SET discount='2000.00' WHERE id=?").bind(b.id).run();
+ assert.equal((await reconciliationSnapshot(s.q)).cases.find(c=>c.caseId===gap.caseId).review,"open");
+});
+test("Invoice 2.2 never links a mere same-date/amount candidate without established payment source",async()=>{
+ const s=await setup(),{transact}=await ledger,db=s.env.DB;
+ const {reconciliationSnapshot,reconcile}=await import("../cloudflare/production/reconciliation.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);await transact(s.q,"billingSubmit",pay(s),actor);
+ db.prepare("UPDATE payments SET ledger_transaction_id=NULL,ledger_transaction_code=NULL").run();
+ db.prepare("UPDATE transactions SET source_id=NULL,source_type='MANUAL'").run();
+ const c=(await reconciliationSnapshot(s.q)).cases.find(c=>c.type==="ledger_link");
+ assert.equal(c.link,null);assert.equal(c.evidence.candidates.length,1);
+ await assert.rejects(reconcile(s.q,{caseId:c.caseId,fingerprint:c.fingerprint,decision:"link",reason:"Same date is insufficient evidence",submissionKey:randomUUID()},{...actor,edit:true}),/No safe transaction link/);
+ assert.equal(db.prepare("SELECT ledger_transaction_id FROM payments").first().ledger_transaction_id,null);
+});
+
+test("Lifecycle history and installment revisions are non-posting and scoped to the project",async()=>{
+ const s=await setup(),{transact}=await ledger,admin={...actor,edit:true};
+ const {issueDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ const {lifecycle,saveLifecycle,validateInstallments}=await import("../cloudflare/production/billing-lifecycle.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ let data=await lifecycle(s.q,{project:"LV-900"},admin);
+ assert.equal(data.collectible,"12000.00");assert.equal(data.due[0].id,first.id);assert.equal(data.due[0].current,true);
+ const input={kind:"plan",project:"LV-900",revision:s.revision(),previous:null,submissionKey:randomUUID(),note:"Approved client installment plan",schedule:[{date:"2027-01-01",label:"First milestone",amount:"6000.25"}]};
+ const saved=await saveLifecycle(s.q,input,admin);assert.equal(saved.total,"6000.25");
+ assert.equal((await saveLifecycle(s.q,input,admin)).replayed,true);
+ await assert.rejects(saveLifecycle(s.q,{...input,submissionKey:randomUUID()},admin),/Refresh/);
+ await assert.rejects(saveLifecycle(s.q,{...input,submissionKey:randomUUID()}, {...admin,role:"manager"}),/Invalid/);
+ assert.throws(()=>validateInstallments([{date:"2027-02-30",label:"Bad date",amount:"1"}],100n),/Invalid/);
+ assert.throws(()=>validateInstallments([{date:"2027-01-01",label:"Too much",amount:"12000.01"}],1200000n),/exceeds/);
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ const second=await issueDueBill(s.q,"LV-900",actor);
+ data=await lifecycle(s.q,{project:"LV-900"},admin);
+ assert.equal(data.collectible,"7000.00");assert.equal(data.due[0].id,second.id);assert.equal(data.due[1].id,first.id);assert.equal(data.due[1].paid,"0.00");assert.equal(data.due[1].superseded,true);assert.equal(data.plans[0].key,saved.key);assert.equal(data.timeline.filter(r=>r.kind==="Payment").length,1);assert.equal(data.receipts[0].printable,true);
+ const counts=()=>Object.fromEntries(["bills","invoices","payments","payment_receipts","transactions","payment_invoice_allocations"].map(t=>[t,s.env.DB.prepare("SELECT count(*) n FROM "+t).first().n]));
+ const before=counts();
+ const latest={...input,revision:s.revision(),previous:saved.key,submissionKey:randomUUID(),schedule:[]};
+ await saveLifecycle(s.q,latest,admin);
+ assert.deepEqual(counts(),before);assert.equal((await lifecycle(s.q,{project:"LV-900"},admin)).plans.length,2);
+ const cp=await saveLifecycle(s.q,{kind:"checkpoint",project:"LV-900",month:"2026-01",revision:s.revision(),previous:null,submissionKey:randomUUID(),note:"Reviewed original accounting evidence"},admin);
+ assert.equal(cp.month,"2026-01");assert.equal(cp.entries.length,2);assert.match(cp.entryFingerprint,/^[a-f0-9]{64}$/);assert.deepEqual(counts(),before);
 });
