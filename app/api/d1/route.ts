@@ -63,6 +63,10 @@ export async function GET(r:NextRequest){
    const codes=new Set(page.projectCodes);
    return reply({success:true,data:{...report,rows,pagination:page,review:workspace.report.review.filter(row=>!project||row.projectCode===project),receipts:["admin","manager"].includes(user.role)?workspace.receipts.filter(row=>codes.has(row.projectCode)):[]}});
   }
+  if(r.nextUrl.searchParams.get("view")==="reconciliation"){
+   if(!user.finance||!["admin","manager"].includes(user.role))return fail("Billing access required.",403);
+   return reply({success:true,data:await d1("reconciliationSnapshot",{accessToken})});
+  }
   if(r.nextUrl.searchParams.get("view")==="bill-history"){
    if(!user.finance||!["admin","manager"].includes(user.role))return fail("Billing access required.",403);
    const project=r.nextUrl.searchParams.get("project")||"",billCode=r.nextUrl.searchParams.get("billCode")||"";
@@ -101,7 +105,7 @@ export async function POST(r:NextRequest){
    if(result.error)return fail(result.error,409);
    return reply({success:true,data:result});
   }
-  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave","dueBillIssue","dueBillActive"].includes(action))return fail("Unknown action.",400);
+  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview"].includes(action))return fail("Unknown action.",400);
   const data=await d1(action,{accessToken,payment:input.payment});
   if(data?.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"&&data.kind!=="issued_update"))after(wakeBot);
   return reply({success:true,data});
