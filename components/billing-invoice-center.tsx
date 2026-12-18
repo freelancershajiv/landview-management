@@ -1,5 +1,6 @@
 "use client";
 
+import BillingReconciliation from "@/components/billing-reconciliation";
 import DueBillButton from "@/components/due-bill-button";
 import {billCategories,masterInvoiceNumber} from "@/lib/bill-categories";
 import { invoiceUnitPricing } from "@/lib/invoice-unit-pricing";
@@ -189,6 +190,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
             {(!preview||preview?.editable)&&<Link href="/admin/billing/service-payments">Record service payment</Link>}
             {preview?.editable&&<Link href="/admin/finance/full-bill-editor">Create bills</Link>}
             {preview?.live&&<Link href="/admin/billing/reports">Monthly ledger</Link>}
+            {preview?.live&&!preview.scoped&&<a href="#financial-reconciliation">Financial reconciliation</a>}
             {!preview&&<Link href="/admin/billing/payment-lifecycle">Receipts &amp; advances</Link>}
             {!preview&&<Link href="/admin/billing/integrity">Reconciliation exceptions</Link>}
             {!preview&&<Link href="/admin/billing/due-bills">Project due summary</Link>}
@@ -199,6 +201,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
     {error && <p role="alert" className="ic-error">{error}</p>}
     {notice && <p role="status" className="ic-notice">{notice}</p>}
     {loading && <p className="ic-notice" role="status">Loading canonical invoice data…</p>}
+    {preview?.live&&!preview.scoped&&<BillingReconciliation/>}
     {report && <>
 
       {!report.complete && <p className="ic-error" role="alert">The finance data limit was reached; report totals may be incomplete. Do not use this export for reconciliation until pagination is available.</p>}
