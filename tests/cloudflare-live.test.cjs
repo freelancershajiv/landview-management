@@ -641,3 +641,29 @@ test("Due Bill detailed descriptions and source rates survive legacy document di
  assert.equal(db.prepare("SELECT lines FROM due_bill_documents WHERE id=?").bind(doc.id).first().lines,old);
  assert.equal(db.prepare("SELECT count(*) n FROM transactions").first().n,0);
 });
+
+
+test("Due Bill fails closed on missing payment links and inconsistent allocation or receipt evidence",async()=>{
+ const s=await setup(),{transact,dispatch}=await ledger,db=s.env.DB;
+ const {issueDueBill,loadDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ const doc=await issueDueBill(s.q,"LV-900",actor);
+ const missing=randomUUID();
+ db.prepare("INSERT INTO due_bill_payments(payment_id,due_bill_id) VALUES(?,?)").bind(missing,doc.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/payment linkage mismatch/);
+ db.prepare("DELETE FROM due_bill_payments WHERE payment_id=?").bind(missing).run();
+ await transact(s.q,"billingSubmit",{...pay(s),amount:"2000",dueBillId:doc.id},actor);
+ assert.equal((await loadDueBill(s.q,{id:doc.id})).paid,"2000.00");
+ const receipt=db.prepare("SELECT id,amount FROM payment_receipts").first();
+ db.prepare("UPDATE payment_receipts SET amount='1999.00' WHERE id=?").bind(receipt.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/receipt mismatch/);
+ await assert.rejects(dispatch(s.env,{action:"dueBillVerify",payment:{id:doc.id}},false,1700000000),/receipt mismatch/);
+ db.prepare("UPDATE payment_receipts SET amount=? WHERE id=?").bind(receipt.amount,receipt.id).run();
+ const allocation=db.prepare("SELECT id,invoice_code FROM payment_invoice_allocations").first();
+ db.prepare("UPDATE payment_invoice_allocations SET invoice_code='INCORRECT' WHERE id=?").bind(allocation.id).run();
+ await assert.rejects(loadDueBill(s.q,{id:doc.id}),/allocation mismatch/);
+ db.prepare("UPDATE payment_invoice_allocations SET invoice_code=? WHERE id=?").bind(allocation.invoice_code,allocation.id).run();
+ const repaired=await loadDueBill(s.q,{id:doc.id});
+ assert.equal(repaired.remaining,"10000.00");
+ for(const table of ["bills","invoices","payments","transactions","due_bill_payments","payment_receipts"])assert.equal(db.prepare("SELECT count(*) n FROM "+table).first().n,1);
+});
