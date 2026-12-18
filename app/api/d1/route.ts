@@ -4,6 +4,7 @@ import {d1,access,refresh,sessionToken} from "@/lib/d1-server";
 import {staffRefreshCookieAge,staffRenewAfter,staffRenewCookie} from "@/lib/staff-session-policy";
 import {liveWorkspace} from "@/lib/d1-workspace";
 import {dateOnly,filterRegister,registerPage,registerCsv} from "@/lib/invoice-register";
+import {signMasterInvoiceVerification,signDueBillVerification} from "@/lib/billing-verification";
 import {signCertificateReference} from "@/lib/certificate-verification";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -63,6 +64,13 @@ export async function GET(r:NextRequest){
    const codes=new Set(page.projectCodes);
    return reply({success:true,data:{...report,rows,pagination:page,review:workspace.report.review.filter(row=>!project||row.projectCode===project),receipts:["admin","manager"].includes(user.role)?workspace.receipts.filter(row=>codes.has(row.projectCode)):[]}});
   }
+  if(r.nextUrl.searchParams.get("view")==="lifecycle"){
+   if(!user.finance||!["admin","manager"].includes(user.role))return fail("Billing access required.",403);
+   const project=r.nextUrl.searchParams.get("project")||"",page=Number(r.nextUrl.searchParams.get("page")||1);
+   if(!/^LV-\d{1,10}$/.test(project)||!Number.isSafeInteger(page)||page<1||page>1000)return fail("Invalid project history page.",400);
+   const data=await d1("billingLifecycle",{accessToken,payment:{project,page}});
+   return reply({success:true,data:{...data,masterLinks:["engineering","other","supervision"].filter(c=>data.categories.includes(c)).map(category=>({category,path:"/verify/"+signMasterInvoiceVerification(project,category as "engineering"|"other"|"supervision")})),due:data.due.map((d:{id:string})=>({...d,path:"/verify/due/"+signDueBillVerification(d.id)}))}});
+  }
   if(r.nextUrl.searchParams.get("view")==="reconciliation"){
    if(!user.finance||!["admin","manager"].includes(user.role))return fail("Billing access required.",403);
    return reply({success:true,data:await d1("reconciliationSnapshot",{accessToken})});
@@ -105,7 +113,7 @@ export async function POST(r:NextRequest){
    if(result.error)return fail(result.error,409);
    return reply({success:true,data:result});
   }
-  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview"].includes(action))return fail("Unknown action.",400);
+  if(!["billingOptions","billingQuote","billingSubmit","reliefOptions","reliefQuote","reliefSubmit","billSubmit","directory","editDirectory","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview","billingLifecycleSave"].includes(action))return fail("Unknown action.",400);
   const data=await d1(action,{accessToken,payment:input.payment});
   if(data?.saved&&!data.replayed&&(action==="billingSubmit"||action==="billSubmit"&&data.status==="ISSUED"&&data.kind!=="issued_update"))after(wakeBot);
   return reply({success:true,data});

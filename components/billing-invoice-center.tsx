@@ -154,6 +154,12 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
     for(const row of report?.rows||[]){const list=map.get(row.projectCode);if(list)list.push(row);else map.set(row.projectCode,[row]);}
     return map;
   },[report]);
+  const receiptSource=serverPaged?report:preview;
+  const receiptsByProject=useMemo(()=>{
+    const map=new Map<string,NonNullable<InvoiceCenterReport["receipts"]>>();
+    for(const r of receiptSource?.receipts||[]){const list=map.get(r.projectCode);if(list)list.push(r);else map.set(r.projectCode,[r]);}
+    return map;
+  },[receiptSource?.receipts]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   function reload() { if(preview&&!serverPaged){preview.onRefresh();return;} setError(""); setNotice(""); setLoading(true); setRevision((v) => v + 1); }
@@ -191,6 +197,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
             {preview?.editable&&<Link href="/admin/finance/full-bill-editor">Create bills</Link>}
             {preview?.live&&<Link href="/admin/billing/reports">Monthly ledger</Link>}
             {preview?.live&&!preview.scoped&&<a href="#financial-reconciliation">Financial reconciliation</a>}
+            {preview?.live&&preview.documents&&<Link href="/admin/billing/billing-lifecycle">Billing lifecycle</Link>}
             {!preview&&<Link href="/admin/billing/payment-lifecycle">Receipts &amp; advances</Link>}
             {!preview&&<Link href="/admin/billing/integrity">Reconciliation exceptions</Link>}
             {!preview&&<Link href="/admin/billing/due-bills">Project due summary</Link>}
@@ -239,8 +246,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
           const open = expanded[code] ?? (index === 0 || Boolean(search.trim()));
           const documents = "/admin/billing/invoices?fileId=" + encodeURIComponent(code);
           const projectRows=allForPage.get(code)||[];
-          const receiptSource=serverPaged?report:preview;
-          const receipts=preview?.live&&preview.documents?receiptSource?.receipts?.filter(r=>r.projectCode===code):undefined;
+          const receipts=preview?.live&&preview.documents?receiptsByProject.get(code):undefined;
           const reminder = rows.find(row => row.reminderEligible);
           return <section className="ic-project" key={code}>
             <div className="ic-project-head">
@@ -262,6 +268,7 @@ function InvoiceCenter({preview}:{preview?:Preview}) {
               </div>
             </div>
             {preview?.live&&preview.documents&&<div className="ic-bill-types" role="group" aria-label={code+" category invoices"}>
+              <Link href={"/admin/billing/billing-lifecycle?fileId="+encodeURIComponent(code)}>Due Bill history &amp; receipts</Link>
               {report.complete&&projectRows.length>0&&!projectRows.some(r=>r.status==="review")?<a className="ic-due-action" target="_blank" rel="noopener noreferrer" aria-label={code+" · Print all category invoices"} href={"/api/d1/statement?kind=all&project="+encodeURIComponent(code)}>Print All Invoices <span aria-hidden="true">↗</span></a>:<span aria-disabled="true">Print All Invoices<small>Review required</small></span>}
               {billCategories.map(({key,label})=>{
                 const items=projectRows.filter(r=>r.category===key);

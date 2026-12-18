@@ -748,3 +748,31 @@ test("Invoice 2.2 never links a mere same-date/amount candidate without establis
  await assert.rejects(reconcile(s.q,{caseId:c.caseId,fingerprint:c.fingerprint,decision:"link",reason:"Same date is insufficient evidence",submissionKey:randomUUID()},{...actor,edit:true}),/No safe transaction link/);
  assert.equal(db.prepare("SELECT ledger_transaction_id FROM payments").first().ledger_transaction_id,null);
 });
+
+test("Lifecycle history and installment revisions are non-posting and scoped to the project",async()=>{
+ const s=await setup(),{transact}=await ledger,admin={...actor,edit:true};
+ const {issueDueBill}=await import("../cloudflare/production/due-bills.mjs");
+ const {lifecycle,saveLifecycle,validateInstallments}=await import("../cloudflare/production/billing-lifecycle.mjs");
+ await transact(s.q,"billSubmit",bill(s),actor);
+ const first=await issueDueBill(s.q,"LV-900",actor);
+ let data=await lifecycle(s.q,{project:"LV-900"},admin);
+ assert.equal(data.collectible,"12000.00");assert.equal(data.due[0].id,first.id);assert.equal(data.due[0].current,true);
+ const input={kind:"plan",project:"LV-900",revision:s.revision(),previous:null,submissionKey:randomUUID(),note:"Approved client installment plan",schedule:[{date:"2027-01-01",label:"First milestone",amount:"6000.25"}]};
+ const saved=await saveLifecycle(s.q,input,admin);assert.equal(saved.total,"6000.25");
+ assert.equal((await saveLifecycle(s.q,input,admin)).replayed,true);
+ await assert.rejects(saveLifecycle(s.q,{...input,submissionKey:randomUUID()},admin),/Refresh/);
+ await assert.rejects(saveLifecycle(s.q,{...input,submissionKey:randomUUID()}, {...admin,role:"manager"}),/Invalid/);
+ assert.throws(()=>validateInstallments([{date:"2027-02-30",label:"Bad date",amount:"1"}],100n),/Invalid/);
+ assert.throws(()=>validateInstallments([{date:"2027-01-01",label:"Too much",amount:"12000.01"}],1200000n),/exceeds/);
+ await transact(s.q,"billingSubmit",pay(s),actor);
+ const second=await issueDueBill(s.q,"LV-900",actor);
+ data=await lifecycle(s.q,{project:"LV-900"},admin);
+ assert.equal(data.collectible,"7000.00");assert.equal(data.due[0].id,second.id);assert.equal(data.due[1].id,first.id);assert.equal(data.due[1].paid,"0.00");assert.equal(data.due[1].superseded,true);assert.equal(data.plans[0].key,saved.key);assert.equal(data.timeline.filter(r=>r.kind==="Payment").length,1);assert.equal(data.receipts[0].printable,true);
+ const counts=()=>Object.fromEntries(["bills","invoices","payments","payment_receipts","transactions","payment_invoice_allocations"].map(t=>[t,s.env.DB.prepare("SELECT count(*) n FROM "+t).first().n]));
+ const before=counts();
+ const latest={...input,revision:s.revision(),previous:saved.key,submissionKey:randomUUID(),schedule:[]};
+ await saveLifecycle(s.q,latest,admin);
+ assert.deepEqual(counts(),before);assert.equal((await lifecycle(s.q,{project:"LV-900"},admin)).plans.length,2);
+ const cp=await saveLifecycle(s.q,{kind:"checkpoint",project:"LV-900",month:"2026-01",revision:s.revision(),previous:null,submissionKey:randomUUID(),note:"Reviewed original accounting evidence"},admin);
+ assert.equal(cp.month,"2026-01");assert.equal(cp.entries.length,2);assert.match(cp.entryFingerprint,/^[a-f0-9]{64}$/);assert.deepEqual(counts(),before);
+});
