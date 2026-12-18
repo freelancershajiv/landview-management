@@ -24,7 +24,7 @@ test("integrity API is read only and never posts payments or changes billing", (
 
 test("paid-vs-allocation gap is explicitly a review exception, not an automatic debt", () => {
   assert.match(route, /status === "paid" && invoice/);
-  assert.match(route, /allocated \+ 0\.01 < net/);
+  assert.match(route, /allocated < net/);
   assert.match(route, /type: "paid_allocation_gap"/);
   assert.match(page, /not<\/b> a verified outstanding receivable/);
 });
@@ -82,4 +82,82 @@ test("Action Center flags a settled service bill with an open delivery hold", as
 
   fixture.project_service_workflows[0].paid_amount = 17500;
   assert.deepEqual(await scan("?delivery=1"), []);
+});
+
+test("financial integrity counts exact paisa and preserves historical manual payments", async () => {
+  const ts = require("typescript"), vm = require("node:vm");
+  const { NextRequest } = require("next/server");
+  const fixture = {
+    projects: [{ id: "p", project_code: "LV-001" }],
+    bills: [{ id: "b", project_id: "p", bill_code: "B1", net_amount: "0.31", status: "Paid" }],
+    invoices: [{ id: "i", project_id: "p", bill_code: "B1", invoice_code: "I1", status: "Paid" }],
+    payments: [{ id: "p1", project_id: "p", payment_code: "P1", amount: "0.29", affects_business_balance: false, is_legacy_manual: true, status: "Posted" }],
+    payment_invoice_allocations: [
+      { project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "0.10" },
+      { project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "0.20" },
+    ],
+  };
+  let role = "manager", reads = 0, failReads = false;
+  const modules = {
+    "@/lib/local-session": { requireLocalSession: async () => role ? { role } : null, roleOf: (user) => user.role },
+    "@/lib/supabase-data": { selectRows: async (table, options) => {
+      reads++;
+      if (failReads) throw new Error("private backend diagnostic");
+      return fixture[table].map(row => Object.fromEntries(options.select.split(",").map(key => [key, row[key]])));
+    } },
+    "@/lib/service-workflow": {},
+  };
+  const load = source => {
+    const exports = {};
+    const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    vm.runInNewContext(outputText, { exports, require: name => modules[name] ?? require(name) });
+    return exports;
+  };
+  modules["@/lib/billing-receivable-authority"] = load(read("lib/billing-receivable-authority.ts"));
+  const { GET } = load(route);
+  const request = () => new NextRequest("https://app.landview.com.bd/api/billing/integrity");
+  const scan = async () => {
+    const result = await GET(request());
+    assert.equal(result.status, 200);
+    return (await result.json()).data;
+  };
+  const first = await scan();
+  assert.equal(first.counts.paidAllocationGap, 1);
+  assert.equal(first.counts.paymentOverallocated, 1);
+  assert.equal(first.allocationGapTotal, 0.01);
+  assert.equal(first.exceptions.find(row => row.type === "payment_overallocated").amount, 0.01);
+  fixture.bills[0].net_amount = "0.30";
+  fixture.payments[0].amount = "0.30";
+  assert.deepEqual((await scan()).exceptions, []);
+  fixture.payment_invoice_allocations.push({ project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "-0.01" });
+  fixture.payment_invoice_allocations.push({ project_id: "p", payment_id: "p1", invoice_id: "i", allocated_amount: "0.001" });
+  assert.equal((await scan()).counts.invalidAmount, 2);
+  fixture.bills[0].net_amount = "-0.01";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.bills[0].net_amount = "invalid";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.bills[0].net_amount = "0.30";
+  fixture.payments[0].amount = "-0.01";
+  assert.equal((await scan()).counts.invalidAmount, 3);
+  fixture.payments[0].amount = "0.30";
+  role = "accounts";
+  assert.equal((await scan()).counts.invalidAmount, 2);
+  fixture.payments[0].is_legacy_manual = false;
+  const excluded = await scan();
+  assert.equal(excluded.counts.paidAllocationGap, 1);
+  assert.equal(excluded.allocationGapTotal, 0.30);
+  assert.equal(excluded.counts.paymentOverallocated, 0);
+  reads = 0;
+  role = "employee";
+  assert.equal((await GET(request())).status, 403);
+  role = "client";
+  assert.equal((await GET(request())).status, 403);
+  role = "";
+  assert.equal((await GET(request())).status, 401);
+  assert.equal(reads, 0);
+  role = "admin";
+  failReads = true;
+  const failure = await GET(request());
+  assert.equal(failure.status, 502);
+  assert.doesNotMatch(JSON.stringify(await failure.json()), /private backend diagnostic/);
 });

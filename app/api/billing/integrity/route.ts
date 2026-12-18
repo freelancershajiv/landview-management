@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
 type Exception = {
-  type: "paid_allocation_gap" | "missing_invoice" | "invoice_missing_bill" | "allocation_reference" | "payment_overallocated" | "delivery_allocation_gap";
+  type: "paid_allocation_gap" | "missing_invoice" | "invoice_missing_bill" | "allocation_reference" | "payment_overallocated" | "delivery_allocation_gap" | "invalid_amount";
   projectCode: string;
   billCode: string;
   paymentCode: string;
@@ -26,6 +26,23 @@ const INACTIVE = new Set(["draft", "void", "voided", "cancelled", "canceled", "r
 const text = (value: unknown) => String(value ?? "").trim();
 const num = (value: unknown) => { const n = Number(value); return Number.isFinite(n) ? n : 0; };
 const money = (value: number) => Math.round(value * 100) / 100;
+// D1 stores decimal money as text. Compare in whole paisa, not floating-point
+// taka or a one-paisa tolerance (which previously hid real differences).
+function exactPaisa(value: unknown): bigint | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const match = String(value).trim().match(/^(-?)(\d+)(?:\.(\d+))?$/);
+  if (!match || /[1-9]/.test((match[3] || "").slice(2))) return null;
+  const result = BigInt(match[2]) * BigInt(100) + BigInt(((match[3] || "") + "00").slice(0, 2));
+  if (result > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return match[1] ? -result : result;
+}
+const taka = (value: bigint) => Number(value) / 100;
+function billPaisa(row: Row): bigint | null {
+  if (row.net_amount != null && text(row.net_amount) !== "") return exactPaisa(row.net_amount);
+  const gross = exactPaisa(row.amount);
+  const discount = exactPaisa(row.discount ?? 0);
+  return gross === null || discount === null ? null : gross - discount;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -40,7 +57,7 @@ export async function GET(request: NextRequest) {
       selectRows("projects", { select: "id,project_code", limit: LIMIT }),
       selectRows("bills", { select: "id,bill_code,project_id,amount,discount,net_amount,status,created_via,description,billing_category,category", limit: LIMIT }),
       selectRows("invoices", { select: "id,project_id,bill_code,invoice_code,status", limit: LIMIT }),
-      selectRows("payments", { select: "id,project_id,payment_code,amount,status,approval_status,transaction_type,affects_business_balance", limit: LIMIT }),
+      selectRows("payments", { select: "id,project_id,payment_code,amount,status,approval_status,transaction_type,affects_business_balance,is_legacy_manual", limit: LIMIT }),
       selectRows("payment_invoice_allocations", { select: "id,project_id,payment_id,invoice_id,allocated_amount", limit: LIMIT }),
       includeDelivery ? selectRows("project_service_workflows", { select: "project_id,service_key,service_name,status,net_amount,paid_amount", limit: LIMIT }) : [],
       includeDelivery ? selectRows("project_contract_services", { select: "project_id,service_key,contract_net", filters: { active: true }, limit: LIMIT }) : [],
@@ -56,10 +73,10 @@ export async function GET(request: NextRequest) {
     const exceptions: Exception[] = [];
     const counts = {
       missingInvoice: 0, invoiceMissingBill: 0, paidAllocationGap: 0,
-      paymentOverallocated: 0, allocationReference: 0, deliveryAllocationGap: 0,
+      paymentOverallocated: 0, allocationReference: 0, deliveryAllocationGap: 0, invalidAmount: 0,
     };
-    const allocatedByInvoice = new Map<string, number>();
-    const allocatedByPayment = new Map<string, number>();
+    const allocatedByInvoice = new Map<string, bigint>();
+    const allocatedByPayment = new Map<string, bigint>();
     const paymentCodesByInvoice = new Map<string, Set<string>>();
     const add = (entry: Exception, count: keyof typeof counts) => {
       counts[count] += 1;
@@ -69,26 +86,32 @@ export async function GET(request: NextRequest) {
     for (const a of allocations) {
       const paymentId = text(a.payment_id), invoiceId = text(a.invoice_id);
       const pay = paymentById.get(paymentId), invoice = invoiceById.get(invoiceId);
-      const amount = Math.max(0, num(a.allocated_amount));
+      const amount = exactPaisa(a.allocated_amount);
       if (!pay || !invoice || pay.project_id !== invoice.project_id ||
         (a.project_id && (a.project_id !== pay.project_id || a.project_id !== invoice.project_id))) {
         add({
           type: "allocation_reference",
           projectCode: projectCodes.get(text(a.project_id)) || "",
           billCode: text(invoice?.bill_code), paymentCode: text(pay?.payment_code),
-          amount, explanation: "Allocation is missing a linked payment/invoice or crosses project boundaries.",
+          amount: amount !== null && amount > BigInt(0) ? taka(amount) : 0, explanation: "Allocation is missing a linked payment/invoice or crosses project boundaries.",
         }, "allocationReference");
         continue;
       }
       if (!receivablePaymentIsEffective(pay)) continue;
+      if (amount === null || amount < BigInt(0)) {
+        add({ type: "invalid_amount", projectCode: projectCodes.get(text(pay.project_id)) || "",
+          billCode: text(invoice.bill_code), paymentCode: text(pay.payment_code), amount: 0,
+          explanation: "Effective payment has a negative or invalid allocation amount. Review the original allocation; it is excluded from the audit sums." }, "invalidAmount");
+        continue;
+      }
       const paymentCode = text(pay.payment_code);
       if (paymentCode) {
         const codes = paymentCodesByInvoice.get(invoiceId) ?? new Set<string>();
         codes.add(paymentCode);
         paymentCodesByInvoice.set(invoiceId, codes);
       }
-      allocatedByInvoice.set(invoiceId, (allocatedByInvoice.get(invoiceId) || 0) + amount);
-      allocatedByPayment.set(paymentId, (allocatedByPayment.get(paymentId) || 0) + amount);
+      allocatedByInvoice.set(invoiceId, (allocatedByInvoice.get(invoiceId) ?? BigInt(0)) + amount);
+      allocatedByPayment.set(paymentId, (allocatedByPayment.get(paymentId) ?? BigInt(0)) + amount);
     }
 
     for (const b of bills) {
@@ -103,12 +126,17 @@ export async function GET(request: NextRequest) {
       // This is a reconciliation exception, NOT an assertion that the client owes money.
       // Legacy/externally posted payments and financial adjustments require manual review.
       if (status === "paid" && invoice) {
-        const net = Math.max(0, num(b.net_amount ?? (num(b.amount) - num(b.discount))));
-        const allocated = allocatedByInvoice.get(text(invoice.id)) || 0;
-        if (net > 0.009 && allocated + 0.01 < net) {
+        const net = billPaisa(b);
+        const allocated = allocatedByInvoice.get(text(invoice.id)) ?? BigInt(0);
+        if (net === null || net < BigInt(0)) {
+          add({ type: "invalid_amount", projectCode, billCode, paymentCode: "", amount: 0,
+            explanation: "Paid bill has an invalid or negative recorded net amount. Review the original bill before interpreting allocation totals." }, "invalidAmount");
+          continue;
+        }
+        if (net > BigInt(0) && allocated < net) {
           add({
             type: "paid_allocation_gap", projectCode, billCode, paymentCode: "",
-            amount: money(net - allocated),
+            amount: taka(net - allocated),
             service: text(b.description),
             invoiceCode: text(invoice.invoice_code),
             paymentCodes: [...(paymentCodesByInvoice.get(text(invoice.id)) ?? [])],
@@ -130,12 +158,19 @@ export async function GET(request: NextRequest) {
     }
 
     for (const payment of payments) {
-      const allocated = allocatedByPayment.get(text(payment.id)) || 0;
-      const total = Math.max(0, num(payment.amount));
-      if (allocated > total + 0.01) {
+      if (!receivablePaymentIsEffective(payment)) continue;
+      const allocated = allocatedByPayment.get(text(payment.id)) ?? BigInt(0);
+      const total = exactPaisa(payment.amount);
+      if (total === null || total < BigInt(0)) {
+        add({ type: "invalid_amount", projectCode: projectCodes.get(text(payment.project_id)) || "",
+          billCode: "", paymentCode: text(payment.payment_code), amount: 0,
+          explanation: "Effective payment has an invalid or negative recorded amount. Review the original payment." }, "invalidAmount");
+        continue;
+      }
+      if (allocated > total) {
         add({
           type: "payment_overallocated", projectCode: projectCodes.get(text(payment.project_id)) || "",
-          billCode: "", paymentCode: text(payment.payment_code), amount: money(allocated - total),
+          billCode: "", paymentCode: text(payment.payment_code), amount: taka(allocated - total),
           explanation: "More effective allocations than payment amount; check for duplicate allocations.",
         }, "paymentOverallocated");
       }
@@ -173,8 +208,9 @@ export async function GET(request: NextRequest) {
         }));
         const isSettled = linked.every(({ bill, invoice }) => {
           if (!invoice || INACTIVE.has(text(invoice.status).toLowerCase())) return false;
-          const net = Math.max(0, num(bill.net_amount ?? (num(bill.amount) - num(bill.discount))));
-          return text(bill.status).toLowerCase() === "paid" || (allocatedByInvoice.get(text(invoice.id)) ?? 0) + 0.009 >= net;
+          const net = billPaisa(bill);
+          if (net === null || net < BigInt(0)) return false;
+          return text(bill.status).toLowerCase() === "paid" || (allocatedByInvoice.get(text(invoice.id)) ?? BigInt(0)) >= net;
         });
         if (!isSettled) continue;
         const [{ bill, invoice }] = linked;
@@ -209,8 +245,7 @@ export async function GET(request: NextRequest) {
         }, {} as Record<string, { source: string; count: number; gap: number }>)).sort((a, b) => b.gap - a.gap),
       },
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not run billing integrity check.";
-    return NextResponse.json({ success: false, error: message }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ success: false, error: "Could not run billing integrity check. Please retry." }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
