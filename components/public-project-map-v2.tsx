@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "@/components/public-locale-link";
+import Link, { PublicLocaleContext } from "@/components/public-locale-link";
+import { useSearchParams } from "next/navigation";
 import Script from "next/script";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { officeLocations, type OfficeLocation } from "@/lib/office-locations";
 import type { PublicProjectSeo } from "@/lib/public-projects-server";
 
@@ -125,7 +126,25 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   const [category, setCategory] = useState("All");
   const [stage, setStage] = useState("All");
   const [service, setService] = useState("All");
-  const [selectedId, setSelectedId] = useState("");
+  const params = useSearchParams();
+  const selectedId = (params.get("project") || "").trim().toUpperCase();
+  const bangla = useContext(PublicLocaleContext) === "bn";
+  const [copiedId, setCopiedId] = useState("");
+  function setSelectedId(id: string) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("project", id);
+    else url.searchParams.delete("project");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    setCopiedId("");
+  }
+  async function shareProject() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedId(selectedId);
+    } catch {
+      window.prompt(bangla ? "লিংকটি কপি করুন" : "Copy project link", window.location.href);
+    }
+  }
   const [selectedOfficeId, setSelectedOfficeId] = useState("");
   const [mapMode, setMapMode] = useState<MapMode>("map");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -156,7 +175,8 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   const services = useMemo(() => ["All", ...unique(mappedProjects.flatMap((p) => p.services || []))], [mappedProjects]);
 
   const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = query.trim().toLowerCase().replace(/[০-৯]/g, digit => String("০১২৩৪৫৬৭৮৯".indexOf(digit)));
+    const fileNumber = term.match(/^(?:lv[\s-]*)?(\d+)$/)?.[1];
     return mappedProjects.filter((project) =>
       (division === "All" || text(project.division) === division) &&
       (district === "All" || text(project.district) === district) &&
@@ -166,7 +186,8 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
       (category === "All" || text(project.category) === category) &&
       (stage === "All" || text(project.currentStage) === stage) &&
       (service === "All" || (project.services || []).some((item) => text(item) === service)) &&
-      (!term || searchText(project).includes(term))
+      (!term || searchText(project).includes(term) ||
+        (fileNumber && Number(text(project.projectId).match(/^LV-(\d+)$/i)?.[1]) === Number(fileNumber)))
     );
   }, [mappedProjects, query, division, district, upazila, localBody, ward, category, stage, service]);
 
@@ -325,7 +346,7 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
       markerRef.current[id] = marker;
     });
 
-    if (!selectedId && !selectedOfficeId) {
+    if (!selected && !selectedOfficeId) {
       if (bounds.length === 1) map.setView(bounds[0], 14, { animate: true });
       else if (bounds.length > 1) map.fitBounds(bounds, { padding: [45, 45], maxZoom: 13 });
       else if (officeLocations.length === 1) map.setView([officeLocations[0].latitude, officeLocations[0].longitude], 13, { animate: true });
@@ -357,8 +378,8 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   }, [selectedOffice, mapReady]);
 
   useEffect(() => {
-    if (selectedId && !filtered.some((p) => text(p.projectId) === selectedId)) setSelectedId("");
-  }, [filtered, selectedId]);
+    if (selected && !filtered.some((p) => text(p.projectId) === selectedId)) setSelectedId("");
+  }, [filtered, selected, selectedId]);
 
   function resetFilters() {
     setQuery(""); setDivision("All"); setDistrict("All"); setUpazila("All"); setLocalBody("All");
@@ -369,7 +390,13 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
   function selectUpazila(value: string) { setUpazila(value); setLocalBody("All"); setWard("All"); setSelectedId(""); }
   function selectLocal(value: string) { setLocalBody(value); setWard("All"); setSelectedId(""); }
   function selectOffice(id: string) { setSelectedId(""); setSelectedOfficeId(id); }
-  function selectProject(id: string) { setSelectedOfficeId(""); setSelectedId(id); }
+  function selectProject(id: string) {
+    setSelectedOfficeId("");
+    setSelectedId(id);
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      mapNode.current?.scrollIntoView({ block: "center" });
+    }
+  }
 
   const previewImage = selected ? projectImage(selected) : "";
   const previewServices = selected?.services?.filter(Boolean).slice(0, 3) || [];
@@ -403,7 +430,7 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
           </button>
           <div className={`project-map-filter-panel ${filtersOpen ? "open" : ""}`}>
             <div className="project-map-controls">
-              <input className="project-map-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search File ID, project, service or location…" aria-label="Search mapped projects" />
+              <input className="project-map-search" value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder={bangla ? "ফাইল আইডি, প্রকল্প, সেবা বা এলাকা খুঁজুন" : "Search file ID, project, service or area…"} aria-label="Search mapped projects" />
               <select className="project-map-select" value={division} onChange={(e) => selectDivision(e.target.value)} aria-label="Filter by division">{divisions.map((value) => <option key={value} value={value}>{value === "All" ? "All divisions" : value}</option>)}</select>
               <select className="project-map-select" value={district} onChange={(e) => selectDistrict(e.target.value)} disabled={districts.length <= 1} aria-label="Filter by district">{districts.map((value) => <option key={value} value={value}>{value === "All" ? "All districts / zila" : value}</option>)}</select>
               <select className="project-map-select" value={upazila} onChange={(e) => selectUpazila(e.target.value)} disabled={upazilas.length <= 1} aria-label="Filter by upazila or thana">{upazilas.map((value) => <option key={value} value={value}>{value === "All" ? "All upazila / thana" : value}</option>)}</select>
@@ -452,6 +479,7 @@ export default function PublicProjectMapV2({ initialProjects }: { initialProject
                   {previewServices.length > 0 && <div className="project-map-preview-services">{previewServices.map((item) => <span key={item}>{item}</span>)}{(selected.services?.length || 0) > 3 && <span>+{(selected.services?.length || 0) - 3} more</span>}</div>}
                   <div className="project-map-preview-actions">
                     <Link className="primary" href={`/projects/${encodeURIComponent(text(selected.projectId))}`}>View Project</Link>
+                    <button className="map-share-link" type="button" onClick={shareProject}>{copiedId === selectedId ? (bangla ? "লিংক কপি হয়েছে" : "Link copied") : (bangla ? "প্রকল্প শেয়ার করুন" : "Share project")}</button>
                     <a href={whatsappUrl(selected)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
                     <a href={`https://www.google.com/maps?q=${Number(selected.mapLatitude)},${Number(selected.mapLongitude)}`} target="_blank" rel="noopener noreferrer">Directions</a>
                   </div>
