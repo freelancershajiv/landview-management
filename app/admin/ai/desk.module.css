@@ -1,0 +1,11 @@
+.desk {max-width:980px;margin:24px auto;padding:clamp(16px,3vw,36px);border:1px solid #829d903d;border-radius:20px;background:linear-gradient(135deg,#1599600d,transparent)}
+.desk h1 {font-size:2rem;margin:10px 0}
+.desk p,.desk details {margin:12px 0;line-height:1.6}
+.desk summary,.desk button {cursor:pointer}
+.desk label {display:block;margin:20px 0;font-weight:600}
+.desk input,.desk textarea,.desk pre {box-sizing:border-box;width:100%;display:block;padding:14px;margin-top:8px;border-radius:12px;background:#829d9010;color:inherit;border:1px solid #829d9088;font:14px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.tasks,.actions {display:flex;gap:10px;flex-wrap:wrap}
+.desk button {background:transparent;border:1px solid #829d9088;border-radius:10px;color:inherit;padding:10px 16px}
+.actions button:first-child {background:#106149;color:white}
+.desk button:disabled {opacity:.6;cursor:default}
+.desk button:hover {border-color:#10a178}

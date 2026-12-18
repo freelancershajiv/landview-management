@@ -99,6 +99,7 @@ const SIDEBAR: SidebarEntry[] = [
     label: "Settings & Access",
     icon: "⚙",
     items: [
+      { href: "/admin/ai", label: "AI Code Desk", icon: "✧", adminOnly: true },
       { href: "/admin/access", label: "Permissions", icon: "⚿", adminOnly: true },
       { href: "/admin/compliance", label: "Compliance", icon: "✓", adminOnly: true },
       { href: "/admin/security", label: "Security", icon: "◆", adminOnly: true },
