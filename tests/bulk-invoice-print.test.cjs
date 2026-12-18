@@ -18,7 +18,7 @@ test("read-only project metadata populates exactly six pairs for individual and 
  assert.equal(query.action,"read");assert.equal(query.input.read.table,"projects");assert.equal(query.input.read.filters.project_code,"LV-123");assert.equal(query.input.read.limit,2);
  assert.equal(project.phone,fixture.phone_number_snapshot);assert.equal(project.floors,"G+5");assert.equal(project.refContact,"01800000000");assert.equal(project.area,"5 Decimal");
  await assert.rejects(docs.readInvoiceProjectHeader("LV-OTHER"),/unavailable/);
- const route=moduleFor("app/api/d1/document/route.ts",{"@/lib/bill-categories":categories,"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:100,discount:0,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/service-master.mjs":{masterRank:()=>0},"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
+ const route=moduleFor("app/api/d1/document/route.ts",{"@/lib/receipt-pages":{receiptPages:()=>""},"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:100,discount:0,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/service-master.mjs":{masterRank:()=>0},"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
  const individual=await route.GET({nextUrl:{searchParams:new URLSearchParams("kind=invoice&id=11111111-1111-1111-1111-111111111111")}});
  assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","100.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);
  const {categoryPages}=moduleFor("lib/engineering-invoice-a4.ts",{"@/lib/bill-categories":categories,"@/lib/document-a4":core,"@/lib/d1-documents":docs,"@/lib/service-master.mjs":{orderSelected:(_category,rows)=>rows}});
@@ -139,4 +139,19 @@ test("one-click Due Bill forms POST once, then redirect to read-only printing",a
  assert.equal(calls.length,1);
  documentProject="LV-179";assert.equal((await exports.POST(request())).status,503);documentProject="LV-178";
  documentId="https://evil.example";assert.equal((await exports.POST(request())).status,503);
+});
+
+test("Bulk receipt packet uses validated canonical documents and refuses cross-project or duplicate selection",async()=>{
+ const receiptPages=moduleFor("lib/receipt-pages.ts",{"@/lib/bill-categories":categories,"@/lib/document-a4":core,"@/lib/d1-documents":{money:v=>"BDT "+v,verification:()=>"data:image/svg+xml;base64,AA=="}});
+ let calls=0,other=false;
+ const route=moduleFor("app/api/d1/statement/route.ts",{
+ "next/server":{},"@/lib/d1-documents":{requireReader:async()=>"staff",unavailable:e=>e.status,printable:(_title,html)=>html},
+ "@/lib/document-a4":core,"@/lib/billing-verification":{},"@/lib/service-master.mjs":{},"@/lib/bill-categories":categories,"@/lib/engineering-invoice-a4":{},"@/lib/due-bill-document":{},"@/lib/d1-workspace":{},"@/lib/receipt-pages":receiptPages,
+ "@/lib/d1-server":{d1:async(_action,{payment})=>{calls++;return {projectCode:other?"LV-999":"LV-123",receiptCode:"REC-"+payment.id,amount:"100.00",allocated:"100.00",advance:"0.00",paymentCode:"PAY-1",verificationPath:"/verify/receipt/token",allocations:[{service:"Design",category:"Engineering Bill",amount:"100.00"}]};}}
+ });
+ const id1="11111111-1111-1111-1111-111111111111",id2="22222222-2222-2222-2222-222222222222";
+ const run=ids=>route.GET({nextUrl:{searchParams:new URLSearchParams("kind=receipts&project=LV-123"+ids.map(id=>"&receipt="+id).join(""))}});
+ const result=await run([id1,id2]);assert.match(result,new RegExp(id1));assert.match(result,new RegExp(id2));assert.match(result,/INV-LV-123-ENG/);assert.equal(calls,2);
+ assert.equal(await run([id1,id1]),409);assert.equal(calls,2);
+ other=true;assert.equal(await run([id1]),404);
 });

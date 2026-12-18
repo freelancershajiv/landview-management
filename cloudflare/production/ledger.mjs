@@ -9,6 +9,7 @@ import {loadReceivableAuthority} from "../migration-staging/receivable-authority
 import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
 import {issueDueBill,loadDueBill,validateDuePayment,linkDuePayment,dueMatchesCurrent,projectContext,dueReceiptReference} from "./due-bills.mjs";
+import {lifecycle,saveLifecycle} from "./billing-lifecycle.mjs";
 import {reconciliationSnapshot,reconcile} from "./reconciliation.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
@@ -256,6 +257,10 @@ export async function dispatch(env,input,preview,now){
   if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
   return ok({...await reconciliationSnapshot(q),canReview:actor.role==="admin"&&actor.edit===true});
  }
+ if(action==="billingLifecycle"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  return ok(await lifecycle(q,p,actor));
+ }
  if(action==="billHistory"){
   if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
   return ok(await readBillHistory(q,p));
@@ -281,6 +286,7 @@ export async function dispatch(env,input,preview,now){
  if(actor.role!=="admin"||!actor.edit)return fail(403,"Administrator access required.");
  if(action==="directory")return ok(await readDirectory(db));
  if(env.MODE!=="live")return fail(503,"Editing is paused for migration.");
+ if(action==="billingLifecycleSave")return ok(await saveLifecycle(q,p,actor));
  if(action==="reconciliationReview")return ok(await reconcile(q,p,actor));
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
  if(action==="serviceLibrarySave"){
@@ -330,9 +336,9 @@ async function serve(req,env,ctx){
  const input=JSON.parse(body);
  try{return await dispatch(env,input,preview,now);}
  catch(e){
-  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview"].includes(input?.action)){
+  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview","billingLifecycleSave","billingLifecycle"].includes(input?.action)){
    const msg=String(e?.message??"");
-   const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Refresh reconciliation|No safe transaction|Invalid reconciliation|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
+   const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Payment schedule exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Refresh reconciliation|No safe transaction|Invalid reconciliation|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
    return fail(409,safe?msg.slice(0,175):"Unable to confirm this change. Check the current balances and details before retrying.");
   }
   return fail(503,"Data service unavailable.");

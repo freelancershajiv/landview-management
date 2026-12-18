@@ -46,11 +46,17 @@ export async function reconciliationSnapshot(q){
  if(!authority.complete)throw Error("Incomplete reconciliation authority.");
  const projectMap=new Map(projects.results.map(p=>[p.id,p.project_code])),accountMap=new Map(accounts.results.map(a=>[a.id,a]));
  const history=reviews.results.map(r=>({...JSON.parse(r.result),actor:r.actor,at:r.recorded_at}));
+ const group=(rows,key)=>{const m=new Map();for(const row of rows){const k=key(row);const values=m.get(k);if(values)values.push(row);else m.set(k,[row]);}return m;};
+ const byTxId=group(tx.results,t=>t.id),byTxCode=group(tx.results,t=>t.transaction_code),
+  bySource=group(tx.results.filter(t=>normalized(t.source_type)==="payment"),t=>t.source_id),
+  byPaymentTxId=group(data.payments,p=>p.ledger_transaction_id),byPaymentTxCode=group(data.payments,p=>p.ledger_transaction_code),
+  byProjectDate=group(tx.results,t=>JSON.stringify([t.project_id,t.transaction_date])),
+  byReceiptPayment=group(receipts.results,r=>r.payment_id),byCase=group(history,r=>r.caseId);
  const cases=[];
  async function add(type,id,project,reference,date,recorded,expected,evidence,suggestion,link=null){
   const caseId=type+":"+id;
   const fingerprint=await tokenHash(JSON.stringify([caseId,project,reference,date,decimal(recorded),decimal(expected),evidence,link]));
-  const events=history.filter(r=>r.caseId===caseId&&r.caseFingerprint===fingerprint);
+  const events=(byCase.get(caseId)||[]).filter(r=>r.caseFingerprint===fingerprint);
   cases.push({caseId,fingerprint,type,projectCode:projectMap.get(project)||"Unknown project",reference,date:date??"",recorded:decimal(recorded),expected:decimal(expected),difference:decimal(recorded-expected),evidence,suggestion,link,review:events.at(-1)?.decision??"open",history:events});
  }
  for(const b of data.bills){
@@ -64,15 +70,15 @@ export async function reconciliationSnapshot(q){
  }
  for(const p of data.payments){
   if(!effective(p)||p.finance_scope!=="main"||p.is_legacy_manual||p.affects_business_balance===false||cents(p.amount)<=0n)continue;
-  const linked=tx.results.filter(t=>t.id===p.ledger_transaction_id||t.transaction_code===p.ledger_transaction_code);
-  const source=tx.results.filter(t=>normalized(t.source_type)==="payment"&&[p.payment_code,p.id].includes(t.source_id));
-  const exact=source.filter(t=>exactMatch(p,t,accountMap)&&!data.payments.some(other=>other.id!==p.id&&(other.ledger_transaction_id===t.id||other.ledger_transaction_code===t.transaction_code)));
+  const linked=[...new Set([...(byTxId.get(p.ledger_transaction_id)||[]),...(byTxCode.get(p.ledger_transaction_code)||[])])].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  const source=[...new Set([...(bySource.get(p.payment_code)||[]),...(bySource.get(p.id)||[])])].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  const exact=source.filter(t=>exactMatch(p,t,accountMap)&&![...(byPaymentTxId.get(t.id)||[]),...(byPaymentTxCode.get(t.transaction_code)||[])].some(other=>other.id!==p.id));
   if(linked.length===1&&source.length===1&&linked[0].id===source[0].id&&p.ledger_transaction_id===source[0].id&&p.ledger_transaction_code===source[0].transaction_code&&exact.length===1)continue;
-  const candidates=tx.results.filter(t=>t.finance_scope==="main"&&t.project_id===p.project_id&&t.transaction_date===p.payment_date&&sameAmount(t.credit,p.amount)).slice(0,10);
+  const candidates=(byProjectDate.get(JSON.stringify([p.project_id,p.payment_date]))||[]).filter(t=>t.finance_scope==="main"&&sameAmount(t.credit,p.amount)).slice(0,10);
   const link=source.length===1&&exact.length===1&&linked.every(t=>t.id===exact[0].id)&&(!p.ledger_transaction_id||p.ledger_transaction_id===exact[0].id)&&(!p.ledger_transaction_code||p.ledger_transaction_code===exact[0].transaction_code)?rowFields(exact[0],transactionFields):null;
   const comparison=source.length===1&&source[0].project_id===p.project_id?source[0]:linked.length===1&&linked[0].project_id===p.project_id?linked[0]:null;
   const kind=comparison&&source.length===1&&sameAmount(comparison.credit,p.amount)?"ledger_reference":"ledger_link";
-  await add(kind,p.id,p.project_id,p.payment_code,p.payment_date,cents(p.amount),comparison?cents(comparison.credit):0n,{payment:rowFields(p,paymentFields),receipt:receipts.results.find(r=>r.payment_id===p.id)??null,sourceMatches:source.map(t=>rowFields(t,transactionFields)).slice(0,10),candidates:candidates.map(t=>rowFields(t,transactionFields))},link?"An existing source-linked transaction matches the payment. Confirm evidence to restore the reference only.":"Verify the original deposit evidence against the ledger. No safe automatic link is available; do not post another receipt.",link);
+  await add(kind,p.id,p.project_id,p.payment_code,p.payment_date,cents(p.amount),comparison?cents(comparison.credit):0n,{payment:rowFields(p,paymentFields),receipt:byReceiptPayment.get(p.id)?.[0]??null,sourceMatches:source.map(t=>rowFields(t,transactionFields)).slice(0,10),candidates:candidates.map(t=>rowFields(t,transactionFields))},link?"An existing source-linked transaction matches the payment. Confirm evidence to restore the reference only.":"Verify the original deposit evidence against the ledger. No safe automatic link is available; do not post another receipt.",link);
  }
  cases.sort((a,b)=>a.projectCode.localeCompare(b.projectCode)||a.type.localeCompare(b.type)||a.reference.localeCompare(b.reference));
  return {snapshotAt:new Date().toISOString(),revision:rev.results[0].revision,cases,history,complete:true};

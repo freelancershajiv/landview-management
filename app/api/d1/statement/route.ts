@@ -1,3 +1,4 @@
+import {receiptPages} from "@/lib/receipt-pages";
 import {NextRequest,NextResponse} from "next/server";
 import {requireReader,unavailable,money,verification,printable,readInvoiceProjectHeader,headers} from "@/lib/d1-documents";
 import {documentPage,documentTable,documentTotals} from "@/lib/document-a4";
@@ -17,6 +18,19 @@ export async function GET(request:NextRequest){
   const category=billCategories.find(c=>c.key===kinds[0]);
   const all=kinds[0]==="all";
   const access=await requireReader(request);
+  if(kinds[0]==="receipts"&&!due){
+   if(!code||!/^LV-\d{1,10}$/.test(code)||kinds.length!==1)return unavailable({status:404});
+   const ids=request.nextUrl.searchParams.getAll("receipt");
+   if(!ids.length||ids.length>30||new Set(ids).size!==ids.length||ids.some(id=>! /^[a-f0-9-]{36}$/i.test(id)))return unavailable({status:409});
+   const pages=[];
+   // Sequential batches bound concurrent worker calls and fail the entire pack on any invalid receipt.
+   for(let i=0;i<ids.length;i+=5){
+    const docs=await Promise.all(ids.slice(i,i+5).map(id=>d1("billingDocument",{accessToken:access,payment:{kind:"receipt",id}})));
+    if(docs.some(d=>!d||d.projectCode!==code))return unavailable({status:404});
+    pages.push(...docs.map(receiptPages));
+   }
+   return printable("Payment receipts · "+code,pages.join(""));
+  }
   if(due){
    if(!code||!/^LV-\d{1,10}$/.test(code)||kinds.length)return unavailable({status:404});
    const id=request.nextUrl.searchParams.get("id");

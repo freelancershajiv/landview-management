@@ -44,7 +44,9 @@ test("invoice and receipt tools stay in the selected project",()=>{
   assert.match(project,/BillingDocumentScope\.Provider value=\{\{projectId:data\.project\.code/);
   assert.match(read("components/management-billing.tsx"), /embedded="invoices" fixedProjectId=\{scope\?\.projectId\}/);
   assert.match(invoice,/rows:data\.invoiceCenter\.rows\.filter\(\(r:Row\)=>r\.projectCode===fixedProjectId\)/);
-  assert.match(read("components/billing-invoice-center.tsx"), /receipts\?\.filter\(r=>r\.projectCode===code\)/);
+  const center=read("components/billing-invoice-center.tsx");
+  assert.match(center,/map\.set\(r\.projectCode,\[r\]\)/);
+  assert.match(center,/receiptsByProject\.get\(code\)/);
   assert.match(project,/Verified receipts/);
   assert.match(project,/invoice-center\?q=/);
 });
