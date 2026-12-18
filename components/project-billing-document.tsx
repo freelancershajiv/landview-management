@@ -153,14 +153,11 @@ export function billingPdfTitle(result: SheetInvoices) {
 }
 
 let billingPrintPending = false;
-let previousPrintCleanup: (() => void) | undefined;
 
 export async function printBillingPdf(result: SheetInvoices) {
   if (billingPrintPending) return false;
-  previousPrintCleanup?.();
   billingPrintPending = true;
   let prepared: Awaited<ReturnType<typeof import("@/lib/billing-pdf-v4")["prepareBillingV4"]>> | undefined;
-  let titleObserver: MutationObserver | undefined;
   let cleanup: (() => void) | undefined;
   let launched = false;
   try {
@@ -175,49 +172,29 @@ export async function printBillingPdf(result: SheetInvoices) {
     prepared = await prepareBillingV4(result);
     const previousTitle = document.title;
     const pdfTitle = billingPdfTitle(result);
-    const keepPdfTitle = () => {
-      if (document.title !== pdfTitle) document.title = pdfTitle;
-    };
-    let restored = false;
-    let restoreDelay: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
-    const restoreTitle = () => {
-      if (restored) return;
-      restored = true;
-      titleObserver?.disconnect();
-      prepared?.dispose();
-      window.removeEventListener("beforeprint", keepPdfTitle);
-      window.removeEventListener("afterprint", queueRestore);
-      clearTimeout(restoreDelay);
+    const restore = () => {
       clearTimeout(watchdog);
+      window.removeEventListener("afterprint", restore);
+      prepared?.dispose();
       if (document.title === pdfTitle) document.title = previousTitle;
-      if (previousPrintCleanup === restoreTitle) previousPrintCleanup = undefined;
       billingPrintPending = false;
     };
-    const queueRestore = () => {
-      // Keep the suggested filename briefly, but release the export host and
-      // lock immediately. A new print cleans up this title observer first.
-      prepared?.dispose();
-      billingPrintPending = false;
-      clearTimeout(watchdog);
-      if (!restoreDelay) restoreDelay = setTimeout(restoreTitle, 15000);
-    };
-    cleanup = restoreTitle;
-    previousPrintCleanup = restoreTitle;
-    titleObserver = new MutationObserver(keepPdfTitle);
-    titleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
-    keepPdfTitle();
-    window.addEventListener("beforeprint", keepPdfTitle);
-    window.addEventListener("afterprint", queueRestore, { once: true });
-    watchdog = setTimeout(restoreTitle, 120000);
+    cleanup = restore;
     await new Promise<void>((resolve) => {
       let frame = 0;
       const finish = () => { clearTimeout(timer); cancelAnimationFrame(frame); resolve(); };
       const timer = setTimeout(finish, 100);
       frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
     });
-    if (restored) return false;
-    keepPdfTitle();
+    if (findBillingPrintRoot(result) !== root || root.querySelector("img[data-billing-qr]") !== qrImage) {
+      throw new Error("The invoice changed while preparing the printout. Please try again.");
+    }
+    // Set the suggested filename once. A continuous title observer can fight
+    // browser extensions or the app shell and starve Chrome's event loop.
+    window.addEventListener("afterprint", restore, { once: true });
+    watchdog = setTimeout(restore, 120000);
+    document.title = pdfTitle;
     window.print();
     launched = true;
     return true;
@@ -226,10 +203,11 @@ export async function printBillingPdf(result: SheetInvoices) {
     return false;
   } finally {
     if (!launched) {
-      cleanup?.();
-      titleObserver?.disconnect();
-      prepared?.dispose();
-      billingPrintPending = false;
+      if (cleanup) cleanup();
+      else {
+        prepared?.dispose();
+        billingPrintPending = false;
+      }
     }
   }
 }
