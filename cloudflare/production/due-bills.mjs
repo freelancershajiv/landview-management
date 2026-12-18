@@ -48,22 +48,22 @@ export async function loadDueBill(q,{id,projectId}){
  const row=r.results[0],lines=JSON.parse(row.lines);
  if(!Array.isArray(lines)||!lines.length||lines.length>90||new Set(lines.map(l=>l.billId)).size!==lines.length||lines.some(l=>paisa(l.amount)<=0n))throw Error("Invalid due bill lines.");
  const [payments,allocations]=await q({batch:[
-  {sql:"SELECT p.*,r.receipt_code,r.status AS receipt_status,r.voided_at FROM due_bill_payments d JOIN payments p ON p.id=d.payment_id LEFT JOIN payment_receipts r ON r.payment_id=p.id WHERE d.due_bill_id=? LIMIT 501",params:[row.id]},
-  {sql:"SELECT a.payment_id,a.bill_id,a.project_id,a.allocated_amount FROM due_bill_payments d JOIN payment_invoice_allocations a ON a.payment_id=d.payment_id WHERE d.due_bill_id=? LIMIT 2701",params:[row.id]}
+  {sql:"SELECT d.payment_id AS linked_payment_id,p.*,r.receipt_code,r.status AS receipt_status,r.voided_at,r.project_id AS receipt_project_id,r.payment_code AS receipt_payment_code,r.amount AS receipt_amount,r.allocated_amount AS receipt_allocated_amount,r.unallocated_amount AS receipt_unallocated_amount FROM due_bill_payments d LEFT JOIN payments p ON p.id=d.payment_id LEFT JOIN payment_receipts r ON r.payment_id=p.id WHERE d.due_bill_id=? LIMIT 501",params:[row.id]},
+  {sql:"SELECT a.payment_id,a.bill_id,a.project_id,a.allocated_amount,a.invoice_code AS allocation_invoice_code,i.invoice_code AS linked_invoice_code,i.project_id AS invoice_project_id, i.bill_code AS invoice_bill_code,a.bill_code AS allocation_bill_code FROM due_bill_payments d JOIN payment_invoice_allocations a ON a.payment_id=d.payment_id LEFT JOIN invoices i ON i.id=a.invoice_id WHERE d.due_bill_id=? LIMIT 2701",params:[row.id]}
  ]});
  if(payments.results.length>500||allocations.results.length>2700)throw Error("Due bill history too large.");
  const paidByBill=new Map(),history=[];
  for(const p of payments.results){
-  if(p.project_id!==row.project_id)throw Error("Due bill payment linkage mismatch.");
+  if(!p.id||p.id!==p.linked_payment_id||p.project_id!==row.project_id)throw Error("Due bill payment linkage mismatch.");
   if(!receivablePaymentIsEffective({...p,affects_business_balance:p.affects_business_balance==null?null:!!p.affects_business_balance,is_legacy_manual:!!p.is_legacy_manual}))continue;
   const linked=allocations.results.filter(a=>a.payment_id===p.id);
   const paid=linked.reduce((s,a)=>{
    const amount=paisa(a.allocated_amount);
-   if(a.project_id!==row.project_id||!lines.some(l=>l.billId===a.bill_id)||amount<=0n)throw Error("Due bill allocation mismatch.");
+   if(a.project_id!==row.project_id||a.invoice_project_id!==row.project_id||!a.linked_invoice_code||a.linked_invoice_code!==a.allocation_invoice_code||a.invoice_bill_code!==a.allocation_bill_code||!lines.some(l=>l.billId===a.bill_id&&l.invoiceCode===a.linked_invoice_code)||amount<=0n)throw Error("Due bill allocation mismatch.");
    paidByBill.set(a.bill_id,(paidByBill.get(a.bill_id)||0n)+amount);
    return s+amount;
   },0n);
-  if(paid!==paisa(p.amount)||!p.receipt_code||p.voided_at||String(p.receipt_status).toLowerCase()!=="issued")throw Error("Due bill receipt mismatch.");
+  if(paid!==paisa(p.amount)||!p.receipt_code||p.voided_at||String(p.receipt_status).toLowerCase()!=="issued"||p.receipt_project_id!==row.project_id||p.receipt_payment_code!==p.payment_code||paisa(p.receipt_amount)!==paid||paisa(p.receipt_allocated_amount)!==paid||paisa(p.receipt_unallocated_amount)!==0n)throw Error("Due bill receipt mismatch.");
   history.push({paymentCode:p.payment_code,receiptCode:p.receipt_code,date:p.payment_date,amount:decimal(paid)});
  }
  // Legacy documents retain their issued amount and identity. Recover only display
@@ -115,3 +115,4 @@ export function linkDuePayment(doc,paymentId){
   {sql:"DELETE FROM migration_rehearsal_guard WHERE stage='assert'"}
  ];
 }
+
