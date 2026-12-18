@@ -350,6 +350,7 @@ async function sendFromEmployeeWhatsApp(
   token: string,
   groupInviteCode: string,
   payload: SiteVisitWhatsAppPayload,
+  trustedIdentity?: {active:boolean;phone:string},
 ): Promise<SiteVisitWhatsAppResult> {
   const base = String(process.env.WHATSAPP_BOT_URL || "").trim().replace(/\/+$/, "");
   const employeeId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
@@ -358,7 +359,7 @@ async function sendFromEmployeeWhatsApp(
 
   // Verify both employee identity and the linked WhatsApp mobile number.
   // A linked but different account must never publish another employee's visit.
-  const { active, phone: expectedPhone } = await employeeWhatsAppIdentity(employeeId);
+  const { active, phone: expectedPhone } = trustedIdentity || await employeeWhatsAppIdentity(employeeId);
   if (!active) {
     return { status: "failed", reason: `WhatsApp sender ${employeeId} is not an active registered employee. No message was sent.` };
   }
@@ -392,7 +393,7 @@ async function sendFromEmployeeWhatsApp(
   }
 }
 
-export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPayload): Promise<SiteVisitWhatsAppResult> {
+export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPayload, trustedIdentity?: {active:boolean;phone:string}): Promise<SiteVisitWhatsAppResult> {
   const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
   const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
   if (!token || !groupInviteCode) return { status: "failed", reason: "WhatsApp delivery configuration is incomplete." };
@@ -401,7 +402,7 @@ export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPaylo
   if (!assignedEmployeeId || !requestedSenderId) return { status: "failed", reason: "Site Visit WhatsApp sender identity is missing." };
   if (assignedEmployeeId !== requestedSenderId) return { status: "failed", reason: "Site Visit sender identity mismatch." };
   // Fail closed. Never publish an employee Site Visit via the central Admin Bot.
-  const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
+  const result = trustedIdentity ? await sendFromEmployeeWhatsApp(token, groupInviteCode, payload, trustedIdentity) : await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
   return result;
 }
 

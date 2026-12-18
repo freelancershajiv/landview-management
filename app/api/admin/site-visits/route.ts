@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
-import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
+import { after } from "next/server";
+import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows } from "@/lib/supabase-data";
 import { uploadSiteVisitMediaToR2 } from "@/lib/cloudflare-r2";
@@ -205,8 +205,8 @@ export async function POST(request: NextRequest) {
 
     const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "skipped",
-      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
+      whatsapp_publish_status: "queued",
+      whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
       employee_id: issueEmployee?.id || null,
       visit_date: visitDate,
@@ -237,8 +237,9 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved.length || saved[0].visit_code !== visitCode) throw new Error("Site Visit save could not be confirmed. Refresh the register before retrying.");
-    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
-    const whatsAppPublish = {...groupResult,client};
+    after(wakeSiteVisitQueue);
+    const client={status:"queued",reason:"Saved; client notification will be processed separately."};
+    const whatsAppPublish={status:"queued",reason:"Saved; group notification will be processed separately.",mediaCount:0,client};
 
     return ok({
       Visit_ID: visitCode,

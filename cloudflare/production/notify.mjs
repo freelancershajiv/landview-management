@@ -311,6 +311,8 @@ export default {
   },
   async scheduled(event,env,ctx){
     await recover(env.DB);
-    if(await first(env.DB,"SELECT 1 FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1"))ctx.waitUntil(wake().catch(()=>{}));
+    const legacy=await first(env.DB,"SELECT 1 FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1");
+    const visits=await first(env.DB,"SELECT 1 FROM site_visit_delivery_jobs WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1").catch(()=>null);
+    if(legacy||visits)ctx.waitUntil(wake().catch(()=>{}));
   }
 };

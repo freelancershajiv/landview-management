@@ -66,5 +66,32 @@ test("client site visit notification checks original consent and avoids historic
  assert.equal(recipientFor({...p,whatsapp_checked_phone:"8801800000000"},{created_at:CLIENT_CUTOVER}),"");
  assert.equal(recipientFor({...p,whatsapp_number_checked_at:"2026-12-17T00:00:00Z"},{created_at:CLIENT_CUTOVER}),"");
  const source=fs.readFileSync("cloudflare/production/site-visit-client-delivery.mjs","utf8");assert.match(source,/prior\?\.status==="sent"/);assert.match(source,/wa_site_visit_client\.status='failed'/);assert.match(source,/Date\.parse\(CLIENT_CUTOVER\)/);
- assert.match(fs.readFileSync("app/api/admin/site-visits/route.ts","utf8"),/Promise\.all\(\[deliverSavedSiteVisit\(visitCode\),deliverClientSiteVisit\(visitCode\)\]\)/);
+ assert.match(fs.readFileSync("app/api/admin/site-visits/route.ts","utf8"),/after\(wakeSiteVisitQueue\)/);
+});
+
+test("durable queue is created atomically only for new marked site visits",async()=>{
+ const migration=fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8");
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE site_visits(visit_code TEXT PRIMARY KEY, whatsapp_publish_status TEXT, whatsapp_publish_reason TEXT)");
+ db.exec("INSERT INTO site_visits VALUES('old','sent',NULL)");
+ db.exec(migration);
+ db.exec("INSERT INTO site_visits VALUES('new','queued','D1 delivery queue v1')");
+ db.exec("INSERT INTO site_visits VALUES('manual','skipped',NULL)");
+ assert.deepEqual(db.prepare("SELECT visit_code,destination,status FROM site_visit_delivery_jobs ORDER BY destination").all().map(r=>[r.visit_code,r.destination,r.status]),[["new","client","pending"],["new","group","pending"]]);
+ db.exec("BEGIN; INSERT INTO site_visits VALUES('rollback','queued','D1 delivery queue v1'); ROLLBACK;");
+ assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,2);
+ db.close();
+ const {liveRoute}=await import("../lib/d1-routing.mjs");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","POST",true),"pass");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","GET",true),"block");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","POST",false),"block");
+ const worker=fs.readFileSync("cloudflare/production/management.mjs","utf8");
+ assert.match(worker,/landview-site-visit-queue\/v1/);
+ for(const p of ["app/api/site-visits/route.ts","app/api/admin/site-visits/route.ts"]){
+ const code=fs.readFileSync(p,"utf8");
+ assert.match(code,/whatsapp_publish_status: "queued"/);
+ assert.match(code,/after\(wakeSiteVisitQueue\)/);
+ assert.doesNotMatch(code,/await Promise\.all\(\[deliverSavedSiteVisit/);
+ }
 });

@@ -934,7 +934,6 @@ app.use(async (req, res) => {
 let employeeDrainRunning = false
 let employeeDrainWakePending = false
 async function drainEmployeeQueue(fallback = false) {
-  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return pollVisits()
   if (sendingPaused() || shuttingDown) return
   if (employeeDrainRunning) { if (!fallback) employeeDrainWakePending = true; return }
   employeeDrainRunning = true
@@ -951,6 +950,11 @@ startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
   logger.info({ port: PORT, legacyPort: LEGACY_PORT, adminEmployeeId: ADMIN_EMPLOYEE_ID, financeEmployeeId: FINANCE_EMPLOYEE_ID }, 'LAND VIEW WhatsApp gateway listening')
   pollVisits()
+  if(process.env.LANDVIEW_WHATSAPP_D1_KEY){
+    const drainSavedVisits=()=>void drainEmployeeQueue(true)
+    drainSavedVisits()
+    setInterval(drainSavedVisits,30000).unref()
+  }
   if (FINANCE_EMPLOYEE_ID !== ADMIN_EMPLOYEE_ID) {
     const financeSession = employeeSessionFor(FINANCE_EMPLOYEE_ID)
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))
