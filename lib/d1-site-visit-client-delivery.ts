@@ -2,6 +2,35 @@ import "server-only";
 import { managementData } from "@/lib/d1-management";
 import { formatClientSiteVisitMessage, type ClientSiteVisitResult } from "@/lib/whatsapp-site-visits";
 import { originalPhotos } from "@/lib/site-visit-whatsapp-media";
+
+// Only poll a read-only endpoint. A timeout after a send may mean WhatsApp
+// accepted the photo, so never retry the POST on an ambiguous response.
+async function waitForClientSender(base:string, token:string):Promise<void> {
+ const deadline=Date.now()+75_000;
+ let delay=1500;
+ while(Date.now()<deadline){
+   try{
+     const response=await fetch(base+"/client/health",{
+       method:"GET",headers:{"x-land-view-bot-token":token},cache:"no-store",
+       redirect:"error",signal:AbortSignal.timeout(Math.max(1,Math.min(10000,deadline-Date.now())))
+     });
+     if(response.ok){
+       const state=await response.json();
+       if(state?.ok===true && state.connection==="open" && state.paired===true &&
+          state.ownershipActive===true && state.sendingPaused===false)return;
+       if(state?.sendingPaused===true || ["pairing","logged_out"].includes(state?.connection))break;
+     }else if([401,403,423].includes(response.status))break;
+   }catch{
+     // A sleeping instance may time out before it serves the first check.
+   }
+   const remaining=deadline-Date.now();
+   if(remaining<=0)break;
+   await new Promise(resolve=>setTimeout(resolve,Math.min(delay,remaining)));
+   delay=Math.min(5000,delay*2);
+ }
+ throw Error("Client WhatsApp sender unavailable. Nothing sent. Check the connection and retry client only.");
+}
+
 export async function deliverClientSiteVisit(visitId:string):Promise<ClientSiteVisitResult>{
  const base=String(process.env.WHATSAPP_BOT_URL||"").trim().replace(/\/+$/,""),token=String(process.env.WHATSAPP_BOT_API_TOKEN||"").trim();
  if(!base||!token)return {status:"failed",reason:"Client WhatsApp configuration unavailable."};
@@ -15,6 +44,7 @@ export async function deliverClientSiteVisit(visitId:string):Promise<ClientSiteV
    if(typeof visit.media_items==="string")visit.media_items=JSON.parse(visit.media_items);
    const photos=await originalPhotos(visit);
    const message=formatClientSiteVisitMessage({visitId,projectId:project.project_code,projectName:project.project_name||project.client_name_snapshot,visitDate:visit.visit_date,purpose:visit.visit_purpose||visit.purpose,problemDetails:visit.observations,actionRequired:visit.action_required});
+   await waitForClientSender(base,token);
    const allowed=await managementData("siteVisitClientCheck",{visitId,lease});
    if(!allowed?.allowed)throw Error("Client consent or verified recipient changed. Nothing sent.");
    started=true;
