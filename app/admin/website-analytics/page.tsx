@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requirePortalSession } from "@/lib/server-auth";
-import { visitorAnalytics, type VisitorReport, type ReportRow } from "@/lib/visitor-analytics-server";
+import { visitorAnalytics, VisitorAnalyticsError, type VisitorReport, type ReportRow } from "@/lib/visitor-analytics-server";
 export const dynamic="force-dynamic";
 const label:Record<string,string>={page_view:"Page views",phone:"Phone clicks",email:"Email clicks",whatsapp:"WhatsApp clicks",scroll50:"50% scroll",scroll90:"90% scroll",engaged30:"30-second engagement"};
 function Breakdown({title,rows}:{title:string;rows:ReportRow[]}){
@@ -12,12 +12,13 @@ export default async function WebsiteAnalytics({searchParams}:{searchParams:Prom
  const detailed=role==="admin";
  const requested=Number((await searchParams).days);const days=[1,7,30,90].includes(requested)?requested:7;
  let report:VisitorReport|null=null;
- try{report=await visitorAnalytics<VisitorReport>("report",{days,detail:detailed});}catch{}
+ let connectionCode="unknown";
+ try{report=await visitorAnalytics<VisitorReport>("report",{days,detail:detailed});}catch(error){connectionCode=error instanceof VisitorAnalyticsError?error.code:"unexpected-error";console.warn("[visitor-analytics] report unavailable:",connectionCode);}
  const count=(name:string)=>report?.events.find(r=>r.label===name)?.total||0;
  return <main style={{padding:"clamp(12px,3vw,28px)",display:"grid",gap:16}}>
  <header><h1>Visitor Analytics 2.0</h1><p>Public website engagement · Bangladesh time · consent-based collection</p><Link href="/admin/website-leads">Website Leads</Link></header>
  <nav aria-label="Reporting period" style={{display:"flex",flexWrap:"wrap",gap:12}}>{[1,7,30,90].map(n=><Link key={n} aria-current={n===days?"page":undefined} href={"/admin/website-analytics?days="+n} style={{fontWeight:n===days?700:400}}>{n===1?"Today":n+" days"}</Link>)}</nav>
- {!report?<section role="status" style={{border:"1px solid currentColor",borderRadius:12,padding:16}}><h2>Analytics connection unavailable</h2><p>Collection is not verified. No zero-value metrics are shown until the independent analytics service responds.</p></section>:<>
+ {!report?<section role="status" style={{border:"1px solid currentColor",borderRadius:12,padding:16}}><h2>Analytics connection unavailable</h2><p>Collection is not verified. No zero-value metrics are shown until the independent analytics service responds.</p>{detailed&&<p>Connection status: {connectionCode}</p>}<form method="get"><input type="hidden" name="days" value={days}/><button type="submit" style={{padding:"8px 16px",border:"1px solid currentColor",borderRadius:8}}>Retry connection</button></form></section>:<>
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12}}>{[["Page views",count("page_view")],["Contact clicks",count("phone")+count("email")+count("whatsapp")],["30-second engagement",count("engaged30")],["90% scroll",count("scroll90")]].map(([name,value])=><section key={name} style={{border:"1px solid currentColor",borderRadius:12,padding:16}}><p>{name}</p><strong style={{fontSize:"1.8rem"}}>{Number(value).toLocaleString("en-BD")}</strong></section>)}</div>
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))",gap:12}}><Breakdown title="Daily page views" rows={report.days}/><Breakdown title="Popular pages" rows={report.pages}/><Breakdown title="Countries (approximate)" rows={report.countries}/><Breakdown title="Device categories" rows={report.devices}/><Breakdown title="Traffic sources" rows={report.sources}/><Breakdown title="Engagement events" rows={report.events}/></div>
  {detailed&&<section style={{display:"grid",gap:16}}>
