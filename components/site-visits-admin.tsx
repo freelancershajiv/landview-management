@@ -1,5 +1,6 @@
 "use client";
 
+import { recoverable } from "@/lib/site-visit-recovery";
 import LinkedWorkAction from "@/components/linked-work-action";
 
 
@@ -30,6 +31,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
   const [deliveryFilter,setDeliveryFilter]=useState("all");
   const [view,setView]=useState({full:false,page:1});
   const viewRef=useRef(view);
+  const recovered=useRef(new Set<string>());
   const loadGeneration=useRef(0);
   const revisionRef=useRef("");
   const [hasMore,setHasMore]=useState(false);
@@ -67,6 +69,31 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     }catch(e:any){if(generation===loadGeneration.current)setError(e?.message||"Could not load Site Visits.");}
     finally{if(generation===loadGeneration.current)setLoading(false);}
   }, []);
+  // Resume only marked pre-send timeouts after a process restart. D1 is
+  // authoritative and the POST handler checks eligibility and claims again.
+  useEffect(()=>{
+    if(!canRetry || loading || retryingId || deletingId || recovered.current.size>=3)return;
+    const timer=setTimeout(()=>{
+      for(const visit of visits){
+        const visitId=String(visit.Visit_ID||"");
+        if(!visitId || recovered.current.has(visitId))continue;
+        const group=recoverable(visit.Created_At,visit.WhatsApp_Publish_Status,visit.WhatsApp_Publish_Reason,Number(visit.WhatsApp_Attempt_Count),"group");
+        const client=recoverable(visit.Created_At,visit.WhatsApp_Client_Status,visit.WhatsApp_Client_Reason,Number(visit.WhatsApp_Client_Attempts),"client");
+        if(!group && !client)continue;
+        recovered.current.add(visitId);
+        setRetryingId(visitId);
+        const destination=group?(client?"both":"group"):"client";
+        void fetch("/api/admin/site-visits/retry-whatsapp",{
+          method:"POST",credentials:"same-origin",cache:"no-store",
+          headers:{"Content-Type":"application/json"},body:JSON.stringify({visitId,destination,recovery:true})
+        }).then(response=>{if(!response.ok)throw Error();})
+          .catch(()=>setNotice("Automatic retry could not be confirmed. Check the refreshed delivery status."))
+          .finally(async()=>{revisionRef.current="";await load();setRetryingId("");});
+        break;
+      }
+    },1500);
+    return ()=>clearTimeout(timer);
+  },[canRetry,loading,retryingId,deletingId,visits,load]);
   useEffect(() => {
     void load();
     return ()=>{++loadGeneration.current;};

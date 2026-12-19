@@ -1,3 +1,4 @@
+import { groupWait } from "@/lib/site-visit-recovery";
 import { employeeWhatsAppIdentity, normalizeWhatsAppPhone } from "@/lib/employee-whatsapp-identity";
 import { normalizeProjectCode, selectRows, updateRows } from "@/lib/supabase-data";
 
@@ -33,6 +34,7 @@ export type SiteVisitWhatsAppPayload = {
   problemPhotoBase64?: string;
   problemPhotoMimeType?: string;
   mediaItems?: SiteVisitWhatsAppMedia[];
+  recovery?: boolean;
 };
 
 export type SiteVisitWhatsAppResult = {
@@ -300,9 +302,12 @@ async function waitForEmployeeWhatsApp(
         method: "GET",
         headers: { "x-land-view-bot-token": token },
         cache: "no-store",
-        signal: AbortSignal.timeout(Math.max(1_500, Math.min(10_000, remaining))),
+        signal: AbortSignal.timeout(Math.max(1_500, Math.min(60_000, remaining))),
       });
       const json = await response.json().catch(() => null) as any;
+      if ([401,403,423].includes(response.status) || json?.sendingPaused===true) {
+        return { ready:false, reason:"Sender access unavailable or paused." };
+      }
       lastState = text(json?.connection, 80);
       lastError = text(json?.error || json?.lastError, 500);
 
@@ -368,6 +373,8 @@ async function sendFromEmployeeWhatsApp(
 
   const readiness = await waitForEmployeeWhatsApp(base, token, employeeId, expectedPhone);
   if (!readiness.ready) {
+    if (readiness.reason?.startsWith("Employee WhatsApp did not become ready in time"))
+      return {status:"failed",reason:groupWait};
     return { status: "failed", reason: `Site Visit was not sent: ${employeeId} WhatsApp is unavailable or unverified. ${readiness.reason || ""} Reconnect ${employeeId} and use Retry WhatsApp; the Admin account will not substitute.` };
   }
 
@@ -378,14 +385,14 @@ async function sendFromEmployeeWhatsApp(
       method: "POST", headers: { "Content-Type": "application/json", "x-land-view-bot-token": token },
       body: JSON.stringify({ employeeId, expectedPhone, groupInviteCode, message, media,
         idempotencyKey: `site-visit:${text(payload.visitId, 120)}:${employeeId}` }),
-      cache: "no-store", signal: AbortSignal.timeout(180_000),
+      cache: "no-store", signal: AbortSignal.timeout(payload.recovery ? 70_000 : 180_000),
     });
     const json = await response.json().catch(() => null) as any;
     if (response.ok && json?.ok && json?.messageId && Number(json.mediaCount) === media.length) {
       return { status: "sent", messageId: text(json.messageId, 240), mediaCount: media.length };
     }
     const reason = text(json?.error || `Employee WhatsApp service returned HTTP ${response.status}.`, 500);
-    if (json?.deliveryUncertain !== true && [409,423].includes(response.status)) return { status: "failed", reason };
+    if (json?.deliveryUncertain === false && [409,423].includes(response.status)) return { status: "failed", reason: reason===groupWait ? "Provider declined the message." : reason };
     return { status: "review", reason: "Delivery outcome uncertain; verify WhatsApp before any resend. " + reason };
   } catch (error: any) {
     return { status: "review", reason: "Delivery outcome uncertain; verify WhatsApp before any resend. " + text(error?.message, 500) };

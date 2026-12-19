@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { groupWait, clientWait } from "@/lib/site-visit-recovery";
 import { NextRequest, NextResponse } from "next/server";
 import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
 import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
@@ -213,6 +215,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
         WhatsApp_Client_Status: !clientDelivery && Date.parse(row.created_at||"") < Date.parse("2026-12-16T06:46:57.288Z") ? "unverified" : clientSiteVisitDeliveryStatus(project, clientDelivery),
         WhatsApp_Client_Reason: clientDelivery?.last_error || row.whatsapp_client_queue_error || "",
+        WhatsApp_Client_Attempts: Number(clientDelivery?.attempt_count || 0),
         WhatsApp_Client_Sent_At: clientDelivery?.sent_at || "",
         WhatsApp_Last_Attempt_At: row.whatsapp_last_attempt_at || "",
         WhatsApp_Sent_At: row.whatsapp_sent_at || "",
@@ -286,6 +289,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return deny("Invalid request origin.", 403);
   try {
+    const startedAt=Date.now();
     const user = await requireLocalSession(request) as Row | null;
     if (!user) return deny("Session expired.", 401);
     if (roleOf(user) !== "employee") return deny("Only Employees can create Site Visits.", 403);
@@ -427,6 +431,19 @@ export async function POST(request: NextRequest) {
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
     const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
     const whatsAppPublish = {...groupResult,client};
+    // Reclaim through D1 after the response. Never retain a session in storage.
+    const retryGroup=groupResult.status==="failed" && groupResult.reason===groupWait;
+    const retryClient=client.status==="failed" && client.reason===clientWait;
+    if(process.env.VERCEL_ENV==="production" && (retryGroup || retryClient)){
+      after(async()=>{
+        if(Date.now()-startedAt>100_000)return;
+        await new Promise(resolve=>setTimeout(resolve,5000));
+        await Promise.all([
+          retryGroup ? deliverSavedSiteVisit(visitCode,true) : undefined,
+          retryClient ? deliverClientSiteVisit(visitCode,true) : undefined
+        ]);
+      });
+    }
 
     return ok({
       Visit_ID: visitCode,

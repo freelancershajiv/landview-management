@@ -1,3 +1,4 @@
+import { clientWait } from "@/lib/site-visit-recovery";
 import "server-only";
 import { managementData } from "@/lib/d1-management";
 import { formatClientSiteVisitMessage, type ClientSiteVisitResult } from "@/lib/whatsapp-site-visits";
@@ -8,18 +9,19 @@ import { originalPhotos } from "@/lib/site-visit-whatsapp-media";
 async function waitForClientSender(base:string, token:string):Promise<void> {
  const deadline=Date.now()+75_000;
  let delay=1500;
+ let blocked=false;
  while(Date.now()<deadline){
    try{
      const response=await fetch(base+"/client/health",{
        method:"GET",headers:{"x-land-view-bot-token":token},cache:"no-store",
-       redirect:"error",signal:AbortSignal.timeout(Math.max(1,Math.min(10000,deadline-Date.now())))
+       redirect:"error",signal:AbortSignal.timeout(Math.max(1,Math.min(60000,deadline-Date.now())))
      });
      if(response.ok){
        const state=await response.json();
        if(state?.ok===true && state.connection==="open" && state.paired===true &&
           state.ownershipActive===true && state.sendingPaused===false)return;
-       if(state?.sendingPaused===true || ["pairing","logged_out"].includes(state?.connection))break;
-     }else if([401,403,423].includes(response.status))break;
+       if(state?.sendingPaused===true || ["pairing","logged_out"].includes(state?.connection)){blocked=true;break;}
+     }else if([401,403,423].includes(response.status)){blocked=true;break;}
    }catch{
      // A sleeping instance may time out before it serves the first check.
    }
@@ -28,10 +30,11 @@ async function waitForClientSender(base:string, token:string):Promise<void> {
    await new Promise(resolve=>setTimeout(resolve,Math.min(delay,remaining)));
    delay=Math.min(5000,delay*2);
  }
+ if(!blocked)throw Error(clientWait);
  throw Error("Client WhatsApp sender unavailable. Nothing sent. Check the connection and retry client only.");
 }
 
-export async function deliverClientSiteVisit(visitId:string):Promise<ClientSiteVisitResult>{
+export async function deliverClientSiteVisit(visitId:string,recovery=false):Promise<ClientSiteVisitResult>{
  const base=String(process.env.WHATSAPP_BOT_URL||"").trim().replace(/\/+$/,""),token=String(process.env.WHATSAPP_BOT_API_TOKEN||"").trim();
  if(!base||!token)return {status:"failed",reason:"Client WhatsApp configuration unavailable."};
  let claim:any;
@@ -48,7 +51,7 @@ export async function deliverClientSiteVisit(visitId:string):Promise<ClientSiteV
    const allowed=await managementData("siteVisitClientCheck",{visitId,lease});
    if(!allowed?.allowed)throw Error("Client consent or verified recipient changed. Nothing sent.");
    started=true;
-   const response=await fetch(base+"/client/send-site-visit",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({recipient,expectedPhone,message,media:photos,idempotencyKey:"client-site-visit:"+visitId}),cache:"no-store",signal:AbortSignal.timeout(150000)});
+   const response=await fetch(base+"/client/send-site-visit",{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify({recipient,expectedPhone,message,media:photos,idempotencyKey:"client-site-visit:"+visitId}),cache:"no-store",signal:AbortSignal.timeout(recovery?70000:150000)});
    const result=await response.json().catch(()=>null);
    if(response.ok&&result?.ok&&result.messageId&&Number(result.mediaCount)===photos.length){status="sent";messageId=String(result.messageId);mediaCount=photos.length;}
    else if(result?.deliveryUncertain===false&&[409,423].includes(response.status)){status="failed";reason="Client WhatsApp connection or registration unavailable.";}

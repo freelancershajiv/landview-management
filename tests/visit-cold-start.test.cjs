@@ -10,7 +10,7 @@ const script=require('node:module').stripTypeScriptTypes?.(body) ??
 async function simulate({readyAt=3,consent=true,uncertain=false,claim='claimed'}={}){
  let clock=0,checks=0,sends=0,stored;
  const events=[];
- const context={
+ const context={clientWait:'client timeout',
   process:{env:{WHATSAPP_BOT_URL:'https://mock.invalid',WHATSAPP_BOT_API_TOKEN:'test'}},
   Date:{now:()=>clock},AbortSignal,setTimeout(fn,ms){clock+=ms;fn()},
   originalPhotos:async()=>['photo'],formatClientSiteVisitMessage:()=>'visit',
@@ -40,7 +40,7 @@ test('cold start waits for ownership then refreshes consent before one send',asy
 });
 test('unavailable sender remains retryable without posting',async()=>{
  const r=await simulate({readyAt:Infinity});
- assert.equal(r.sends,0);assert.equal(r.clock,75000);assert.equal(r.stored.status,'failed');
+ assert.equal(r.sends,0);assert.equal(r.clock,75000);assert.equal(r.stored.reason,"client timeout");assert.equal(r.stored.status,'failed');
 });
 test('revoked consent blocks a warmed sender',async()=>{
  const r=await simulate({consent:false});assert.equal(r.sends,0);assert.equal(r.stored.status,'failed');
@@ -52,4 +52,19 @@ test('sent or held client records bypass network calls',async()=>{
  for(const claim of ['sent','review']){
   const r=await simulate({claim});assert.equal(r.checks+r.sends,0);assert.equal(r.result.status,claim);
  }
+});
+
+test('persisted recovery is time limited, bounded and destination-specific',()=>{
+ const policy=fs.readFileSync('lib/site-visit-recovery.ts','utf8').replaceAll('export ','');
+ const js=require('node:module').stripTypeScriptTypes?.(policy) ??
+   require('typescript').transpile(policy,{target:require('typescript').ScriptTarget.ES2022});
+ const {recoverable,groupWait,clientWait}=vm.runInNewContext(js+'\n;({recoverable,groupWait,clientWait})');
+ const now=Date.now();
+ const check=(status,reason,count,dest,age=300000)=>recoverable(new Date(now-age).toISOString(),status,reason,count,dest,now);
+ assert.ok(check('failed',groupWait,1,'group'));
+ assert.ok(check('failed',clientWait,2,'client'));
+ for(const status of ['review','sent','sending','skipped'])assert.ok(!check(status,groupWait,1,'group'));
+ for(const reason of [clientWait,'other',undefined])assert.ok(!check('failed',reason,1,'group'));
+ for(const count of [0,3,4])assert.ok(!check('failed',groupWait,count,'group'));
+ for(const age of [-1,100,21600000])assert.ok(!check('failed',clientWait,1,'client',age));
 });
