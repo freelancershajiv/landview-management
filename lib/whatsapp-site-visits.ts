@@ -289,7 +289,7 @@ async function waitForEmployeeWhatsApp(
 ): Promise<{ ready: boolean; reason?: string }> {
   // Allow this employee's linked device to reconnect. If unavailable, fail
   // closed and keep the Site Visit retryable; never substitute the Admin account.
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + 75_000;
   let lastState = "";
   let lastError = "";
 
@@ -333,8 +333,8 @@ async function waitForEmployeeWhatsApp(
       lastError = text(error?.message || "WhatsApp service is waking up.", 500);
     }
 
-    if (Date.now() + 1_000 >= deadline) break;
-    await sleep(1_000);
+    if (Date.now() + 2_500 >= deadline) break;
+    await sleep(2_500);
   }
 
   const detail = [lastState ? `state: ${lastState}` : "", lastError].filter(Boolean).join(" · ");

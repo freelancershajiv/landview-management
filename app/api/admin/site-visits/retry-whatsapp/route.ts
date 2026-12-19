@@ -17,8 +17,10 @@ export async function POST(request:NextRequest){
  if(!["group","client","both"].includes(body.destination))return reply({success:false,error:"Invalid destination."},400);
  const visitId=String(body.visitId||"").trim().slice(0,120);
  if(!visitId)return reply({success:false,error:"Site Visit ID required."},400);
- const result=body.destination==="client"?{}:await deliverSavedSiteVisit(visitId);
- const client=body.destination==="group"?undefined:await deliverClientSiteVisit(visitId);
+ const [result,client]=await Promise.all([
+   body.destination==="client"?{}:deliverSavedSiteVisit(visitId),
+   body.destination==="group"?undefined:deliverClientSiteVisit(visitId)
+ ]);
  const [visit]=await selectRows("site_visits",{filters:{visit_code:visitId},limit:1});
  const [employee]=visit?.employee_id?await selectRows("employees",{filters:{id:visit.employee_id},limit:1}):[];
  return reply({success:true,data:{...result,client,senderEmployeeId:employee?.employee_code||""}});
