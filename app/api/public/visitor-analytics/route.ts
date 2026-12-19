@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eventNames, publicHosts, safePath, sourceNames } from "@/lib/visitor-analytics-shared";
 import { deviceInfo, maskVisitorIp, safeGeo } from "@/lib/visitor-analytics-metadata";
-import { visitorAnalytics } from "@/lib/visitor-analytics-server";
+import { visitorAnalytics, VisitorAnalyticsError } from "@/lib/visitor-analytics-server";
 export const runtime = "nodejs";
 const reply=(status:number)=>new NextResponse(null,{status,headers:{"cache-control":"no-store"}});
 export async function POST(request:NextRequest){
@@ -34,8 +34,8 @@ export async function POST(request:NextRequest){
   });
  }else await visitorAnalytics("record",{path,event:b.event,source:b.source,device,country});
  return reply(204);
- }catch{
-  console.warn("[visitor-analytics] Event delivery failed");
+ }catch(error){
+  console.warn("[visitor-analytics] Event delivery failed",error instanceof VisitorAnalyticsError?error.code:"unexpected-error");
   return reply(503);
  }
 }
