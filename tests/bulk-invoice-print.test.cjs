@@ -103,6 +103,10 @@ test("Due Bill uses master references and source quantity/rate without charging 
  const d={id:"59d4a050-1153-4600-8605-55ded55cfc32",reference:"INV-LV-178-DUE",projectCode:"LV-178",issuedAt:"2026-12-17T00:00:00Z",current:true,superseded:false,amount:"2000.00",paid:"500.00",remaining:"1500.00",lines:[line],payments:[]};
  const html=duePages(d,{});
  assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Discount BDT 500.00/);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
+ const legacy=duePages({...d,lines:[{...line,legacyDetails:true}]},{});
+ for(const output of [html,legacy]){assert.doesNotMatch(output,/lv-doc-note/);assert.doesNotMatch(output,/Only payments specifically allocated|Quantity, rate and discount describe|For earlier Due Bills/);}
+ const historical=duePages({...d,superseded:true,current:false,lines:[{...line,legacyDetails:true}]},{});
+ assert.match(historical,/This document is historical/);assert.doesNotMatch(historical,/Quantity, rate and discount describe|For earlier Due Bills/);
  const engineering=duePages({...d,lines:[{...line,category:"Engineering Bill"}]},{});
  assert.match(engineering,/INV-LV-178-ENG/);assert.doesNotMatch(engineering,/<th[^>]*>Rate<\/th>/);
  assert.equal(categories.masterInvoiceNumber("LV-178","Supervision Bill"),"INV-LV-178-SUP");
