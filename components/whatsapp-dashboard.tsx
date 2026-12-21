@@ -6,7 +6,8 @@ type View="overview"|"accounts"|"delivery"|"inbox"|"groups"|"rules"|"templates"|
 type Row={id:string;kind:string;module:string;event:string;project_code:string;reference:string;amount:string|null;status:string;attempts:number;note:string|null;provider:string|null;created:number;changed:number;next_try:number;sender:string;target:string|null};
 type Health={sender:string;connected:number;verified:number;sending:number;seen:number;group_ok:number|null};
 type Count={module:string;kind:string;status:string;n:number};
-type Overview={controls:{enabled:number;scheduled_reminders:number};health:Health[];counts:Count[];sentToday:number;history:{day:string;status:string;n:number}[];employees:{employee_code:string}[];generatedAt:number};
+type AccountCheck={sender:string;state:string;seen:number;last_connected:number|null};
+type Overview={accounts?:AccountCheck[];controls:{enabled:number;scheduled_reminders:number};health:Health[];counts:Count[];sentToday:number;history:{day:string;status:string;n:number}[];employees:{employee_code:string}[];generatedAt:number};
 type Group={installed:boolean;revision:number;legacy:boolean;visits:boolean;billing:boolean;code:string;name:string;group:string;groupEnabled:boolean;clientEnabled:boolean;clientVerified:boolean};
 type Detail={id:string;status:string;body:string|null;target:string|null;exact:boolean;provider:string|null;note:string|null;reference:string;attempts:number};
 type Audit={id:number;actor:string;action:string;reference:string;created:number};
@@ -23,6 +24,21 @@ const href=(v:View)=>v==="overview"?"/admin/whatsapp":"/admin/whatsapp/"+v;
 async function api<T>(action:string,fields:Record<string,unknown>={}):Promise<T>{
  const r=await fetch("/api/d1",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify({action:"whatsapp",payment:{action,...fields}}),signal:AbortSignal.timeout(30000)});
  const j=await r.json().catch(()=>null);if(!r.ok||!j?.success)throw Error(j?.error||"Live WhatsApp data unavailable.");return j.data;
+}
+function accountStates(data?:Overview){
+ const checks=new Map((data?.accounts||[]).map(a=>[a.sender,a]));
+ return (data?.employees||[]).map(({employee_code:sender})=>{
+   const a=checks.get(sender),h=data?.health.find(v=>v.sender===sender);
+   const live=h&&h.seen>(a?.seen||0)&&Date.now()/1000-h.seen<120;
+   if(live&&h.connected)return {sender,state:h.verified?"connected":"mismatch",seen:h.seen};
+   if(live&&a?.state==="connected")return {sender,state:"disconnected",seen:h.seen};
+   return {sender,state:a&&Date.now()/1000-a.seen<390?a.state:"unknown",seen:a?.seen||0};
+ });
+}
+function AccountBadge({state}:{state:string}){
+ const label:Record<string,string>={connected:"Connected",reconnecting:"Reconnecting",disconnected:"Disconnected",never_connected:"Never connected",mismatch:"Phone mismatch",unknown:"Status unavailable"};
+ const tone=state==="connected"?"connected":state==="reconnecting"?"pending":state==="disconnected"||state==="mismatch"?"failed":"unknown";
+ return <span className={"we-state we-"+tone}>{label[state]||label.unknown}</span>;
 }
 function State({value}:{value:string}){return <span className={"we-state we-"+value}>{human(value)}</span>}
 function empty(message:string){return <p className="we-empty">{message}</p>}
@@ -46,7 +62,15 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
  useEffect(()=>{void refresh()},[refresh]);
  const inspect=async(row:Row)=>{setError("");try{setDetail(await api<Detail>("erpDetail",{id:row.id}))}catch(e){setError(e instanceof Error?e.message:"Message unavailable")}};
  const count=(...statuses:string[])=>overview?.counts.filter(x=>statuses.includes(x.status)).reduce((n,x)=>n+x.n,0)??0;
- const connected=overview?.health.filter(h=>h.connected&&h.verified&&h.seen>=Date.now()/1000-120).length??0;
+ useEffect(()=>{
+   if(!["accounts","overview","diagnostics"].includes(view))return;
+   const check=()=>{if(!document.hidden)void refresh()};
+   const timer=setInterval(check,60000);
+   document.addEventListener("visibilitychange",check);
+   return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",check)};
+ },[refresh,view]);
+ const accounts=accountStates(overview);
+ const connected=accounts.filter(a=>a.state==="connected").length;
  const exportCsv=()=>{const fields=["id","project_code","module","event","sender","status","attempts","amount","reference","provider","note"] as const;const safe=(v:unknown)=>'"'+String(v??"").replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"';const blob=new Blob([[fields.join(","),...items.map(r=>fields.map(k=>safe(r[k])).join(","))].join("\r\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="landview-whatsapp-page-"+(page+1)+".csv";a.click();URL.revokeObjectURL(url)};
  const queueTable=<div className="we-scroll"><table><thead><tr>{["Project / event","Sender","Status","Attempts","Created","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{items.map(r=><tr key={r.id}><td><strong>{r.project_code||"—"} · {human(r.event)}</strong><small>{modules[r.module]||r.module} {r.amount?" · ৳"+Number(r.amount).toLocaleString("en-US",{minimumFractionDigits:2}):""}</small></td><td>{r.sender}</td><td><State value={r.status}/></td><td>{r.attempts}</td><td>{date(r.created)}</td><td><button onClick={()=>void inspect(r)}>View</button></td></tr>)}</tbody></table>{!items.length&&empty(busy?"Loading records…":"No matching records in this page.")}</div>;
  return <main className="we-shell">
@@ -54,15 +78,15 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
   <div className="we-main"><header className="we-header"><div><button className="we-menu" onClick={()=>setMobile(v=>!v)} aria-label="Toggle navigation">☰</button><small>COMMUNICATIONS / WHATSAPP ERP</small><h1>{sections.flatMap(x=>x[1]).find(x=>x[0]===view)?.[1]}</h1><p>{descriptions[view]}</p></div><div className="we-actions"><State value={!overview?"unverified":overview.controls.enabled?"enabled":"paused"}/><button disabled={busy} onClick={()=>void refresh()}>↻ Refresh</button></div></header>
   {error&&<div className="we-alert" role="alert">{error}</div>}
   {!overview&&busy&&empty("Loading live Cloudflare D1 data…")}
-  {view==="overview"&&<><div className="we-kpis">{[["Verified online",connected,"accounts"],["Sent today",overview?.sentToday??0,"delivery"],["In queue",count("pending","reserved","sending"),"delivery"],["Needs attention",count("failed","review"),"delivery"],["Suppressed",count("suppressed"),"logs"]].map(([label,n,v])=><Link href={href(v as View)} key={label} className="we-card"><small>{label}</small><strong>{overview?format(Number(n)):"—"}</strong><span>Open section →</span></Link>)}</div><section className="we-panel"><h2>Delivery breakdown</h2><p>Provider sent status does not mean the recipient received or read the message.</p><div className="we-scroll"><table><thead><tr><th>Module</th><th>Queued</th><th>Sent</th><th>Failed / review</th><th>Suppressed</th></tr></thead><tbody>{Object.entries(modules).map(([id,name])=>{const c=(...s:string[])=>overview?.counts.filter(r=>r.module===id&&s.includes(r.status)).reduce((n,r)=>n+r.n,0)??0;return <tr key={id}><td>{name}</td><td>{overview?c("pending","reserved","sending"):"—"}</td><td>{overview?c("sent"):"—"}</td><td>{overview?c("failed","review"):"—"}</td><td>{overview?c("suppressed"):"—"}</td></tr>})}</tbody></table></div></section><section className="we-panel"><h2>Sender health</h2>{overview?.health.map(h=><div className="we-line" key={h.sender}><strong>{h.sender}</strong><State value={h.connected&&h.verified&&Date.now()/1000-h.seen<120?"connected":"unverified"}/><span>Last heartbeat {date(h.seen)}</span></div>)}<Link href={href("accounts")}>Inspect sender health →</Link></section></>}
-  {view==="accounts"&&<DeviceDirectory health={overview?.health||[]}/>}
+  {view==="overview"&&<><div className="we-kpis">{[["Verified online",connected,"accounts"],["Sent today",overview?.sentToday??0,"delivery"],["In queue",count("pending","reserved","sending"),"delivery"],["Needs attention",count("failed","review"),"delivery"],["Suppressed",count("suppressed"),"logs"]].map(([label,n,v])=><Link href={href(v as View)} key={label} className="we-card"><small>{label}</small><strong>{overview?format(Number(n)):"—"}</strong><span>Open section →</span></Link>)}</div><section className="we-panel"><h2>Delivery breakdown</h2><p>Provider sent status does not mean the recipient received or read the message.</p><div className="we-scroll"><table><thead><tr><th>Module</th><th>Queued</th><th>Sent</th><th>Failed / review</th><th>Suppressed</th></tr></thead><tbody>{Object.entries(modules).map(([id,name])=>{const c=(...s:string[])=>overview?.counts.filter(r=>r.module===id&&s.includes(r.status)).reduce((n,r)=>n+r.n,0)??0;return <tr key={id}><td>{name}</td><td>{overview?c("pending","reserved","sending"):"—"}</td><td>{overview?c("sent"):"—"}</td><td>{overview?c("failed","review"):"—"}</td><td>{overview?c("suppressed"):"—"}</td></tr>})}</tbody></table></div></section><section className="we-panel"><h2>Sender health</h2>{accounts.map(h=><div className="we-line" key={h.sender}><strong>{h.sender}</strong><AccountBadge state={h.state}/><span>Last check {date(h.seen)}</span></div>)}<Link href={href("accounts")}>Inspect sender health →</Link></section></>}
+  {view==="accounts"&&<DeviceDirectory health={accounts} refresh={refresh}/>}
   {["delivery","inbox","logs"].includes(view)&&<section className="we-panel"><h2>{view==="inbox"?"Outbound client notification history":"Message history"}</h2>{view==="inbox"&&<p>Inbound conversations and manual replies are not available in the current D1 migration. No legacy service is called.</p>}<form className="we-filters" onSubmit={e=>{e.preventDefault();setPage(0);setSearch(q)}}><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Project code / message ID"/><button>Search</button><select value={status} onChange={e=>{setPage(0);setStatus(e.target.value)}}>{["all","pending","reserved","sending","sent","failed","review","suppressed"].map(s=><option key={s} value={s}>{human(s)}</option>)}</select>{view!=="inbox"&&<select value={module} onChange={e=>{setPage(0);setModule(e.target.value)}}><option value="all">All modules</option>{Object.entries(modules).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select>}<button type="button" onClick={exportCsv} disabled={!items.length}>Export CSV</button></form>{queueTable}<div className="we-actions"><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1}</span><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>Next</button></div></section>}
   {view==="groups"&&<ProjectGroups groups={groups} refresh={refresh}/>}
   {view==="rules"&&<section className="we-panel"><h2>Production automation rules</h2>{[["Project income / expense / cheque","EMP-0002","Project-specific group","Automatic on committed approved entry"],["Billing payment","EMP-0002","Finance group / verified client / selected project group","Automatic on committed payment"],["Issued invoice","EMP-0002","Verified opted-in client / selected project group","Automatic on issue"],["Project visit report","Issue As engineer","Selected project group","Photos and client-facing caption"],["Site visit","EMP-0004","Configured site group","Authorized visit submission; photo and caption"],["Overdue reminder","EMP-0002","Billing group or verified unlinked client","Manual only"]].map(r=><div className="we-line" key={r[0]}><div><strong>{r[0]}</strong><small>{r[2]}</small></div><span>{r[1]}</span><span>{r[3]}</span></div>)}<p>Linked projects send updates only to the project group. Other projects keep their direct settings.</p></section>}
   {view==="templates"&&<section className="we-panel"><h2>Project finance · approved format</h2><pre className="we-message">{example}</pre><p>Example placeholders only. Authorized message text is archived for new deliveries and visible in Delivery Center. Live template editing is not enabled to protect required financial fields.</p><Link href={href("delivery")}>Open real message history →</Link></section>}
   {view==="reports"&&<section className="we-panel"><h2>Seven-day status activity</h2><p>Counts by date of latest recorded state change (Bangladesh time).</p><div className="we-scroll"><table><thead><tr><th>Date</th><th>Status</th><th>Count</th></tr></thead><tbody>{overview?.history.map((r,i)=><tr key={i}><td>{r.day}</td><td><State value={r.status}/></td><td>{r.n}</td></tr>)}</tbody></table></div></section>}
   {view==="logs"&&<section className="we-panel"><h2>Administrator audit log</h2><div className="we-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Reference</th></tr></thead><tbody>{audit.map(a=><tr key={a.id}><td>{date(a.created)}</td><td>{a.actor}</td><td>{human(a.action)}</td><td>{a.reference}</td></tr>)}</tbody></table>{!audit.length&&empty("No new ERP administrator actions recorded.")}</div></section>}
-  {view==="diagnostics"&&<section className="we-panel"><h2>Live health</h2><div className="we-line"><strong>Cloudflare D1 notification authority</strong><State value={overview?"connected":"unverified"}/></div>{overview?.health.map(h=><div className="we-line" key={h.sender}><strong>{h.sender}</strong><State value={h.connected&&h.verified&&Date.now()/1000-h.seen<120?"connected":"unverified"}/><span>Group readiness: {h.group_ok===1?"verified":h.group_ok===0?"not verified":"unknown"}</span><span>Heartbeat {date(h.seen)}</span></div>)}<p>Group readiness refers to the sender’s configured default group, not every project group. Exact project membership is checked before sending.</p></section>}
+  {view==="diagnostics"&&<section className="we-panel"><h2>Live health</h2><div className="we-line"><strong>Cloudflare D1 notification authority</strong><State value={overview?"connected":"unverified"}/></div>{accounts.map(h=><div className="we-line" key={h.sender}><strong>{h.sender}</strong><AccountBadge state={h.state}/><span>Group readiness: {overview?.health.find(v=>v.sender===h.sender)?.group_ok===1?"verified":overview?.health.find(v=>v.sender===h.sender)?.group_ok===0?"not verified":"unknown"}</span><span>Checked {date(h.seen)}</span></div>)}<p>Group readiness refers to the sender’s configured default group, not every project group. Exact project membership is checked before sending.</p></section>}
   {view==="settings"&&<section className="we-panel"><h2>Delivery policy</h2><div className="we-line"><div><strong>Outbound delivery</strong><small>Existing delivery policy. Manage individual destinations under Projects & groups.</small></div><State value={overview?overview.controls.enabled?"enabled":"paused":"unverified"}/><span>Read-only · existing setting preserved</span></div><div className="we-line"><strong>Overdue reminders</strong><span>Manual only · Invoice Center</span></div><div className="we-line"><strong>Database</strong><span>Cloudflare D1</span></div></section>}
   </div>{detail&&<div className="we-overlay" role="dialog" aria-modal="true" aria-label="Message details" onClick={()=>setDetail(null)}><section className="we-modal" onClick={e=>e.stopPropagation()}><div className="we-line"><h2>Message details</h2><button onClick={()=>setDetail(null)}>Close</button></div><State value={detail.status}/><p>Reference: {detail.reference}</p><p>Destination: {detail.target||"Not retained"} · Attempts: {detail.attempts}</p><p>{detail.provider?"Provider acknowledgement: "+detail.provider:"No provider acknowledgement"}</p>{detail.note&&<p>{detail.note}</p>}{detail.body?<><small>{detail.exact?"Authorized message text":"Current preview — may change before sending"}</small><pre className="we-message">{detail.body}</pre></>:empty("Historical text was not retained, or current delivery validation failed. No reconstructed text is shown.")}</section></div>}
  </main>
@@ -147,7 +171,7 @@ function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved
 type EmployeeDevice={id:string;name:string;last4:string;eligible:boolean};
 type DeviceStatus={id:string;connection:string;verified:boolean;mismatch:boolean;paused:boolean;retrySeconds:number;ticket?:string;stage:string;checked:number;qr:string|null;expires:number};
 type DeviceCommand="inspect"|"connect"|"reconnect"|"change"|"reset"|"watch"|"poll";
-function DeviceDirectory({health}:{health:Health[]}){
+function DeviceDirectory({health,refresh}:{health:ReturnType<typeof accountStates>;refresh:()=>Promise<void>}){
  const [people,setPeople]=useState<EmployeeDevice[]>([]),[failure,setFailure]=useState("");
  const [person,select]=useState<EmployeeDevice|null>(null);
  useEffect(()=>{
@@ -156,20 +180,20 @@ function DeviceDirectory({health}:{health:Health[]}){
     .catch(e=>{if(active)setFailure(e.message)});
    return ()=>{active=false};
  },[]);
- if(person)return <DevicePanel key={person.id} person={person} back={()=>select(null)}/>;
+ if(person)return <DevicePanel key={person.id} person={person} back={()=>{select(null);void refresh()}}/>;
  return <section className="we-panel we-projects">
   <h2>Connected accounts</h2>
-  <p>Choose the employee who owns the WhatsApp number. Linking a device preserves the current project and sender assignments.</p>
+  <p>Accounts are checked every five minutes. Saved sessions reconnect automatically. Choose Manage to check live status or link a phone.</p>
   {failure?<p role="alert">{failure}</p>:!people.length&&<p>Loading active staff…</p>}
   {people.map(p=>{
     const h=health.find(x=>x.sender===p.id);
-    const recent=h&&Date.now()/1000-h.seen<120;
+
     return <div className="we-project" key={p.id}>
      <div><strong>{p.name}</strong><small>{p.id} · •••• {p.last4}</small>
-      <small>{p.id==="EMP-0002"?"Shared admin & finance":p.id==="EMP-0004"?"Site visit sender":"Employee WhatsApp"}</small></div>
-     <div>{!p.eligible?"Check employee phone":recent&&h?.connected&&h.verified?"Verified online":h?"Check connection":"Check live status"}
-      {h&&<small>Last signal {date(h.seen)}</small>}</div>
-     <button disabled={!p.eligible} onClick={()=>select(p)}>{h?"Manage":"Connect / manage"}</button>
+      <small>{p.id==="EMP-0002"?"Shared admin & finance":"Employee WhatsApp"}</small></div>
+     <div>{!p.eligible?"Check employee phone":<AccountBadge state={h?.state||"unknown"}/>}
+      {!!h?.seen&&<small>Last check {date(h.seen)}</small>}</div>
+     <button disabled={!p.eligible} onClick={()=>select(p)}>Manage</button>
     </div>
   })}
   <p>Only active employees with a unique registered mobile number can link a device.</p>

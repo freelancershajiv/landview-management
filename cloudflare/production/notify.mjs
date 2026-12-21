@@ -101,9 +101,11 @@ async function erp(db,input){
    rows(db,"SELECT "+erpEvent+" module,w.kind,w.status,count(*) n FROM wa_outbox w GROUP BY 1,2,3"),
    first(db,"SELECT count(*) n FROM wa_outbox WHERE status='sent' AND changed>=unixepoch(date('now','+6 hours'))-21600"),
    rows(db,"SELECT date(changed,'unixepoch','+6 hours') day,status,count(*) n FROM wa_outbox WHERE changed>=unixepoch()-604800 GROUP BY 1,2 ORDER BY 1"),
-   rows(db,"SELECT employee_code FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 100")
+   rows(db,"SELECT employee_code FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 500")
   ]);
-  return {controls,health,counts,sentToday:day?.n||0,history,employees,generatedAt:now()};
+  const accounts=await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_account_health'")
+    ?await rows(db,"SELECT a.sender,a.state,a.seen,a.last_connected FROM wa_account_health a JOIN employees e ON e.employee_code=a.sender WHERE e.status='Active' ORDER BY a.sender LIMIT 500"):[];
+  return {controls,health,accounts,counts,sentToday:day?.n||0,history,employees,generatedAt:now()};
  }
  if(action==="erpList"){
   const status=String(input.status||"all"),module=String(input.module||"all"),q=String(input.q||"").trim().slice(0,80),page=Math.max(0,Math.min(200,Number.isInteger(input.page)?input.page:0));
@@ -310,7 +312,40 @@ export async function recover(db){
   await run(db,"UPDATE wa_outbox SET status=CASE WHEN status='sending' THEN 'review' WHEN attempts>=8 THEN 'failed' ELSE 'pending' END,claim=NULL,note=CASE WHEN status='sending' THEN 'Confirm provider outcome before retry' ELSE 'Reservation expired' END,changed=unixepoch() WHERE status IN ('reserved','sending') AND changed<unixepoch()-600");
   await run(db,"UPDATE wa_outbox SET status='suppressed',note='Expired',payload=NULL,changed=unixepoch() WHERE status='pending' AND created<unixepoch()-86400");
 }
+// Account monitoring does not authorize polling, claiming or sending jobs.
+async function monitorRoster(db){
+  const staff=await rows(db,"SELECT employee_code,phone_number FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 501");
+  if(staff.length>500)throw Error("Roster exceeds monitor limit");
+  const numbers=staff.map(e=>phone(e.phone_number));
+  return new Map(staff.flatMap((e,i)=>{
+    const n=numbers[i];
+    return /^EMP-\d{4,8}$/.test(e.employee_code)&&/^8801[3-9]\d{8}$/.test(n)&&numbers.indexOf(n)===numbers.lastIndexOf(n)?[[e.employee_code,n]]:[];
+  }));
+}
+async function monitorAccounts(db,input){
+  const roster=await monitorRoster(db);
+  if(input.action==="monitorRoster")return {ids:[...roster.keys()]};
+  if(!Array.isArray(input.items)||input.items.length>500)return {error:"Invalid observations"};
+  const snapshot=[];
+  for(const item of input.items){
+    if(!roster.has(item?.id))continue;
+    const state=item.state==="open"?(item.phone===roster.get(item.id)?"connected":"mismatch"):
+      ["reconnecting","disconnected","never_connected","unknown"].includes(item.state)?item.state:"unknown";
+    snapshot.push({id:item.id,state});
+  }
+  if(snapshot.length)await run(db,`INSERT INTO wa_account_health(sender,state,seen,last_connected)
+    SELECT json_extract(value,'$.id'),json_extract(value,'$.state'),unixepoch(),
+      CASE WHEN json_extract(value,'$.state')='connected' THEN unixepoch() END
+    FROM json_each(?) WHERE 1
+    ON CONFLICT(sender) DO UPDATE SET
+      state=CASE WHEN excluded.state='never_connected' AND wa_account_health.last_connected IS NOT NULL
+       THEN 'disconnected' ELSE excluded.state END,
+      seen=excluded.seen,last_connected=coalesce(excluded.last_connected,wa_account_health.last_connected)`,JSON.stringify(snapshot));
+  return {checked:snapshot.length};
+}
+
 export async function bot(db,input){
+  if(input.action==="monitorRoster"||input.action==="monitorReport")return monitorAccounts(db,input);
   const {action,code,id,claim}=input;
   if(![admin,visitor].includes(code))return {error:"Invalid sender."};
   const site=code===visitor;

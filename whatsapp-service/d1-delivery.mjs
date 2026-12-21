@@ -134,3 +134,26 @@ export function deliveryLoop(code,session,logger){
   setInterval(tick,30000).unref()
   return ()=>void tick()
 }
+
+export function accountObservation(id,status){
+  if(!status)return {id,state:'unknown'}
+  if(status.connection==='open')return status.ownershipActive===true
+    ?{id,state:'open',phone:status.phoneNumber}:{id,state:'reconnecting'}
+  if(['connecting','lease_waiting','conflict_backoff'].includes(status.connection)||status.retryAfterMs>0)
+    return {id,state:'reconnecting'}
+  if(['idle','pairing'].includes(status.connection))return {id,state:'never_connected'}
+  return {id,state:'disconnected'}
+}
+
+// Only the authenticated roster is eligible. The monitor never uses the delivery poll.
+export async function accountScan(inspect,api=request){
+  const {ids}=await api({action:'monitorRoster'})
+  const items=[]
+  for(let i=0;i<ids.length;i+=6){
+    items.push(...await Promise.all(ids.slice(i,i+6).map(async id=>{
+      try{return accountObservation(id,await inspect(id))}
+      catch{return {id,state:'unknown'}}
+    })))
+  }
+  return api({action:'monitorReport',items})
+}
