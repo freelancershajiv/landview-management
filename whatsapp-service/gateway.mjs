@@ -1,6 +1,6 @@
-import { deliveryLoop } from './d1-delivery.mjs'
+import { accountScan, deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
-import { manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
+import { restoreForMonitor, manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { deliverEngineerVisit, phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
@@ -240,6 +240,7 @@ function createEmployeeSession(employeeId) {
     sock: null,
     connection: 'idle',
     savedPairing: false,
+    restoreOnly: false,
     qrDataUrl: '',
     lastError: '',
     reconnectTimer: null,
@@ -306,7 +307,7 @@ function createEmployeeSession(employeeId) {
     state.reconnectTimer = setTimeout(() => {
       state.reconnectTimer = null
       state.backoffUntil = 0
-      if (!state.sock) connect().catch((error) => {
+      if (!state.sock) connect(state.restoreOnly || state.savedPairing).catch((error) => {
         logger.error({ employeeId, err: String(error?.message || error) }, 'Employee WhatsApp reconnect failed')
       })
     }, delay)
@@ -318,6 +319,7 @@ function createEmployeeSession(employeeId) {
     if (state.backoffUntil > Date.now()) return
     if (state.sock && ['connecting', 'pairing', 'open'].includes(state.connection)) return
     if (state.connectingPromise) return state.connectingPromise
+    state.restoreOnly = restoreOnly
     state.connectingPromise = (async () => {
       state.connection = 'connecting'
       state.lastError = ''
@@ -329,7 +331,7 @@ function createEmployeeSession(employeeId) {
       const { state: authState, saveCreds, stopWrites } = await useSupabaseAuthState(sessionId, ownership.boundStore())
       if (stopping || state.resetPromise || !ownership.owned()) { await stopWrites(); return }
       state.stopAuthWrites = stopWrites
-      const awaitingPairing = !authState.creds.registered
+      const awaitingPairing = !authState.creds.registered && !authState.creds.me?.id
       state.savedPairing = !awaitingPairing
       if (restoreOnly && awaitingPairing) {
         // Pairing vanished since the last successful connection. Retire this
@@ -386,6 +388,17 @@ function createEmployeeSession(employeeId) {
 
       wa.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
         if (state.sock !== wa) return
+        if (qr && state.restoreOnly) {
+          clearTimeout(state.pairingWatchdog)
+          state.sock = null
+          state.savedPairing = false
+          state.connection = 'logged_out'
+          invalidateQr(state)
+          void drainRetiredAuth(state)
+          try { wa.end(undefined) } catch {}
+          scheduleAccountCheck()
+          return
+        }
         if (qr) {
           invalidateQr(state)
           const version = state.qrVersion
@@ -413,6 +426,7 @@ function createEmployeeSession(employeeId) {
           state.reconnectTimer = null
           state.connection = 'open'
           state.savedPairing = true
+          scheduleAccountCheck()
           void ownership.heartbeat()
           state.reconnectAttempts = 0
           state.backoffUntil = 0
@@ -432,6 +446,7 @@ function createEmployeeSession(employeeId) {
           invalidateQr(state)
           state.sock = null
           void drainRetiredAuth(state)
+          scheduleAccountCheck()
           const code = disconnectCode(lastDisconnect?.error)
           logger.info({ employeeId, code, awaitingPairing, protocolVersion: protocolVersion?.join('.') || 'bundled' }, 'Employee WhatsApp socket closed')
           state.lastError = String(lastDisconnect?.error?.message || `Disconnected (${code || 'unknown'})`)
@@ -513,6 +528,7 @@ function createEmployeeSession(employeeId) {
           try { previousSocket.end(undefined) } catch {}
         }
       }
+      state.restoreOnly = false
       state.resetStage = 'clearing_saved_pairing'
       await drained
       if(stopping)throw Error('Service stopping; reset not completed')
@@ -976,10 +992,45 @@ async function drainEmployeeQueue(fallback = false) {
     if (employeeDrainWakePending) { employeeDrainWakePending = false; void drainEmployeeQueue() }
   }
 }
+// One scan per five minutes, plus coalesced refreshes on connection transitions.
+let scanTimer, scanning=false
+const unpaired = new Set()
+async function inspectEmployee(id){
+  if (ADMIN_EMPLOYEE_ID!=='EMP-0002'||shuttingDown) throw Error('Monitor unavailable')
+  if (id===ADMIN_EMPLOYEE_ID) {
+    const status=await legacyAdminRequest('/ops/shared-device',{method:'POST',
+      body:JSON.stringify({employeeId:id,actor:'account-monitor',command:'watch'})})
+    if(!status.shared||status.employeeId!==id)throw Error('Unexpected account')
+    return status
+  }
+  if(unpaired.has(id)&&!employeeSessions.has(id))return {connection:'idle'}
+  const session=employeeSessionFor(id)
+  const status=await restoreForMonitor(session)
+  if(status.connection==='idle'&&!employeeSessions.has(id))unpaired.add(id)
+  else unpaired.delete(id)
+  return status
+}
+function scheduleAccountCheck(){
+  if(shuttingDown||scanTimer||!process.env.LANDVIEW_WHATSAPP_D1_KEY)return
+  scanTimer=setTimeout(()=>{scanTimer=null;void checkAccounts()},3000)
+  scanTimer.unref()
+}
+async function checkAccounts(){
+  if(shuttingDown)return
+  if(scanning){scheduleAccountCheck();return}
+  scanning=true
+  try{await accountScan(inspectEmployee)}
+  catch{logger.warn('Employee WhatsApp account check unavailable')}
+  finally{scanning=false}
+}
 startLegacyService()
 app.listen(PORT, '0.0.0.0', () => {
   logger.info({ port: PORT, legacyPort: LEGACY_PORT, adminEmployeeId: ADMIN_EMPLOYEE_ID, financeEmployeeId: FINANCE_EMPLOYEE_ID }, 'LAND VIEW WhatsApp gateway listening')
   pollVisits()
+  if(process.env.LANDVIEW_WHATSAPP_D1_KEY){
+    scheduleAccountCheck()
+    setInterval(()=>void checkAccounts(),300000).unref()
+  }
   if (FINANCE_EMPLOYEE_ID !== ADMIN_EMPLOYEE_ID) {
     const financeSession = employeeSessionFor(FINANCE_EMPLOYEE_ID)
     financeSession.connect().catch((error) => logger.error({ err: String(error?.message || error) }, 'Initial finance WhatsApp connection failed'))

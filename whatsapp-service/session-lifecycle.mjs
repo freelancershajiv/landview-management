@@ -63,3 +63,13 @@ export function manageDevice(session, input, shared = false, now = Date.now()) {
     ticket:command==='inspect'?challenges.get(session).ticket:undefined,
     qrDataUrl:qr?current.qrDataUrl:null, qrExpiresAt:qr?current.qrExpiresAt:null}
 }
+
+// Reuse the session's fenced credential loader. Missing credentials must never start pairing.
+export async function restoreForMonitor(session){
+  const s=session.state
+  if(!s.sock&&!s.connectingPromise&&!s.resetPromise&&!s.reconnectTimer&&!(s.backoffUntil>Date.now())&&
+      ['idle','error','disconnected'].includes(s.connection)){
+    await session.connect(true)
+  }
+  return session.status()
+}
