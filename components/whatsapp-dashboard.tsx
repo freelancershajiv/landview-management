@@ -25,7 +25,7 @@ async function api<T>(action:string,fields:Record<string,unknown>={}):Promise<T>
  const r=await fetch("/api/d1",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify({action:"whatsapp",payment:{action,...fields}}),signal:AbortSignal.timeout(30000)});
  const j=await r.json().catch(()=>null);if(!r.ok||!j?.success)throw Error(j?.error||"Live WhatsApp data unavailable.");return j.data;
 }
-function accountStates(data?:Overview){
+function accountStates(data?:Overview|null){
  const checks=new Map((data?.accounts||[]).map(a=>[a.sender,a]));
  return (data?.employees||[]).map(({employee_code:sender})=>{
    const a=checks.get(sender),h=data?.health.find(v=>v.sender===sender);
