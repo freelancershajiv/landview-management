@@ -60,10 +60,15 @@ async function erp(db,input){
   if(!old||(old.revision??0)!==revision||(!revision&&old.whatsapp_group_target))return bad;
   const pause=!(visits||billing||finance);
   const {jid,title,members}=pause?old:input;
-  if(!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||typeof title!=="string"||!title.startsWith(projectCode+" | ")||
+  if(!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||typeof title!=="string"||!title.trim()||
     title.length>120||!Number.isSafeInteger(members)||members<1)return bad;
   if(!pause&&!await first(db,"SELECT 1 FROM wa_heartbeat WHERE sender='EMP-0002' AND verified=1 AND connected=1 AND sending=1 AND seen>=unixepoch()-120"))
    return {error:"EMP-0002 has no recent verified connection. Recheck the group in a minute."};
+  if(!pause){
+    const legacy=await rows(db,"SELECT whatsapp_group_target FROM projects WHERE id<>? AND lower(trim(whatsapp_group_target)) LIKE 'name%:%'",old.id);
+    if(legacy.some(p=>safeGroup(p.whatsapp_group_target).toLowerCase()===title.toLowerCase()))
+      return {error:"This group name is reserved by an existing project."};
+  }
   const values=[jid,title,members,+visits,+billing,+finance,actor,old.id];
   const saved=revision
    ?await first(db,"UPDATE OR IGNORE wa_project_groups SET jid=?,title=?,members=?,visits=?,billing=?,finance=?,actor=?,revision=revision+1,changed=unixepoch() WHERE project=? AND revision=? RETURNING revision",...values,revision)
@@ -191,7 +196,7 @@ async function build(db,row){
     const payload=JSON.parse(row.payload);
     if(payload.type==="project-update"){
       const route=await first(db,"SELECT * FROM wa_project_groups WHERE project=?",row.project);
-      if(!route||route.jid!==payload.jid||!route.title.startsWith(p.project_code+" | "))return null;
+      if(!route||route.jid!==payload.jid||!route.title?.trim())return null;
       output.groupTarget="jid:"+route.jid;
       output.groupTitle=route.title;
       output.groupMembers=route.members;
@@ -239,7 +244,7 @@ async function build(db,row){
         "","*Balance after transaction: "+taka(balanceCents/100)+"*"].filter(v=>v!==null).join("\n").slice(0,4000);
       if(target.startsWith("jid:")){
         const route=await first(db,"SELECT title,members FROM wa_project_groups WHERE project=? AND finance=1 AND jid=?",row.project,target.slice(4));
-        if(!route||!route.title.startsWith(p.project_code+" | "))return null;
+        if(!route||!route.title?.trim())return null;
         output.groupTitle=route.title;
         output.groupMembers=route.members;
       }

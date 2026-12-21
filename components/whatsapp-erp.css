@@ -12,3 +12,10 @@
 .we-projects .we-choice input[type=checkbox]{width:18px;height:18px;min-width:18px;margin:2px 0;accent-color:#096749}
 .we-projects h3{margin:24px 0 8px}
 @media(max-width:800px){.we-project{grid-template-columns:1fr;gap:8px}.we-match{display:block}}
+
+.we-picker{margin:12px 0}
+.we-picker input[type=search]{width:100%;padding:12px}
+.we-options{display:grid;gap:6px;max-height:300px;overflow:auto;margin-top:10px}
+.we-options button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;flex-wrap:wrap;min-height:46px}
+.we-options bdi{font-weight:650;overflow-wrap:anywhere}
+.we-options span{font-size:12px;font-variant-numeric:tabular-nums}

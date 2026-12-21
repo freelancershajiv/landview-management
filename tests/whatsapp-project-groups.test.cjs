@@ -25,11 +25,14 @@ function setup(){
  const db={prepare:s=>({bind:(...args)=>({first:()=>sql.prepare(s).get(...args),run:()=>sql.prepare(s).run(...args),all:()=>({results:sql.prepare(s).all(...args)})})})};
  return {db,sql};
 }
-const input={action:"erpSaveRoute",actor:"admin",confirmed:true,revision:0,projectCode:"LV-101",jid:"123456789@g.us",title:"LV-101 | Updates",members:4,finance:false,billing:false,visits:true};
+const input={action:"erpSaveRoute",actor:"admin",confirmed:true,revision:0,projectCode:"LV-101",jid:"123456789@g.us",title:"Construction team",members:4,finance:false,billing:false,visits:true};
 const poll={action:"poll",code:"EMP-0002",phone:"8801700000000",connected:true,sending:true,groupOK:false};
 test("Group opt-in checks project, ownership, revision, confirmation and stale sender",async()=>{
  const {db,sql}=setup(),{submit}=await loadWorker();
- for(const change of [{actor:""},{title:"LV-102 | Wrong"},{confirmed:false},{revision:2},{jid:"invalid"}])assert.ok((await submit(db,{...input,...change})).error);
+ for(const change of [{actor:""},{title:"   "},{confirmed:false},{revision:2},{jid:"invalid"}])assert.ok((await submit(db,{...input,...change})).error);
+ sql.exec("UPDATE projects SET whatsapp_group_target='name:Existing team' WHERE id='b'");
+ assert.ok((await submit(db,{...input,title:"Existing team"})).error);
+ sql.exec("UPDATE projects SET whatsapp_group_target=NULL WHERE id='b'");
  assert.equal((await submit(db,input)).revision,1);
  assert.ok((await submit(db,{...input,projectCode:"LV-102",title:"LV-102 | Reused"})).error);
  assert.ok((await submit(db,input)).error);
@@ -95,4 +98,32 @@ test("Projects stay readable before migration and finance uses the approved ledg
  const {job}=await bot(db,poll);
  assert.equal(job.groupTitle,input.title);
  assert.match(job.message,/Balance after transaction/);
+});
+
+test("Admin selects one exact destination among duplicate names and must recheck membership changes",async()=>{
+ const {stripTypeScriptTypes}=require("node:module");
+ const src=stripTypeScriptTypes(file("lib/d1-notifications.ts").replace('import "server-only";',''));
+ const groups=["111111@g.us","222222@g.us"].map(jid=>({jid,name:"Construction team",participantCount:3}));
+ const writes=[];
+ const mock=async(url,opts)=>{
+  if(url.endsWith("/groups"))return Response.json({ok:true,groups});
+  assert.ok(url.endsWith("/admin"));
+  writes.push(JSON.parse(opts.body));
+  return Response.json({success:true,data:{revision:1}});
+ };
+ const code=src.replaceAll("process.env.","env.").replaceAll("await fetch(","await mock(");
+ const mod=await import("data:text/javascript;base64,"+Buffer.from("const env={WHATSAPP_BOT_API_TOKEN:'test',LANDVIEW_NOTIFY_ADMIN_KEY:'test'};let mock;export function setup(fn){mock=fn}\n"+code).toString("base64"));
+ mod.setup(mock);
+ const {items}=await mod.notifyAdmin({action:"erpGroupChoices",projectCode:"LV-101"},"admin");
+ assert.equal(items.length,2);
+ assert.equal(items[0].jid,undefined);
+ assert.notEqual(items[0].fingerprint,items[1].fingerprint);
+ const save={...input,fingerprint:items[1].fingerprint};
+ assert.ok((await mod.notifyAdmin({...save,fingerprint:undefined},"admin")).error);
+ assert.ok((await mod.notifyAdmin({...save,projectCode:"LV-102"},"admin")).error);
+ await mod.notifyAdmin(save,"admin");
+ assert.equal(writes[0].jid,"222222@g.us");
+ groups[1].participantCount++;
+ assert.ok((await mod.notifyAdmin(save,"admin")).error);
+ assert.equal(writes.length,1);
 });

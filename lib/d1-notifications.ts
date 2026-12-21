@@ -15,7 +15,7 @@ export async function wakeBot(){
 export async function notifyAdmin(input:Record<string,unknown>,actor:string){
  const key=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
  const action=String(input?.action||"");
- if(!key||!["erpFindRoute","erpSaveRoute","status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
+ if(!key||!["erpGroupChoices","erpSaveRoute","status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
  const group=String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE||"").trim().replace(/^https?:\/\/chat\.whatsapp\.com\//i,"").split("?")[0];
  const groupHash=group?createHash("sha256").update(group).digest("hex"):"";
  const request=async(body:Record<string,unknown>)=>{
@@ -24,7 +24,7 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const j=await r.json();
    return r.ok&&j.success?j.data:{error:j.error||"Notification service unavailable."};
  };
- if(action==="erpFindRoute"||action==="erpSaveRoute"){
+ if(action==="erpGroupChoices"||action==="erpSaveRoute"){
    const {projectCode,revision,confirmed,visits,billing,finance}=input;
    if(typeof projectCode!=="string"||!/^LV-\d{1,10}$/.test(projectCode))return {error:"Select a project."};
    const fields={action,projectCode,revision,confirmed,visits,billing,finance};
@@ -34,13 +34,18 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
     headers:{"x-land-view-bot-token":token()}});
    const data=await r.json().catch(()=>null);
    if(!r.ok||!data?.ok||!Array.isArray(data.groups))return {error:"EMP-0002 is unavailable. Try again after reconnecting."};
-   const matches=data.groups.filter((g:{name:string})=>typeof g.name==="string"&&g.name.startsWith(projectCode+" | "));
-   if(matches.length!==1)return {error:matches.length?"Multiple groups match this project. Keep the prefix on one group only.":"No matching group. Check the name and add EMP-0002."};
-   const {name:title,jid,participantCount:members}=matches[0];
-   if(!Number.isSafeInteger(members)||members<1||!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||title.length>120)return {error:"Group details could not be verified."};
-   const fingerprint=createHash("sha256").update(JSON.stringify([projectCode,jid,title,members])).digest("hex");
-   if(action==="erpFindRoute")return {title,members,fingerprint};
-   if(input.fingerprint!==fingerprint)return {error:"The group changed. Check the destination again."};
+   type Choice={title:string;jid:string;members:number;fingerprint:string;shortId:string};
+   const choices:Choice[]=[];
+   for(const group of data.groups){
+    const title=group?.name?.trim(),jid=group?.jid,members=group?.participantCount;
+    if(!title||title.length>120||!Number.isSafeInteger(members)||members<1||!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid))continue;
+    const fingerprint=createHash("sha256").update(JSON.stringify([projectCode,jid,title,members])).digest("hex");
+    choices.push({title,jid,members,fingerprint,shortId:jid.split("@")[0].slice(-6)});
+   }
+   if(action==="erpGroupChoices")return {items:choices.map(({title,members,fingerprint,shortId})=>({title,members,fingerprint,shortId}))};
+   const selected=choices.find(c=>c.fingerprint===input.fingerprint);
+   if(!selected)return {error:"Group details changed. Reload the list and select the destination again."};
+   const {jid,title,members}=selected;
    return request({...fields,jid,title,members});
  }
  // Pure observability: no Render requests, wake, QR, reset, retry, or toggle.

@@ -68,7 +68,7 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
  </main>
 }
 
-type Match={title:string;members:number;fingerprint:string};
+type Match={shortId:string;title:string;members:number;fingerprint:string};
 const switches=[
  ["visits","Site visits","Date and visit reference only. Photos stay with existing recipients."],
  ["billing","Billing","Issued invoices and posted payments, including amounts and receipt numbers."],
@@ -84,7 +84,7 @@ function ProjectGroups({groups,refresh}:{groups:Group[];refresh:()=>Promise<void
  }}/>;
  return <section className="we-panel we-projects">
   <h2>Project groups</h2>
-  <p>Create a WhatsApp group like <strong>LV-178 | Project updates</strong> and add EMP-0002. Select the project below to check the group and choose updates.</p>
+  <p>Add EMP-0002 to your WhatsApp group. Select a project, then pick the group by name. No renaming required.</p>
   {notice&&<p role="status">{notice}</p>}
   <input aria-label="Search projects" placeholder="Search project, file number or group" value={query} onChange={e=>search(e.target.value)}/>
   <div className="we-filters">{["All","Active","Unlinked","Paused","Existing"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>select(f)}>{f} · {f==="All"?groups.length:groups.filter(g=>state(g)===f).length}</button>)}</div>
@@ -99,6 +99,8 @@ function ProjectGroups({groups,refresh}:{groups:Group[];refresh:()=>Promise<void
 function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved:()=>Promise<void>}){
  const [flags,set]=useState({visits:g.visits,billing:g.billing,finance:g.groupEnabled});
  const [match,show]=useState<Match|null>(null),[confirmed,confirm]=useState(false),[busy,wait]=useState(false),[error,fail]=useState("");
+ const [choices,list]=useState<Match[]|null>(null),[query,search]=useState("");
+ const visible=choices?.filter(c=>(c.title+" "+c.shortId).toLowerCase().includes(query.trim().toLowerCase()));
  const paused=!Object.values(flags).some(Boolean);
  const submit=async(save:boolean)=>{
   wait(true);fail("");
@@ -107,7 +109,8 @@ function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved
     await api("erpSaveRoute",{projectCode:g.code,revision:g.revision,confirmed,...flags,fingerprint:match?.fingerprint});
     await saved();
    }else{
-    show(null);confirm(false);show(await api<Match>("erpFindRoute",{projectCode:g.code}));
+    show(null);confirm(false);list(null);search("");
+    list((await api<{items:Match[]}>("erpGroupChoices",{projectCode:g.code})).items);
    }
   }catch(e){confirm(false);fail(e instanceof Error?e.message:"Refresh to verify the current settings.")}
   finally{wait(false)}
@@ -116,14 +119,24 @@ function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved
   <button disabled={busy} onClick={close}>← Project groups</button>
   <h2>{g.code} · {g.name}</h2>
   {g.revision>0&&<p>Current destination · {g.group}</p>}
-  <h3>1. Check the destination</h3>
-  <p>Start one group name with <strong>{g.code} | </strong> followed by a description. Add EMP-0002 and review everyone in the group on WhatsApp. Recheck and save after a name or member count change.</p>
-  <button disabled={busy} onClick={()=>void submit(false)}>Find group</button>
-  {match&&<p className="we-match" role="status"><strong>{match.title}</strong> · {match.members} members · EMP-0002</p>}
+  <h3>1. Select a WhatsApp group</h3>
+  <p>Choose from groups EMP-0002 has joined. Check the members in WhatsApp before sharing updates.</p>
+  <button disabled={busy} onClick={()=>void submit(false)}>{busy?"Working…":choices?"Refresh groups":"Show my groups"}</button>
+  {choices&&<div className="we-picker">
+   <input type="search" aria-label="Search WhatsApp groups" placeholder="Search by name or last six ID digits" value={query} onChange={e=>search(e.target.value)}/>
+   <div className="we-options" role="group" aria-label="WhatsApp groups">
+    {visible?.map(c=><button key={c.fingerprint} disabled={busy} aria-pressed={match?.fingerprint===c.fingerprint}
+      onClick={()=>{show(c);confirm(false);fail("")}}>
+      <bdi>{c.title}</bdi><span>{c.members} members · …{c.shortId}</span>
+    </button>)}
+   </div>
+   {!visible?.length&&<p>{choices.length?"No matching groups.":"No groups available. Add EMP-0002 to your group, then refresh."}</p>}
+  </div>}
+  {match&&<p className="we-match" role="status">Selected <strong><bdi>{match.title}</bdi></strong> · {match.members} members · …{match.shortId}</p>}
   <h3>2. Choose future updates</h3>
   {switches.map(([key,label,description])=><label className="we-choice" key={key}><input type="checkbox" disabled={busy} checked={flags[key]} onChange={e=>{set({...flags,[key]:e.target.checked});confirm(false)}}/><span><strong>{label}</strong><small>{description}</small></span></label>)}
   <h3>3. Review</h3>
-  <p>{paused?"Group updates off":switches.filter(([k])=>flags[k]).map(([,label])=>label).join(" · ")+" → "+(match?.title||"Check the destination first")}</p>
+  <p>{paused?"Group updates off":switches.filter(([k])=>flags[k]).map(([,label])=>label).join(" · ")+" → "+(match?match.title+" · …"+match.shortId:"Select a group first")}</p>
   <label className="we-choice"><input type="checkbox" disabled={busy||(paused?!g.revision:!match)} checked={confirmed} onChange={e=>confirm(e.target.checked)}/>{paused?"Pause all group updates for this project.":"I checked the members and authorize sharing these details with this group."}</label>
   {error&&<p role="alert">{error}</p>}
   <button className="we-apply" disabled={busy||!confirmed||(paused?!g.revision:!match)} onClick={()=>void submit(true)}>{busy?"Working…":paused?"Pause updates":"Save group settings"}</button>
