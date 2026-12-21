@@ -82,3 +82,17 @@ test("Mock delivery requires the exact group ID, title and participant count",as
   assert.deepEqual(calls,scenario==="valid"?["poll","start","sent"]:["poll","suppress"]);
  }
 });
+
+test("Projects stay readable before migration and finance uses the approved ledger trigger",async()=>{
+ const {db,sql}=setup(),{submit,bot}=await loadWorker();
+ sql.exec("DROP TABLE wa_project_groups");
+ assert.equal((await submit(db,{action:"erpGroups",actor:"admin"})).items[0].installed,false);
+ sql.exec(file("cloudflare/production/project-groups.sql"));
+ sql.exec("CREATE TABLE project_management_ledger(id,project_id,serial_no,entry_date,details,category,debit,credit,cheque_status,approval_status,received_from,paid_to,supplier,source,memo,updated_by,created_by)");
+ sql.exec(file("cloudflare/production/project-management-whatsapp.sql"));
+ await submit(db,{...input,visits:false,finance:true});
+ sql.exec("INSERT INTO project_management_ledger(id,project_id,entry_date,category,debit,credit,approval_status) VALUES('one','p','2026-12-21','Deposit',100,0,'approved')");
+ const {job}=await bot(db,poll);
+ assert.equal(job.groupTitle,input.title);
+ assert.match(job.message,/Balance after transaction/);
+});

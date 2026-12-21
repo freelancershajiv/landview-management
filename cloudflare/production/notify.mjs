@@ -92,8 +92,10 @@ async function erp(db,input){
   return {items:list.slice(0,50).map(v=>({...v,sender:sender(v.kind)})),more:list.length>50,page};
  }
  if(action==="erpGroups"){
-  const list=await rows(db,"SELECT g.title,g.revision,g.visits,g.billing,project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000");
-  return {items:list.map(p=>({code:p.project_code,name:p.project_name,revision:p.revision||0,legacy:!p.revision&&!!p.whatsapp_group_target,visits:!!p.visits,billing:!!p.billing,group:p.title||safeGroup(p.whatsapp_group_target),groupEnabled:p.whatsapp_group_updates_enabled===1,clientEnabled:p.whatsapp_updates_enabled===1,clientVerified:!!destination(p)}))};
+  const installed=await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_project_groups'");
+  const list=installed?await rows(db,"SELECT g.title,g.revision,g.visits,g.billing,project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000")
+    :await rows(db,"SELECT project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000");
+  return {items:list.map(p=>({code:p.project_code,name:p.project_name,installed:!!installed,revision:p.revision||0,legacy:!p.revision&&!!p.whatsapp_group_target,visits:!!p.visits,billing:!!p.billing,group:p.title||safeGroup(p.whatsapp_group_target),groupEnabled:p.whatsapp_group_updates_enabled===1,clientEnabled:p.whatsapp_updates_enabled===1,clientVerified:!!destination(p)}))};
  }
  if(action==="erpAudit"){
   return {items:await rows(db,"SELECT id,actor,action,reference,created FROM wa_erp_audit ORDER BY id DESC LIMIT 100")};
