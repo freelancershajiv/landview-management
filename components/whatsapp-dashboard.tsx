@@ -26,7 +26,7 @@ async function api<T>(action:string,fields:Record<string,unknown>={}):Promise<T>
 }
 function State({value}:{value:string}){return <span className={"we-state we-"+value}>{human(value)}</span>}
 function empty(message:string){return <p className="we-empty">{message}</p>}
-const descriptions:Record<string,string>={overview:"Live connections, notification queues and operations in one place.",accounts:"Read-only sender health from existing D1 heartbeats.",delivery:"Search all Cloudflare D1 outbound notifications and inspect delivery evidence.",inbox:"Verified client notification history. Incoming chat migration is not yet available.",groups:"Link a WhatsApp group to one project. Direct client messages stay separate.",rules:"Inspect the active sender and notification policies.",templates:"Review the production message format and authorized text.",reports:"Seven-day delivery activity and all-time outcomes.",logs:"Administrator actions and delivery records.",diagnostics:"Database policy and sender heartbeat health.",settings:"Global delivery policy. Manual overdue reminders remain manual."};
+const descriptions:Record<string,string>={overview:"Live connections, notification queues and operations in one place.",accounts:"Manage employee connections and verify the registered WhatsApp number.",delivery:"Search all Cloudflare D1 outbound notifications and inspect delivery evidence.",inbox:"Verified client notification history. Incoming chat migration is not yet available.",groups:"Link a WhatsApp group to one project. Direct client messages stay separate.",rules:"Inspect the active sender and notification policies.",templates:"Review the production message format and authorized text.",reports:"Seven-day delivery activity and all-time outcomes.",logs:"Administrator actions and delivery records.",diagnostics:"Database policy and sender heartbeat health.",settings:"Global delivery policy. Manual overdue reminders remain manual."};
 const example="💰 *Payment Update | LV-XXX*\n\nCheque Cashed: ৳200,000.00\nDate: 15 Dec 2026\nCategory: Cheque\nReceived From: [Payer]\nFor: [Cheque reference]\n\n*Current Balance: ৳[Balance]*";
 export default function WhatsAppDashboard({view:raw}:{view:View}){
  const view=raw==="routing"?"groups":raw;
@@ -55,7 +55,7 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
   {error&&<div className="we-alert" role="alert">{error}</div>}
   {!overview&&busy&&empty("Loading live Cloudflare D1 data…")}
   {view==="overview"&&<><div className="we-kpis">{[["Verified online",connected,"accounts"],["Sent today",overview?.sentToday??0,"delivery"],["In queue",count("pending","reserved","sending"),"delivery"],["Needs attention",count("failed","review"),"delivery"],["Suppressed",count("suppressed"),"logs"]].map(([label,n,v])=><Link href={href(v as View)} key={label} className="we-card"><small>{label}</small><strong>{overview?format(Number(n)):"—"}</strong><span>Open section →</span></Link>)}</div><section className="we-panel"><h2>Delivery breakdown</h2><p>Provider sent status does not mean the recipient received or read the message.</p><div className="we-scroll"><table><thead><tr><th>Module</th><th>Queued</th><th>Sent</th><th>Failed / review</th><th>Suppressed</th></tr></thead><tbody>{Object.entries(modules).map(([id,name])=>{const c=(...s:string[])=>overview?.counts.filter(r=>r.module===id&&s.includes(r.status)).reduce((n,r)=>n+r.n,0)??0;return <tr key={id}><td>{name}</td><td>{overview?c("pending","reserved","sending"):"—"}</td><td>{overview?c("sent"):"—"}</td><td>{overview?c("failed","review"):"—"}</td><td>{overview?c("suppressed"):"—"}</td></tr>})}</tbody></table></div></section><section className="we-panel"><h2>Sender health</h2>{overview?.health.map(h=><div className="we-line" key={h.sender}><strong>{h.sender}</strong><State value={h.connected&&h.verified&&Date.now()/1000-h.seen<120?"connected":"unverified"}/><span>Last heartbeat {date(h.seen)}</span></div>)}<Link href={href("accounts")}>Inspect sender health →</Link></section></>}
-  {view==="accounts"&&<section className="we-panel"><h2>Sender accounts</h2><p>Heartbeat data only. This screen does not contact, wake, pair or reset a WhatsApp device.</p>{["EMP-0002","EMP-0004"].map(id=>{const h=overview?.health.find(x=>x.sender===id);return <div key={id} className="we-line"><div><strong>{id}</strong><small>{id==="EMP-0002"?"Admin / Finance":"Site Visit"}</small></div><State value={h?.connected&&h.verified&&Date.now()/1000-h.seen<120?"connected":"unverified"}/><span>Heartbeat {date(h?.seen??0)}</span><span>{h?.sending?"Sending permitted":"Sending not verified"}</span></div>})}<p>Account pairing and reset controls are withheld until the individual sender endpoints can be verified safely.</p></section>}
+  {view==="accounts"&&<DeviceDirectory health={overview?.health||[]}/>}
   {["delivery","inbox","logs"].includes(view)&&<section className="we-panel"><h2>{view==="inbox"?"Outbound client notification history":"Message history"}</h2>{view==="inbox"&&<p>Inbound conversations and manual replies are not available in the current D1 migration. No legacy service is called.</p>}<form className="we-filters" onSubmit={e=>{e.preventDefault();setPage(0);setSearch(q)}}><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Project code / message ID"/><button>Search</button><select value={status} onChange={e=>{setPage(0);setStatus(e.target.value)}}>{["all","pending","reserved","sending","sent","failed","review","suppressed"].map(s=><option key={s} value={s}>{human(s)}</option>)}</select>{view!=="inbox"&&<select value={module} onChange={e=>{setPage(0);setModule(e.target.value)}}><option value="all">All modules</option>{Object.entries(modules).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select>}<button type="button" onClick={exportCsv} disabled={!items.length}>Export CSV</button></form>{queueTable}<div className="we-actions"><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1}</span><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>Next</button></div></section>}
   {view==="groups"&&<ProjectGroups groups={groups} refresh={refresh}/>}
   {view==="rules"&&<section className="we-panel"><h2>Production automation rules</h2>{[["Project income / expense / cheque","EMP-0002","Project-specific group","Automatic on committed approved entry"],["Billing payment","EMP-0002","Finance group / verified client / selected project group","Automatic on committed payment"],["Issued invoice","EMP-0002","Verified opted-in client / selected project group","Automatic on issue"],["Project visit alert","EMP-0002","Selected project group","Date and reference"],["Site visit","EMP-0004","Configured site group","Authorized visit submission; photo and caption"],["Overdue reminder","EMP-0002","Verified opted-in client","Manual only"]].map(r=><div className="we-line" key={r[0]}><div><strong>{r[0]}</strong><small>{r[2]}</small></div><span>{r[1]}</span><span>{r[3]}</span></div>)}<p>Set optional project-group copies in Projects & groups. Group visit alerts contain only the date and reference.</p></section>}
@@ -141,5 +141,112 @@ function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved
   {error&&<p role="alert">{error}</p>}
   <button className="we-apply" disabled={busy||!confirmed||(paused?!g.revision:!match)} onClick={()=>void submit(true)}>{busy?"Working…":paused?"Pause updates":"Save group settings"}</button>
   <p>Manual reminders, direct messages and the internal site visit group stay unchanged.</p>
+ </section>
+}
+
+type EmployeeDevice={id:string;name:string;last4:string;eligible:boolean};
+type DeviceStatus={id:string;connection:string;verified:boolean;mismatch:boolean;paused:boolean;retrySeconds:number;ticket?:string;stage:string;checked:number;qr:string|null;expires:number};
+type DeviceCommand="inspect"|"connect"|"reconnect"|"change"|"reset"|"watch"|"poll";
+function DeviceDirectory({health}:{health:Health[]}){
+ const [people,setPeople]=useState<EmployeeDevice[]>([]),[failure,setFailure]=useState("");
+ const [person,select]=useState<EmployeeDevice|null>(null);
+ useEffect(()=>{
+   let active=true;
+   api<{items:EmployeeDevice[]}>("deviceRoster").then(v=>{if(active)setPeople(v.items)})
+    .catch(e=>{if(active)setFailure(e.message)});
+   return ()=>{active=false};
+ },[]);
+ if(person)return <DevicePanel key={person.id} person={person} back={()=>select(null)}/>;
+ return <section className="we-panel we-projects">
+  <h2>Connected accounts</h2>
+  <p>Choose the employee who owns the WhatsApp number. Linking a device preserves the current project and sender assignments.</p>
+  {failure?<p role="alert">{failure}</p>:!people.length&&<p>Loading active staff…</p>}
+  {people.map(p=>{
+    const h=health.find(x=>x.sender===p.id);
+    const recent=h&&Date.now()/1000-h.seen<120;
+    return <div className="we-project" key={p.id}>
+     <div><strong>{p.name}</strong><small>{p.id} · •••• {p.last4}</small>
+      <small>{p.id==="EMP-0002"?"Shared admin & finance":p.id==="EMP-0004"?"Site visit sender":"Employee WhatsApp"}</small></div>
+     <div>{!p.eligible?"Check employee phone":recent&&h?.connected&&h.verified?"Verified online":h?"Check connection":"Check live status"}
+      {h&&<small>Last signal {date(h.seen)}</small>}</div>
+     <button disabled={!p.eligible} onClick={()=>select(p)}>{h?"Manage":"Connect / manage"}</button>
+    </div>
+  })}
+  <p>Only active employees with a unique registered mobile number can link a device.</p>
+ </section>
+}
+function DevicePanel({person:p,back}:{person:EmployeeDevice;back:()=>void}){
+ const [status,update]=useState<DeviceStatus|null>(null),[busy,wait]=useState(false),[failure,fail]=useState("");
+ const [intent,choose]=useState<"change"|"reset"|null>(null),[typed,type]=useState("");
+ const [monitor,watch]=useState<{mode:"watch"|"poll";until:number}|null>(null);
+ const invoke=useCallback(async(command:DeviceCommand,ticket?:string,confirmation?:string)=>{
+   wait(true);fail("");
+   try{
+    const result=await api<DeviceStatus>("deviceControl",{employeeId:p.id,command,ticket,confirmation});
+    if(result.id!==p.id)throw Error("Employee changed. Check status again.");
+    update(result);
+    if(["open","logged_out","reset_failed"].includes(result.connection)||command==="inspect")watch(null);
+    else if(command!=="watch"&&command!=="poll")watch({mode:command==="reconnect"?"watch":"poll",until:Date.now()+120000});
+   }catch(e){
+    watch(null);update(null);fail(e instanceof Error?e.message:"Check live status before retrying.");
+   }finally{wait(false)}
+ },[p.id]);
+ useEffect(()=>{void invoke("inspect")},[invoke]);
+ useEffect(()=>{
+   if(!monitor||busy)return;
+   const timer=setTimeout(()=>{
+     if(Date.now()>=monitor.until){watch(null);update(null);fail("Live monitoring ended. Check status to continue.");return}
+     void invoke(monitor.mode);
+   },4000);
+   return ()=>clearTimeout(timer);
+ },[monitor,busy,invoke,status]);
+ useEffect(()=>{
+   if(!status?.qr)return;
+   const timer=setTimeout(()=>update(old=>old?.expires===status.expires?{...old,qr:null}:old),Math.max(0,status.expires-Date.now()));
+   return ()=>clearTimeout(timer);
+ },[status]);
+ const open=status?.connection==="open";
+ const review=(mode:"change"|"reset")=>{choose(mode);type("");watch(null)};
+ const refresh=()=>{choose(null);type("");watch(null);update(null);void invoke("inspect")};
+ const message=status?.mismatch?"Wrong phone linked. Check the employee number before use.":status?.verified?"Connected and verified":status?.connection==="logged_out"?"Logged out. Reset this account to request a new QR code.":status?.connection==="reset_failed"?"Reset failed. Check the connection before retrying.":status?.connection==="lease_waiting"?"Waiting for the previous connection to close.":open?"Waiting for ownership verification":status?.connection.replaceAll("_"," ");
+ return <section className="we-panel we-projects we-device">
+  <button onClick={back}>← Accounts</button>
+  <h2>{p.name} · {p.id}</h2>
+  <p>Registered phone ending in <strong>{p.last4}</strong></p>
+  {p.id==="EMP-0002"&&<p className="we-choice">This shared account handles admin, billing and project group updates. Changing it affects all three.</p>}
+  {p.id==="EMP-0004"&&<p>This account handles site visit group updates.</p>}
+  {failure&&<p role="alert">{failure}</p>}
+  <div className="we-line"><div aria-live="polite"><strong>{message|| (busy?"Checking connection…":"Status unavailable")}</strong>
+   {status&&<small>Checked {date(Math.floor(status.checked/1000))}{status.paused?" · Sending paused":""}{status.retrySeconds>0?" · Retry in "+status.retrySeconds+"s":""}</small>}
+   {status?.connection==="resetting"&&<small>{status.stage.replaceAll("_"," ")}</small>}</div>
+   <button disabled={busy} onClick={refresh}>{monitor?"Stop & refresh":"Check status"}</button>
+  </div>
+  {status?.qr&&status.expires>Date.now()&&<div className="we-code">
+   <h3>Link {p.id}</h3>
+   <p>On the registered phone, open WhatsApp → Linked devices → Link a device. Scan this private code. Do not share it.</p>
+   <img alt="Temporary WhatsApp pairing QR code" src={status.qr} width={280} height={280}/>
+   <small>Expires {new Date(status.expires).toLocaleTimeString()} · Refreshes while pairing</small>
+  </div>}
+  {monitor&&<p role="status">{monitor.mode==="poll"?"Waiting for a verified connection. Keep this page open.":"Checking the saved session…"} Live checks stop after two minutes.</p>}
+  {status&&!monitor&&!intent&&<>
+   {!open&&!["resetting","logged_out","reset_failed"].includes(status.connection)&&<div className="we-filters">
+    <button disabled={busy} className="we-apply" onClick={()=>void invoke("connect")}>Connect new account / show QR</button>
+    <button disabled={busy} onClick={()=>void invoke("reconnect")}>Reconnect saved session</button>
+   </div>}
+   {status.ticket&&!["lease_waiting","resetting"].includes(status.connection)&&<>
+    <h3>Device management</h3>
+    <p>Reconnect preserves saved credentials. Changing or resetting a device clears the existing link and requires a fresh scan.</p>
+    <div className="we-filters">{open&&<button disabled={busy} onClick={()=>review("change")}>Change device</button>}
+     <button disabled={busy} className="we-danger" onClick={()=>review("reset")}>Reset connection</button></div>
+   </>}
+  </>}
+  {intent&&status&&<div className="we-confirm">
+   <h3>{intent==="change"?"Change device":"Reset connection"} · {p.id}</h3>
+   <p>This will disconnect {p.name}, clear the saved WhatsApp session and interrupt its notifications until you scan a new QR code. Only use the registered phone number.</p>
+   <label>Type <strong>{p.id}</strong> to confirm<input autoComplete="off" value={typed} onChange={e=>type(e.target.value)}/></label>
+   <div className="we-filters"><button onClick={()=>choose(null)}>Cancel</button>
+    <button className="we-danger" disabled={busy||typed!==p.id} onClick={()=>{choose(null);type("");void invoke(intent,status.ticket,typed)}}>Disconnect and get QR</button>
+   </div>
+  </div>}
  </section>
 }

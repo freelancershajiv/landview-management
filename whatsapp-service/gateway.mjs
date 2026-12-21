@@ -1,6 +1,6 @@
 import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
-import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
+import { manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
@@ -764,6 +764,20 @@ app.get('/', (_req, res) => {
   return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
 const employeeJson = express.json({ limit: '64kb' })
+
+app.post('/ops/device', employeeJson, async (req,res)=>{
+  res.set('cache-control','no-store')
+  if(!BOT_TOKEN || req.get('x-land-view-bot-token')!==BOT_TOKEN)return res.sendStatus(401)
+  const id=req.body?.employeeId
+  if(typeof id!=='string'||!/^EMP-\d{4,8}$/.test(id)||ADMIN_EMPLOYEE_ID!=='EMP-0002')return res.sendStatus(400)
+  try{
+    const result=isSharedAdminEmployee(id)
+      ?await legacyAdminRequest('/ops/shared-device',{method:'POST',body:JSON.stringify(req.body)})
+      :manageDevice(employeeSessionFor(id),req.body)
+    return res.json(result)
+  }catch{return res.status(409).json({ok:false})}
+})
+app.all('/ops/shared-device',(_req,res)=>res.sendStatus(404))
 
 app.get('/employee/diagnostics', async (req,res)=>{
   if(!authorized(req))return res.status(401).json({ok:false,error:'Unauthorized.'})
