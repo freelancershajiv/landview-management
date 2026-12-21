@@ -30,6 +30,13 @@ async function address(sock,job,siteGroup){
   if(job.kind==='finance'&&job.groupTarget){
     const target=String(job.groupTarget).trim()
     const groups=await sock.groupFetchAllParticipating()
+    if(target.startsWith('jid:')){
+      const jid=target.slice(4)
+      if(!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||!job.groupTitle||
+         String(groups[jid]?.subject||'').trim()!==job.groupTitle||!job.groupMembers||
+         groups[jid]?.participants?.length!==job.groupMembers)throw noDelivery()
+      return jid
+    }
     if(/^name\s*:/i.test(target)){
       const name=target.replace(/^name\s*:/i,'').trim().toLowerCase()
       if(!name)throw noDelivery()
