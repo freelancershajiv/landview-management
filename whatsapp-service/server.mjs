@@ -1,8 +1,8 @@
 import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
-import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
+import { manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
-import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
+import { deliverEngineerVisit, sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
 import P from 'pino'
@@ -1154,6 +1154,14 @@ app.use(['/admin/send-employee-group', '/admin/send-group', '/client/send-site-v
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   next()
 }, express.json({ limit: '48mb' }))
+app.post('/ops/admin-project-visit',(req,res,next)=>{
+ if(!BOT_TOKEN||req.get('x-land-view-bot-token')!==BOT_TOKEN)return res.sendStatus(401)
+ next()
+},express.json({limit:'48mb'}),async(req,res)=>{
+ if(ADMIN_EMPLOYEE_ID!=='EMP-0002')return res.sendStatus(409)
+ const result=await deliverEngineerVisit(siteSession,req.body,ADMIN_EMPLOYEE_ID,sendingPaused)
+ res.status(result.ok?200:result.deliveryUncertain?502:409).json(result)
+})
 app.use(express.json({ limit: '64kb' }))
 
 // Public liveness must never expose linked-device state, phone numbers or pairing QR codes.
@@ -1161,6 +1169,14 @@ app.get('/', (_req, res) => {
   res.set('cache-control', 'no-store')
   return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
+app.post('/ops/shared-device',(req,res)=>{
+  res.set('cache-control','no-store')
+  if(!BOT_TOKEN || req.get('x-land-view-bot-token')!==BOT_TOKEN)return res.sendStatus(401)
+  if(ADMIN_EMPLOYEE_ID!=='EMP-0002'||req.body?.employeeId!==ADMIN_EMPLOYEE_ID)return res.sendStatus(400)
+  try{return res.json(manageDevice(siteSession,req.body,true))}
+  catch{return res.status(409).json({ok:false})}
+})
+
 app.get('/health', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   res.set('cache-control', 'no-store')

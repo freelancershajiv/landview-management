@@ -96,6 +96,12 @@ jobs:
       - name: ERP retirement and retained route regression gate
         run: node --test tests/erp-retirement-routing.test.cjs tests/erp-cleanup.test.cjs
 
+      - name: Visitor Analytics 2.0 privacy and integrity gate
+        run: node --experimental-strip-types --test tests/visitor-analytics-restoration.test.cjs tests/visitor-analytics-v2.test.cjs
+
+      - name: ERP 9 encrypted backup and offline recovery gate
+        run: node --test tests/erp9-recovery.test.cjs
+
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Cloudflare management routing and permissions regression gate

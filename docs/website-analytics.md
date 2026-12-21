@@ -1,7 +1,7 @@
-# LAND VIEW Website Analytics
-
-Admin-only dashboard route: `/admin/website-analytics`.
-
-The dashboard reads the existing first-party visitor analytics store through `/api/admin/website-analytics`. It shows all-time visitor/session/page-view totals, recent activity, top pages, referrers, devices, browsers, approximate IP geography, raw IP addresses for administrators, and consented precise-location events.
-
-Precise browser location remains opt-in. IP-derived locations are approximate.
+# LAND VIEW Visitor Analytics 2.0
+Public route: /api/public/visitor-analytics. Dashboard: /admin/website-analytics.
+Existing aggregate metrics remain available for 90 days; the additive visit_details table retains 30 Bangladesh calendar days. Admins see recent 100 consented page visits and device/location breakdowns; managers see aggregates only. The legacy Supabase analytics endpoints remain retired.
+Consent: a fresh, optional choice is required for detailed analytics; previous declines are respected. DNT and GPC disable collection. A random per-page UUID exists only in memory on the public page and links engagement to that page visit, not to other pages or sessions. A separate Vercel Analytics stream remains optional.
+Collected: server visit time, safe public path (no IDs or query strings), source category, coarse location via Vercel geo headers, IPv4 /24 or IPv6 /48 prefix, device type/model (Android model hint only when exposed), browser family and major version, OS, scroll milestones, contact intent and 30 seconds visible time. No full IP, raw UA, GPS, MAC, precise location, hardware identifiers, form data, persistent visitor ID or fingerprinting. ISP is unavailable from documented Vercel request headers; no external IP lookup is performed. Unknown metadata is shown as unavailable, not inferred.
+Deployment: apply workers/visitor-analytics/migrations/0002_visit_details.sql to the isolated visitor analytics D1 database only, deploy the backward-compatible Worker, then deploy the Vercel application. Scheduled retention removes detail rows after 30 days and aggregate rows after 90 days. Existing aggregate totals are preserved. The insert/update triggers prevent duplicate page/event counts for a page UUID. The OIDC verifier keeps issuer, exact production project/team, signature, expiry and actual token age checks. No financial or identity data is touched.
+Verification: test consent decline, opt-in, page navigation, 30-second engagement, D1 entries, admin-only detail, and existing aggregate totals. 

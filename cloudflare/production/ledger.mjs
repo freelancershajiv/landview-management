@@ -8,6 +8,9 @@ import {buildRelief} from "../migration-staging/relief-engine.mjs";
 import {loadReceivableAuthority} from "../migration-staging/receivable-authority.mjs";
 import {decimal,paisa} from "../migration-staging/financial-planner.mjs";
 import {editDirectory,readDirectory,submitEnquiry} from "./directory.mjs";
+import {issueDueBill,loadDueBill,validateDuePayment,linkDuePayment,dueMatchesCurrent,projectContext,dueReceiptReference} from "./due-bills.mjs";
+import {lifecycle,saveLifecycle} from "./billing-lifecycle.mjs";
+import {reconciliationSnapshot,reconcile} from "./reconciliation.mjs";
 const encoder=new TextEncoder();
 const bin=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
@@ -92,6 +95,7 @@ async function portal(actor,db){
   receipts:receipts.results.map(r=>({...r,receipt_path:/^\/verify\/receipt\/[a-z0-9]{32,64}$/i.test(r.receipt_path)?r.receipt_path:null}))};
 }
 function detail(ctx){
+ const dueDates=new Map(ctx.data.invoices.map(i=>[i.bill_code,i.due_date??""]));
  const s=ctx.authority.projects.get(ctx.project.id);
  const recentServices=[],seen=new Set();
  for(const b of [...ctx.data.bills].sort((a,b)=>String(b.bill_date||"").localeCompare(String(a.bill_date||""))||String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
@@ -103,8 +107,8 @@ function detail(ctx){
  }
  return {revision:ctx.revision,recentServices,collectible:{engineering:s?.engineeringDue??0,supervision:s?.supervisionDue??0,other:s?.otherDue??0},writeoffs:s?.writeoffByCategory??{engineering:0,supervision:0,other:0},
  bills:ctx.authority.bills.filter(b=>!b.settled&&b.dueBeforeRelief>0.009).map(b=>({billId:b.billId,billCode:b.billCode,category:b.category,service:b.row.description,due:b.dueBeforeRelief})),
- drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes})),
- issuedBills:ctx.data.bills.filter(b=>b.project_id===ctx.project.id&&String(b.status).toLowerCase()==="issued").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,notes:b.notes,net:b.net_amount,editable:!!issuedBillEditContext(ctx,b)}))};
+ drafts:ctx.data.bills.filter(b=>String(b.status).toLowerCase()==="draft").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,dueDate:dueDates.get(b.bill_code)||"",notes:b.notes})),
+ issuedBills:ctx.data.bills.filter(b=>b.project_id===ctx.project.id&&String(b.status).toLowerCase()==="issued").map(b=>({billId:b.id,billCode:b.bill_code,updatedAt:b.updated_at,category:b.billing_category,service:b.description,unitPrice:b.unit_price,quantity:b.quantity,discount:b.discount,date:b.bill_date,dueDate:dueDates.get(b.bill_code)||"",notes:b.notes,net:b.net_amount,editable:!!issuedBillEditContext(ctx,b)}))};
 }
 // A batch issues separate service bills/invoices in one D1 transaction. The original
 // per-service guards and audit records are preserved, with one outer replay key.
@@ -114,6 +118,12 @@ export async function buildServiceBatch(p,ctx,actor){
  const category=entries[0]?.category,status=entries[0]?.status,date=entries[0]?.date;
  if(entries.some(n=>!n||n.category!==category||n.status!==status||n.date!==date))throw Error("Invalid bill batch: use one category, date and status.");
  if(entries.some(n=>typeof n.service!=="string"||!n.service.trim()))throw Error("Invalid service.");
+ const distinct=new Set();
+ for(const n of entries){
+  const key=JSON.stringify([n.service.trim().normalize("NFC").toLowerCase(),decimal(paisa(n.unitPrice)),decimal(paisa(n.quantity)),decimal(paisa(n.discount??"0"))]);
+  if(distinct.has(key))throw Error("Duplicate service line. Combine identical services into one quantity.");
+  distinct.add(key);
+ }
  const plans=[];
  for(const next of entries)plans.push(await buildBillEdit({...p,next,submissionKey:crypto.randomUUID()},ctx,actor));
  // The initial revision guard must run once, before any write. Each child guard
@@ -137,7 +147,9 @@ export async function transact(q,kind,p,actor,rollback=false){
  if(p.revision!==ctx.revision)throw Error("Refresh project balances.");
  let result,statements;
  if(kind==="billingSubmit"){
+  const due=await validateDuePayment(q,p,ctx);
   const {statements:batch,key,fingerprint,...data}=await buildPaymentTransaction(p,ctx,actor);
+  if(due)batch.push(...linkDuePayment(due,data.paymentId));
   result=data;statements=batch;
  }else if(kind==="reliefSubmit"||kind==="billSubmit"){
   ({statements,result}=await (kind==="billSubmit"?(p.nextItems!==undefined?buildServiceBatch:buildBillEdit):buildRelief)(p,ctx,actor));
@@ -188,11 +200,38 @@ async function health(env){
  if(!good)throw Error("Readiness checks failed.");
  return {ok:true,storage:"cloudflare-d1",mode:env.MODE,revision:state.revision,counts:Object.fromEntries(Object.entries(snap).map(([k,v])=>[k,v.length])),totals:a.totals};
 }
+// Exact, read-only audit scope. Never publish audit actor/reason through QR.
+export async function readBillHistory(q,p){
+ if(!p||typeof p.project!=="string"||!/^LV-\d{1,10}$/.test(p.project)||typeof p.billCode!=="string"||!p.billCode||p.billCode.length>150)throw Error("Invalid bill reference.");
+ const [bill]=await q({sql:"SELECT b.project_id FROM bills b JOIN projects p ON p.id=b.project_id WHERE p.project_code=? AND b.bill_code=? LIMIT 2",params:[p.project,p.billCode]});
+ if(bill.results.length!==1)throw Error("Bill unavailable.");
+ const [result]=await q({sql:"SELECT id,created_at,actor,amount,details FROM billing_events WHERE project_id=? AND event_type='cloudflare_bill_edit' AND CASE WHEN json_valid(details) THEN json_extract(details,'$.result.billCode') END=? ORDER BY created_at DESC,id DESC LIMIT 501",params:[bill.results[0].project_id,p.billCode]});
+ if(result.results.length>500)throw Error("Audit trail exceeds the safe display limit.");
+ const entries=result.results.map(r=>{
+  const d=JSON.parse(r.details);
+  return {id:String(r.id),at:String(r.created_at),actor:String(r.actor??""),kind:String(d.result?.kind??"revision"),reason:String(d.reason??""),before:d.before?decimal(paisa(d.before.net_amount??"0")):null,after:decimal(paisa(d.result?.net??r.amount)),dueDateBefore:d.invoiceBefore?.due_date??null,dueDateAfter:Object.hasOwn(d.after??{},"dueDate")?d.after.dueDate:d.invoiceBefore?.due_date??null};
+ });
+ return {entries};
+}
 export async function dispatch(env,input,preview,now){
  const {action,accessToken,payment:p}=input,db=env.DB,q=adapter(db);
  if(action==="status")return ok(await health(env));
  if(action==="read")return ok(await publicRead(env,input.read,preview));
  if(preview)return fail(403,"Preview access is limited to public information.");
+ if(action==="dueBillReceiptReference"){
+  if(typeof p?.token!=="string"||!/^(?:[a-zA-Z0-9]{32}|[a-f0-9]{64})$/.test(p.token))return fail(400,"Invalid receipt.");
+  const doc=await loadReceiptDocument(q,{token:p.token});
+  if(!doc)return fail(404,"Receipt unavailable.");
+  const dueBillReference=await dueReceiptReference(q,doc.receiptId);
+  return ok({reference:dueBillReference});
+ }
+ if(action==="dueBillVerify"){
+  const doc=await loadDueBill(q,{id:p.id});
+  if(!doc)return fail(404,"Due Bill unavailable.");
+  const current=!doc.superseded&&dueMatchesCurrent(doc,await projectContext(q,doc.projectCode));
+  const {projectId,lines,...publicDoc}=doc;
+  return ok({...publicDoc,current,lines:lines.map(({billId,...l})=>l)});
+ }
  if(action==="enquiry"&&env.MODE==="live")return ok(await submitEnquiry(db,input.lead));
  if(action==="clientLogin")return clientLogin(input,env,now);
  if(action==="logout"&&/^lvcc_[a-f0-9]{64}$/.test(accessToken)){
@@ -214,16 +253,41 @@ export async function dispatch(env,input,preview,now){
  if(action==="myCertificates")return ok(await myCertificates(actor,db));
  if(!actor.finance)return fail(403,"Billing access required.");
  if(action==="snapshot")return ok(await readInvoiceSnapshot({INTEGRATION_DB:db},true));
+ if(action==="reconciliationSnapshot"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  return ok({...await reconciliationSnapshot(q),canReview:actor.role==="admin"&&actor.edit===true});
+ }
+ if(action==="billingLifecycle"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  return ok(await lifecycle(q,p,actor));
+ }
+ if(action==="billHistory"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  return ok(await readBillHistory(q,p));
+ }
+ if(action==="dueBillDocument"){
+  if(!["admin","manager"].includes(actor.role))return fail(403,"Administrator or manager required.");
+  const doc=await loadDueBill(q,{id:p.id});
+  if(!doc)return fail(404,"Due Bill unavailable.");
+  return ok({...doc,current:!doc.superseded&&dueMatchesCurrent(doc,await projectContext(q,doc.projectCode))});
+ }
  if(action==="billingDocument"){
   if(actor.role!=="admin"&&actor.role!=="manager")return fail(403,"Administrator or manager required.");
   const reader={...actor,canReadBillingDocument:true};
-  if(p.kind==="receipt")return ok(await loadReceiptDocument(q,{id:p.id,actor:reader}));
+  if(p.kind==="receipt"){
+   const doc=await loadReceiptDocument(q,{id:p.id,actor:reader});
+   if(!doc)return fail(404,"Receipt unavailable.");
+   const dueBillReference=await dueReceiptReference(q,doc.receiptId);
+   return ok({...doc,dueBillReference});
+  }
   if(p.kind==="invoice")return ok(await loadInvoiceDocument(q,p.id,reader));
   return fail(400,"Unknown document.");
  }
  if(actor.role!=="admin"||!actor.edit)return fail(403,"Administrator access required.");
  if(action==="directory")return ok(await readDirectory(db));
  if(env.MODE!=="live")return fail(503,"Editing is paused for migration.");
+ if(action==="billingLifecycleSave")return ok(await saveLifecycle(q,p,actor));
+ if(action==="reconciliationReview")return ok(await reconcile(q,p,actor));
  if(action==="editDirectory")return ok(await editDirectory(db,p,actor));
  if(action==="serviceLibrarySave"){
   const {category,name,unit,default_rate,active,sort_order}=p||{};
@@ -233,6 +297,12 @@ export async function dispatch(env,input,preview,now){
   if(library.results.length>500)throw Error("Service library too large.");
   return ok({library:library.results});
  }
+ if(action==="dueBillIssue")return ok(await issueDueBill(q,p.project,actor));
+ if(action==="dueBillActive"){
+  const ctx=await projectContext(q,p.project);
+  const doc=await loadDueBill(q,{projectId:ctx.project.id});
+  return ok(doc?{...doc,current:dueMatchesCurrent(doc,ctx)}:null);
+ }
  if(action==="billingOptions"){
   const [projects,accounts,library]=await q({batch:[{sql:"SELECT id,project_code,project_name,project_area_text FROM projects ORDER BY project_code LIMIT 5001"},{sql:"SELECT id,account_code,account_name FROM accounts WHERE status='Active' AND currency='BDT' ORDER BY account_name LIMIT 101"},{sql:"SELECT category,name,unit,default_rate,active,sort_order FROM billing_service_library ORDER BY category,sort_order,name LIMIT 501"}]});
   if(projects.results.length>5000||accounts.results.length>100||library.results.length>500)throw Error("Oversized list.");
@@ -240,8 +310,12 @@ export async function dispatch(env,input,preview,now){
  }
  if(["billingQuote","reliefQuote","reliefOptions"].includes(action)){
   const ctx=await readPaymentContext(q,p.projectId,p.accountId);
-  if(action==="reliefOptions")return ok(detail(ctx));
+  if(action==="reliefOptions"){
+   const doc=await loadDueBill(q,{projectId:ctx.project.id});
+   return ok({...detail(ctx),dueBill:doc?{id:doc.id,reference:doc.reference,remaining:doc.remaining,current:dueMatchesCurrent(doc,ctx)}:null});
+  }
   if(action==="reliefQuote"){const r=await buildRelief(p,ctx,actor);return ok({...r.result,revision:ctx.revision});}
+  await validateDuePayment(q,p,ctx);
   const plan=planPaymentAllocations(p,ctx);
   return ok({revision:ctx.revision,amount:decimal(plan.total),allocated:decimal(plan.allocated),unallocated:decimal(plan.unallocated),collectible:decimal(plan.cap),lines:plan.chosen.map(l=>({billId:l.bill.id,billCode:l.bill.bill_code,invoiceCode:l.invoice.invoice_code,service:l.item.service_name,amount:decimal(l.take)}))});
  }
@@ -262,9 +336,9 @@ async function serve(req,env,ctx){
  const input=JSON.parse(body);
  try{return await dispatch(env,input,preview,now);}
  catch(e){
-  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave"].includes(input?.action)){
+  if(["billingSubmit","billSubmit","reliefSubmit","editDirectory","billingQuote","reliefQuote","serviceLibrarySave","dueBillIssue","dueBillActive","reconciliationReview","billingLifecycleSave","billingLifecycle"].includes(input?.action)){
    const msg=String(e?.message??"");
-   const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
+   const safe=/^(Only unpaid drafts|Outstanding advances|Payment exceeds|Payment schedule exceeds|Discount exceeds|Write-off exceeds|Recovery exceeds|Selected bill|Refresh project|Refresh reconciliation|No safe transaction|Invalid reconciliation|Submission key|Draft changed|Revision reason|Invalid (bill|payment|rate|date|service|mobile|project)|Reason and note|Project code|Required field|Project has changed)/.test(msg);
    return fail(409,safe?msg.slice(0,175):"Unable to confirm this change. Check the current balances and details before retrying.");
   }
   return fail(503,"Data service unavailable.");

@@ -84,3 +84,28 @@ export async function sendCaptionedPhotos(sendMessage, jid, message, media, idem
   }
   return { messageIds, mediaCount: media.length }
 }
+
+// The engineer must already belong to the exact reviewed group. Never join or resolve by name.
+export async function deliverEngineerVisit(session,body,employeeId,paused){
+ const {group,expectedPhone,media,message,idempotencyKey}=body||{}
+ const state=session?.state,sock=state?.sock
+ const ready=()=>!!sock&&state.sock===sock&&state.connection==='open'&&session.status().ownershipActive===true&&!paused()
+ const blocked={ok:false,deliveryUncertain:false}
+ if(!ready()||group?.employeeId!==employeeId||!/^EMP-\d{4,8}$/.test(employeeId)||
+    !/^\d{5,24}(-\d{1,20})?@g\.us$/.test(group?.jid)||!group.title||!(group.members>0)||
+    !/^project-site-visit:SV-[A-Za-z0-9-]+$/.test(idempotencyKey)||!message||!Array.isArray(media))return blocked
+ let started=false
+ try{
+   const verified=verifiedEmployeeGroupSender(state,expectedPhone)
+   const groups=await sock.groupFetchAllParticipating()
+   const target=groups[group.jid]
+   if(!target||String(target.subject||'').trim()!==group.title||target.participants?.length!==group.members||!ready())return blocked
+   const send=(...args)=>{
+     if(!ready())throw Error('Connection changed')
+     started=true
+     return verified(...args)
+   }
+   const result=await sendDirectGroupPayload(send,group.jid,String(message).slice(0,4000),media,idempotencyKey)
+   return {ok:true,employeeId,messageId:result.messageIds[0],mediaCount:result.mediaCount}
+ }catch{return {ok:false,deliveryUncertain:started}}
+}

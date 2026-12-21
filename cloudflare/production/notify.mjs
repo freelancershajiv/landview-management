@@ -45,12 +45,55 @@ export async function due(db,id){
 }
 
 // ERP reads are bounded and never expose invite codes, media blobs or session secrets.
-const erpEvent="CASE WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
+const erpEvent="CASE WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' OR w.dedupe LIKE 'pg:visit:%' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
 const safeGroup=v=>/^name\s*:/i.test(String(v||""))?String(v).replace(/^name\s*:/i,"").trim():v?"Configured invite (hidden)":"Not configured";
-const cleanTarget=(job)=>job.groupTarget?safeGroup(job.groupTarget):job.group|| (job.kind==="visit"?"Site visit group":job.to?"Verified client":"Unknown");
+const cleanTarget=(job)=>job.groupTitle?job.groupTitle:job.groupTarget?safeGroup(job.groupTarget):job.group|| (job.kind==="visit"?"Site visit group":job.to?"Verified client":"Unknown");
 async function erp(db,input){
  const {action,actor}=input;
  if(!actor)return {error:"Administrator session required."};
+ if(action==="erpSaveRoute"){
+  const {projectCode,revision,visits,billing,finance}=input;
+  const bad={error:"Group or project changed. Refresh and review the destination again."};
+  if(input.confirmed!==true || !/^LV-\d{1,10}$/.test(projectCode) || !Number.isSafeInteger(revision) ||
+     ![visits,billing,finance].every(v=>typeof v==="boolean"))return bad;
+  const old=await first(db,"SELECT p.id,p.whatsapp_group_target,g.* FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE p.project_code=?",projectCode);
+  if(!old||(old.revision??0)!==revision||(!revision&&old.whatsapp_group_target&&(!/^name\s*:/i.test(old.whatsapp_group_target)||safeGroup(old.whatsapp_group_target)!==input.title)))return bad;
+  const pause=!(visits||billing||finance);
+  const {jid,title,members}=pause?old:input;
+  if(!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||typeof title!=="string"||!title.trim()||
+    title.length>120||!Number.isSafeInteger(members)||members<1)return bad;
+  if(!pause&&!await first(db,"SELECT 1 FROM wa_heartbeat WHERE sender='EMP-0002' AND verified=1 AND connected=1 AND sending=1 AND seen>=unixepoch()-120"))
+   return {error:"EMP-0002 has no recent verified connection. Recheck the group in a minute."};
+  if(!pause){
+    const legacy=await rows(db,"SELECT whatsapp_group_target FROM projects WHERE id<>? AND lower(trim(whatsapp_group_target)) LIKE 'name%:%'",old.id);
+    if(legacy.some(p=>safeGroup(p.whatsapp_group_target).toLowerCase()===title.toLowerCase()))
+      return {error:"This group name is reserved by an existing project."};
+  }
+  const values=[jid,title,members,+visits,+billing,+finance,actor,old.id];
+  const saved=revision
+   ?await first(db,"UPDATE OR IGNORE wa_project_groups SET jid=?,title=?,members=?,visits=?,billing=?,finance=?,actor=?,revision=revision+1,changed=unixepoch() WHERE project=? AND revision=? RETURNING revision",...values,revision)
+   :await first(db,"INSERT OR IGNORE INTO wa_project_groups(jid,title,members,visits,billing,finance,actor,project,revision) SELECT ?,?,?,?,?,?,?,id,1 FROM projects WHERE id=? AND coalesce(whatsapp_group_target,'')=? RETURNING revision",...values,old.whatsapp_group_target||'');
+  return saved||{error:"This group is already linked or settings changed. Refresh before retrying."};
+ }
+ if(action==="erpDeviceRoster"||action==="erpDeviceCheck"){
+  const roster=await rows(db,"SELECT employee_code,name,phone_number FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 500");
+  const entries=roster.filter(e=>/^EMP-\d{4,8}$/.test(e.employee_code)).map(e=>({
+   id:e.employee_code,name:e.name,number:phone(e.phone_number)
+  }));
+  const unique=e=>/^8801[3-9]\d{8}$/.test(e.number)&&entries.filter(x=>x.number===e.number).length===1;
+  if(action==="erpDeviceRoster")return {items:entries.map(e=>({id:e.id,name:e.name,last4:e.number.slice(-4),eligible:unique(e)}))};
+  const target=entries.find(e=>e.id===input.employeeId);
+  if(!target||!unique(target))return {error:"A unique active staff phone is required."};
+  if(!["inspect","watch","poll","connect","reconnect","change","reset"].includes(input.command))return {error:"Invalid device command."};
+  if(["change","reset"].includes(input.command)){
+    if(input.confirmation!==target.id)return {error:"Confirm the exact employee ID."};
+    const busy=await first(db,"SELECT 1 FROM wa_outbox WHERE status IN ('sending','reserved') AND (kind='visit')=? LIMIT 1",+(target.id==="EMP-0004"));
+    if(busy&&["EMP-0002","EMP-0004"].includes(target.id))return {error:"A delivery is in progress. Wait for it to finish."};
+  }
+  if(["connect","reconnect","change","reset"].includes(input.command))
+    await run(db,"INSERT INTO wa_erp_audit(actor,action,reference) VALUES(?,?,?)",actor,"Device request: "+input.command,target.id);
+  return {number:target.number};
+ }
  if(action==="erpOverview"){
   const [controls,health,counts,day,history,employees]=await Promise.all([
    first(db,"SELECT enabled,scheduled_reminders FROM wa_controls WHERE singleton=1"),
@@ -58,9 +101,11 @@ async function erp(db,input){
    rows(db,"SELECT "+erpEvent+" module,w.kind,w.status,count(*) n FROM wa_outbox w GROUP BY 1,2,3"),
    first(db,"SELECT count(*) n FROM wa_outbox WHERE status='sent' AND changed>=unixepoch(date('now','+6 hours'))-21600"),
    rows(db,"SELECT date(changed,'unixepoch','+6 hours') day,status,count(*) n FROM wa_outbox WHERE changed>=unixepoch()-604800 GROUP BY 1,2 ORDER BY 1"),
-   rows(db,"SELECT employee_code FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 100")
+   rows(db,"SELECT employee_code FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 500")
   ]);
-  return {controls,health,counts,sentToday:day?.n||0,history,employees,generatedAt:now()};
+  const accounts=await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_account_health'")
+    ?await rows(db,"SELECT a.sender,a.state,a.seen,a.last_connected FROM wa_account_health a JOIN employees e ON e.employee_code=a.sender WHERE e.status='Active' ORDER BY a.sender LIMIT 500"):[];
+  return {controls,health,accounts,counts,sentToday:day?.n||0,history,employees,generatedAt:now()};
  }
  if(action==="erpList"){
   const status=String(input.status||"all"),module=String(input.module||"all"),q=String(input.q||"").trim().slice(0,80),page=Math.max(0,Math.min(200,Number.isInteger(input.page)?input.page:0));
@@ -69,12 +114,14 @@ async function erp(db,input){
   if(status!=="all"){conditions.push("w.status=?");params.push(status);}
   if(module!=="all"){conditions.push("("+erpEvent+")=?");params.push(module);}
   if(q){conditions.push("(p.project_code LIKE ? OR w.id LIKE ? OR w.reference LIKE ?)");params.push("%"+q+"%","%"+q+"%","%"+q+"%");}
-  const list=await rows(db,"SELECT w.id,w.kind,w.reference,w.amount,w.status,w.attempts,w.note,w.provider,w.created,w.changed,w.next_try,p.project_code,"+erpEvent+" module,CASE WHEN w.dedupe LIKE 'pm:%' THEN CASE WHEN w.dedupe LIKE '%:cheque-cashed%' THEN 'Cheque cashed' WHEN w.dedupe LIKE '%:cheque-on-hold%' THEN 'Cheque on hold' WHEN w.dedupe LIKE '%:expense%' THEN 'Expense' ELSE 'Income' END ELSE w.kind END event, a.target FROM wa_outbox w LEFT JOIN projects p ON p.id=w.project LEFT JOIN wa_message_archive a ON a.id=w.id "+(conditions.length?"WHERE "+conditions.join(" AND "):"")+" ORDER BY w.created DESC,w.id DESC LIMIT 51 OFFSET ?",...params,page*50);
+  const list=await rows(db,"SELECT w.id,w.kind,w.reference,w.amount,w.status,w.attempts,w.note,w.provider,w.created,w.changed,w.next_try,p.project_code,"+erpEvent+" module,CASE WHEN w.dedupe LIKE 'pg:%' THEN 'Group '||substr(w.dedupe,4,instr(substr(w.dedupe,4),':')-1) WHEN w.dedupe LIKE 'pm:%' THEN CASE WHEN w.dedupe LIKE '%:cheque-cashed%' THEN 'Cheque cashed' WHEN w.dedupe LIKE '%:cheque-on-hold%' THEN 'Cheque on hold' WHEN w.dedupe LIKE '%:expense%' THEN 'Expense' ELSE 'Income' END ELSE w.kind END event, a.target FROM wa_outbox w LEFT JOIN projects p ON p.id=w.project LEFT JOIN wa_message_archive a ON a.id=w.id "+(conditions.length?"WHERE "+conditions.join(" AND "):"")+" ORDER BY w.created DESC,w.id DESC LIMIT 51 OFFSET ?",...params,page*50);
   return {items:list.slice(0,50).map(v=>({...v,sender:sender(v.kind)})),more:list.length>50,page};
  }
  if(action==="erpGroups"){
-  const list=await rows(db,"SELECT project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000");
-  return {items:list.map(p=>({code:p.project_code,name:p.project_name,group:safeGroup(p.whatsapp_group_target),groupEnabled:p.whatsapp_group_updates_enabled===1,clientEnabled:p.whatsapp_updates_enabled===1,clientVerified:!!destination(p)}))};
+  const installed=await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_project_groups'");
+  const list=installed?await rows(db,"SELECT g.title,g.revision,g.visits,g.billing,project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000")
+    :await rows(db,"SELECT project_code,project_name,whatsapp_group_target,whatsapp_group_updates_enabled,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,phone_number_snapshot,whatsapp_number_checked_at FROM projects WHERE project_code LIKE 'LV-%' ORDER BY project_code LIMIT 1000");
+  return {items:list.map(p=>({code:p.project_code,name:p.project_name,installed:!!installed,revision:p.revision||0,legacy:!p.revision&&!!p.whatsapp_group_target,visits:!!p.visits,billing:!!p.billing,group:p.title||safeGroup(p.whatsapp_group_target),groupEnabled:p.whatsapp_group_updates_enabled===1,clientEnabled:p.whatsapp_updates_enabled===1,clientVerified:!!destination(p)}))};
  }
  if(action==="erpAudit"){
   return {items:await rows(db,"SELECT id,actor,action,reference,created FROM wa_erp_audit ORDER BY id DESC LIMIT 100")};
@@ -126,13 +173,15 @@ export async function submit(db,input){
   if(!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1"))return {error:"Delivery is paused."};
   let key,reference,recipient=null,amount=null,payload=null;
   if(action==="reminder"){
-    if(!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
+    const route=await linkedGroup(db,p.id);
+    if(route&&(!route.billing||!route.jid||route.target!=="jid:"+route.jid))return {error:"Verify the project group and enable billing first."};
+    if(!route&&!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
     const n=await due(db,p.id);
     if(!n||input.cents!==n)return {error:"Balance changed or requires reconciliation. Refresh the Invoice Center."};
     amount=(n/100).toFixed(2);
     reference=dhaka().slice(0,7);
     key="reminder:"+p.id+":"+reference;
-    recipient=p.phone_number_snapshot;
+    recipient=route?route.target:p.phone_number_snapshot;
   }else if(action==="visit"){
     const {date,summary,image,groupHash}=input;
     if(!/^[0-9a-f]{64}$/.test(groupHash)||typeof summary!=="string"||summary.trim().length<3||summary.length>1300||
@@ -152,6 +201,12 @@ export async function submit(db,input){
   return {queued:!!saved};
 }
 
+async function linkedGroup(db,id){
+  if(!await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_project_groups'"))return null;
+  const g=await first(db,"SELECT g.*,p.whatsapp_group_target target FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE p.id=?",id);
+  return g&&(g.project||String(g.target||'').trim())?g:null;
+}
+
 async function build(db,row){
   if(row.created<now()-86400)return null;
   const p=await project(db,row.project);
@@ -168,7 +223,21 @@ async function build(db,row){
   // Project Management entries are independent of billing payments and receipts.
   if(row.kind==="finance" && row.payload){
     const payload=JSON.parse(row.payload);
-    if(payload.type==="project-ledger"){
+    if(payload.type==="project-update"){
+      const route=await first(db,"SELECT * FROM wa_project_groups WHERE project=?",row.project);
+      if(!route||route.jid!==payload.jid||!route.title?.trim())return null;
+      output.groupTarget="jid:"+route.jid;
+      output.groupTitle=route.title;
+      output.groupMembers=route.members;
+      if(payload.event==="visit"){
+        if(!route.visits)return null;
+        const v=await first(db,"SELECT visit_date FROM site_visits WHERE visit_code=? AND project_id=?",row.reference,row.project);
+        return v?{...output,message:base+"Site visit recorded\n"+v.visit_date+" · "+row.reference}:null;
+      }
+      if(!route.billing||!["invoice","payment"].includes(payload.event))return null;
+      if(!row.reference.startsWith("pg:"))return null;
+      row={...row,kind:payload.event,reference:row.reference.slice(3)};
+    }else if(payload.type==="project-ledger"){
       const event=payload.event;
       if(!["income","expense","cheque-on-hold","cheque-cashed"].includes(event))return null;
       const config=await first(db,"SELECT whatsapp_group_updates_enabled,whatsapp_group_target FROM projects WHERE id=?",row.project);
@@ -181,22 +250,16 @@ async function build(db,row){
       const actual=credit>0&&debit===0?"expense":debit>0&&credit===0?(cheque?(e.cheque_status==="cashed"?"cheque-cashed":e.cheque_status==="on_hold"?"cheque-on-hold":""):"income"):"";
       const amount=event==="expense"?credit:debit;
       if(actual!==event||!Number.isSafeInteger(amount)||amount<=0||amount!==cents(row.amount))return null;
-      // Preserve the pre-migration project finance message and cash-balance convention.
-      const balance=await first(db,`WITH classified AS (
-        SELECT *,CASE WHEN entry_date IN ('2025-11-20','2025-11-23') THEN 0 ELSE
-          lower(trim(coalesce(paid_to,supplier,''))) LIKE '%sattapur%' OR lower(coalesce(details,'')) LIKE '%sattapur brick%' END AS sattapur,
-          lower(trim(coalesce(category,'')))='cheque' AND CAST(debit AS REAL)>0 AND
-          (lower(trim(coalesce(cheque_status,'')))='on_hold' OR upper(coalesce(memo,'')) LIKE 'CHEQUE_STATUS:ON_HOLD%') AS held
-        FROM project_management_ledger WHERE project_id=?
-      ) SELECT round(coalesce(sum(CAST(debit AS REAL)-CASE WHEN sattapur AND CAST(credit AS REAL)>0 AND lower(trim(category))='bricks' THEN 0 ELSE CAST(credit AS REAL) END
-        -CASE WHEN sattapur AND CAST(debit AS REAL)>0 THEN CAST(debit AS REAL) ELSE 0 END
-        -CASE WHEN held THEN CAST(debit AS REAL) ELSE 0 END),0),2) AS amount FROM classified`,row.project);
-      if(!Number.isFinite(Number(balance?.amount)))return null;
+      // Captured by the D1 trigger in the same transaction as the ledger entry.
+      // Never replace it with the balance at delivery time (including retries).
+      const balanceCents=payload.balanceCents;
+      if(!Number.isSafeInteger(balanceCents))return null;
+      const correction=payload.correction===true;
       const taka=n=>(n<0?"-":"")+"৳"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
       const clean=v=>String(v??"").replace(/[\r\n]+/g," ").trim();
       const src=clean(e.source).toLowerCase();
       const delivery=src==="supplier_delivery",fund=src==="supplier_advance_fund";
-      const title=delivery?"📦 *Supplier Delivery | ":"💰 *Payment Update | ";
+      const title=correction?"🔄 *Payment Update Correction | ":delivery?"📦 *Supplier Delivery | ":"💰 *Payment Update | ";
       const label=event==="cheque-cashed"?"Cheque Cashed":event==="cheque-on-hold"?"Cheque On Hold":delivery?"Delivery":fund?"Fund to Supplier":event==="expense"?"Expense":"Income";
       const date=new Date(e.entry_date+"T00:00:00Z");
       if(!Number.isFinite(date.getTime()))return null;
@@ -205,16 +268,28 @@ async function build(db,row){
       const party=event==="expense"?paidTo:receivedFrom;
       const partyLabel=delivery?"Supplier":event==="expense"?"Paid To":"Received From";
       const message=[title+p.project_code+"*","",label+": "+taka(amount/100),"Date: "+dateText,
-        clean(e.category)?"Category: "+clean(e.category):null,party?partyLabel+": "+party:null,
+        correction?"Ledger Entry: "+clean(e.serial_no):null,clean(e.category)?"Category: "+clean(e.category):null,party?partyLabel+": "+party:null,
         fund&&paidTo?"Paid To: "+paidTo:null,clean(e.details)?"For: "+clean(e.details):null,
-        "","*Current Balance: "+taka(Number(balance.amount))+"*"].filter(v=>v!==null).join("\n").slice(0,4000);
+        "","*Balance after transaction: "+taka(balanceCents/100)+"*"].filter(v=>v!==null).join("\n").slice(0,4000);
+      if(target.startsWith("jid:")){
+        const route=await first(db,"SELECT title,members FROM wa_project_groups WHERE project=? AND finance=1 AND jid=?",row.project,target.slice(4));
+        if(!route||!route.title?.trim())return null;
+        output.groupTitle=route.title;
+        output.groupMembers=route.members;
+      }
       return {...output,groupTarget:target,message};
     }
   }
-  if(row.kind!=="finance"){
+  if(row.kind!=="finance"&&!output.groupTarget){
+    const route=await linkedGroup(db,row.project);
+    if(route){
+      if(row.kind!=="reminder"||!route.billing||!route.jid||route.target!=="jid:"+route.jid||route.target!==row.recipient)return null;
+      Object.assign(output,{groupTarget:route.target,groupTitle:route.title,groupMembers:route.members});
+    }else{
     const to=destination(p);
     if(!to||to!==phone(row.recipient))return null;
     output.to=to;
+    }
   }
   if(row.kind==="reminder"){
     const balance=await due(db,row.project);
@@ -237,7 +312,40 @@ export async function recover(db){
   await run(db,"UPDATE wa_outbox SET status=CASE WHEN status='sending' THEN 'review' WHEN attempts>=8 THEN 'failed' ELSE 'pending' END,claim=NULL,note=CASE WHEN status='sending' THEN 'Confirm provider outcome before retry' ELSE 'Reservation expired' END,changed=unixepoch() WHERE status IN ('reserved','sending') AND changed<unixepoch()-600");
   await run(db,"UPDATE wa_outbox SET status='suppressed',note='Expired',payload=NULL,changed=unixepoch() WHERE status='pending' AND created<unixepoch()-86400");
 }
+// Account monitoring does not authorize polling, claiming or sending jobs.
+async function monitorRoster(db){
+  const staff=await rows(db,"SELECT employee_code,phone_number FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 501");
+  if(staff.length>500)throw Error("Roster exceeds monitor limit");
+  const numbers=staff.map(e=>phone(e.phone_number));
+  return new Map(staff.flatMap((e,i)=>{
+    const n=numbers[i];
+    return /^EMP-\d{4,8}$/.test(e.employee_code)&&/^8801[3-9]\d{8}$/.test(n)&&numbers.indexOf(n)===numbers.lastIndexOf(n)?[[e.employee_code,n]]:[];
+  }));
+}
+async function monitorAccounts(db,input){
+  const roster=await monitorRoster(db);
+  if(input.action==="monitorRoster")return {ids:[...roster.keys()]};
+  if(!Array.isArray(input.items)||input.items.length>500)return {error:"Invalid observations"};
+  const snapshot=[];
+  for(const item of input.items){
+    if(!roster.has(item?.id))continue;
+    const state=item.state==="open"?(item.phone===roster.get(item.id)?"connected":"mismatch"):
+      ["reconnecting","disconnected","never_connected","unknown"].includes(item.state)?item.state:"unknown";
+    snapshot.push({id:item.id,state});
+  }
+  if(snapshot.length)await run(db,`INSERT INTO wa_account_health(sender,state,seen,last_connected)
+    SELECT json_extract(value,'$.id'),json_extract(value,'$.state'),unixepoch(),
+      CASE WHEN json_extract(value,'$.state')='connected' THEN unixepoch() END
+    FROM json_each(?) WHERE 1
+    ON CONFLICT(sender) DO UPDATE SET
+      state=CASE WHEN excluded.state='never_connected' AND wa_account_health.last_connected IS NOT NULL
+       THEN 'disconnected' ELSE excluded.state END,
+      seen=excluded.seen,last_connected=coalesce(excluded.last_connected,wa_account_health.last_connected)`,JSON.stringify(snapshot));
+  return {checked:snapshot.length};
+}
+
 export async function bot(db,input){
+  if(input.action==="monitorRoster"||input.action==="monitorReport")return monitorAccounts(db,input);
   const {action,code,id,claim}=input;
   if(![admin,visitor].includes(code))return {error:"Invalid sender."};
   const site=code===visitor;
@@ -249,7 +357,7 @@ export async function bot(db,input){
     const groupHash=site&&/^[a-f0-9]{64}$/.test(input.groupHash)?input.groupHash:null;
     await run(db,"INSERT INTO wa_heartbeat(sender,connected,verified,sending,seen,group_ok,group_hash) VALUES(?,?,?,?,unixepoch(),?,?) ON CONFLICT(sender) DO UPDATE SET connected=excluded.connected,verified=excluded.verified,sending=excluded.sending,seen=excluded.seen,group_ok=excluded.group_ok,group_hash=excluded.group_hash",code,+connected,+verified,+sending,groupOK,groupHash);
     if(!verified||!sending)return {idle:true,verified};
-    const row=await first(db,"UPDATE wa_outbox SET status='reserved',claim=lower(hex(randomblob(16))),attempts=attempts+1,changed=unixepoch() WHERE id=(SELECT id FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (kind='visit')=? AND (? IS NOT 0 OR kind NOT IN ('finance','visit') OR (kind='finance' AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.type')='project-ledger' ELSE 0 END)) AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 ORDER BY created,rowid LIMIT 1) AND status='pending' RETURNING *",+site,groupOK);
+    const row=await first(db,"UPDATE wa_outbox SET status='reserved',claim=lower(hex(randomblob(16))),attempts=attempts+1,changed=unixepoch() WHERE id=(SELECT id FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (kind='visit')=? AND (? IS NOT 0 OR kind NOT IN ('finance','visit') OR (kind='finance' AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.type') IN ('project-ledger','project-update') ELSE 0 END)) AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 ORDER BY created,rowid LIMIT 1) AND status='pending' RETURNING *",+site,groupOK);
     if(!row)return {idle:true,verified};
     const info=await build(db,row);
     if(info&&info.expectedPhone===input.phone)return {job:info};
@@ -292,9 +400,24 @@ async function checkToken(s,key){
   const signature=await crypto.subtle.sign("HMAC",token,enc.encode("Bearer "+key));
   return crypto.subtle.verify("HMAC",token,signature,enc.encode(s));
 }
+const botEndpoint="https://landview-whatsapp-bot.onrender.com/";
 export async function wake(){
-  const r=await fetch("https://landview-whatsapp-bot.onrender.com/",{redirect:"manual",signal:AbortSignal.timeout(25000)});
+  const r=await fetch(botEndpoint,{redirect:"manual",signal:AbortSignal.timeout(25000)});
   await r.body?.cancel();
+}
+export async function checkBot(db,scheduledTime,request=fetch){
+  const start=Date.now();
+  let status=0,healthy=false;
+  try{
+    const r=await request(botEndpoint,{method:"GET",redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(90000)});
+    status=r.status;
+    const body=await r.json();
+    healthy=r.ok&&body?.ok===true&&body.service==="land-view-whatsapp";
+  }catch{ /* Record failed checks without logging response bodies or credentials. */ }
+  await run(db,`INSERT INTO wa_service_health(singleton,scheduled_at,checked_at,http_status,healthy,elapsed_ms)
+    VALUES(1,?,unixepoch(),?,?,?) ON CONFLICT(singleton) DO UPDATE SET scheduled_at=excluded.scheduled_at,
+    checked_at=excluded.checked_at,http_status=excluded.http_status,healthy=excluded.healthy,elapsed_ms=excluded.elapsed_ms
+    WHERE excluded.scheduled_at>=wa_service_health.scheduled_at`,Math.floor(scheduledTime/1000),status,+healthy,Date.now()-start);
 }
 export default {
   async fetch(req,env,ctx){
@@ -310,7 +433,8 @@ export default {
     }catch{return response({success:false,error:"Notification service unavailable."},503);}
   },
   async scheduled(event,env,ctx){
+    // Probe once per cron tick, independently of the queue and its recovery.
+    ctx.waitUntil(checkBot(env.DB,event.scheduledTime));
     await recover(env.DB);
-    if(await first(env.DB,"SELECT 1 FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1"))ctx.waitUntil(wake().catch(()=>{}));
   }
 };

@@ -17,3 +17,15 @@ CREATE TABLE IF NOT EXISTS billing_service_library (
  updated_by TEXT NOT NULL,
  PRIMARY KEY(category,name)
 );
+
+-- Due bills are non-posting documents; their original invoices remain the only receivables.
+CREATE TABLE IF NOT EXISTS due_bill_documents (
+ id TEXT PRIMARY KEY, project_id TEXT NOT NULL, issued_at TEXT NOT NULL,
+ issued_by TEXT NOT NULL, lines TEXT NOT NULL CHECK(json_valid(lines)),
+ superseded_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS due_bill_one_active ON due_bill_documents(project_id) WHERE superseded_at IS NULL;
+CREATE TABLE IF NOT EXISTS due_bill_payments (
+ payment_id TEXT PRIMARY KEY, due_bill_id TEXT NOT NULL REFERENCES due_bill_documents(id)
+);
+CREATE INDEX IF NOT EXISTS due_bill_payment_lookup ON due_bill_payments(due_bill_id);

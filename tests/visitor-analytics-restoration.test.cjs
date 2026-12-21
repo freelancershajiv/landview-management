@@ -64,6 +64,51 @@ test("analytics Worker verifies production OIDC signature, claims and expiry bef
     assert.equal(writes,0);
     assert.equal((await worker.fetch(req(event,token),env)).status,200);
     assert.equal(writes,1);
+    assert.equal((await worker.fetch(req(event,await sign({nbf:undefined,exp:now+86400})),env)).status,200);
+    assert.equal((await worker.fetch(req(event,await sign({iat:now-4000,nbf:undefined,exp:now+86400})),env)).status,401);
     assert.deepEqual(params.slice(1),["/","page_view","BD","mobile","direct"]);
   }finally{globalThis.fetch=fetchBefore;}
+});
+
+
+test("visitor analytics resolves Vercel production credentials and handles delivery failures independently", () => {
+ const server=read("lib/visitor-analytics-server.ts");
+ const route=read("app/api/public/visitor-analytics/route.ts");
+ const browser=read("components/public-visitor-analytics.tsx");
+ assert.match(server,/getVercelOidcToken/);
+ assert.match(server,/VERCEL_ENV !== "production"/);
+ assert.match(server,/headers\(\)\).get\("x-vercel-oidc-token"\)/);
+ assert.match(server,/key=headerToken\|\|await sdkToken\(\)/);
+ assert.match(route,/request.headers.get\("host"\)/);
+ assert.match(route,/origin!=="https:\/\/"\+host/);
+ assert.match(browser,/referrerPolicy: "same-origin"/);
+ assert.ok(browser.indexOf("if (events[name]) void start.then") < browser.indexOf("try { track(name);"));
+});
+
+test("analytics runtime recovers safely without duplicating legacy writes or exposing tokens", async () => {
+ const ts=require("typescript");
+ const vm=require("node:vm");
+ const source=read("lib/visitor-analytics-server.ts");
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const emptyReport={ok:true,events:[],days:[],pages:[],countries:[],devices:[],sources:[]};
+ const load=(replies,headerToken="header",sdk="sdk",env="production")=>{
+  const exports={};let calls=0;const auth=[];
+  vm.runInNewContext(js,{exports,require:name=>name==="next/headers"?{headers:async()=>({get:()=>headerToken})}:name==="@vercel/oidc"?{getVercelOidcToken:async()=>sdk}:{},process:{env:{VERCEL_ENV:env}},AbortSignal,fetch:async(_url,opts)=>{auth.push(opts.headers.authorization);const reply=replies[calls++];if(reply instanceof Error)throw reply;return reply;}});
+  return {run:exports.visitorAnalytics,calls:()=>calls,auth};
+ };
+ let h=load([new Error("private-token"),Response.json(emptyReport)]);
+ assert.equal((await h.run("report",{})).ok,true);assert.equal(h.calls(),2);
+ h=load([Response.json({}, {status:401}),Response.json(emptyReport)]);
+ assert.equal((await h.run("report",{})).ok,true);assert.deepEqual(h.auth,["Bearer header","Bearer sdk"]);
+ h=load([Response.json({}, {status:403})]);
+ await assert.rejects(h.run("report",{}),e=>e.code==="worker-http-403");assert.equal(h.calls(),1);
+ h=load([new Error("secret")]);
+ await assert.rejects(h.run("record",{}),e=>e.code==="worker-unreachable"&&!e.message.includes("secret"));assert.equal(h.calls(),1);
+ h=load([Response.json({}, {status:503}),Response.json({ok:true})]);
+ assert.equal((await h.run("record",{version:2,pageId:"12345678-1234-4234-8234-123456789abc"})).ok,true);assert.equal(h.calls(),2);
+ h=load([Response.json({ok:true}),Response.json({ok:true})]);
+ await assert.rejects(h.run("report",{}),e=>e.code==="invalid-worker-response");assert.equal(h.calls(),2);
+ h=load([],null,null);await assert.rejects(h.run("report",{}),e=>e.code==="oidc-token-unavailable");assert.equal(h.calls(),0);
+ h=load([],null,null,"preview");await assert.rejects(h.run("report",{}),e=>e.code==="not-production");assert.equal(h.calls(),0);
+ assert.match(read("app/admin/website-analytics/page.tsx"),/detailed&&<p>Connection status:/);
 });

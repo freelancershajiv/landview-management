@@ -29,6 +29,7 @@ const labels: Record<string, string> = {
   invoice_missing_bill: "Invoice Missing Bill",
   allocation_reference: "Invalid Allocation Link",
   payment_overallocated: "Overallocated Payment",
+  invalid_amount: "Invalid Financial Amount",
 };
 
 function saveExceptionsCsv(rows: Exception[]) {
@@ -61,6 +62,7 @@ export default function InvoiceIntegrityPage() {
       if (!response.ok || !json?.success || !json?.data) throw new Error(String(json?.error || "Could not load invoice integrity results."));
       setData(json.data as Integrity);
     } catch (e) {
+      setData(null);
       setError(e instanceof Error ? e.message : "Could not load invoice integrity results.");
     } finally {
       setLoading(false);
@@ -79,7 +81,7 @@ export default function InvoiceIntegrityPage() {
     <header className="integrity-head">
       <div><small>LAND VIEW / FINANCE 2.0</small><h1>Invoice Integrity</h1>
         <p>Read-only checks of bill links, invoice allocations and Paid status exceptions. This screen cannot modify bills or payments.</p></div>
-<div className="integrity-head-buttons"><Link className="integrity-action-link" href="/admin/finance/allocation-corrections">Allocation Corrections</Link><button type="button" onClick={() => saveExceptionsCsv(exceptions)} disabled={!data || !data.complete || !exceptions.length}>Export exceptions CSV</button><button type="button" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Refresh Audit"}</button></div>
+<div className="integrity-head-buttons"><Link className="integrity-action-link" href="/admin/finance/allocation-corrections">Allocation Corrections</Link><button type="button" onClick={() => saveExceptionsCsv(exceptions)} disabled={loading || !data || !data.complete || !exceptions.length}>Export exceptions CSV</button><button type="button" onClick={() => void load()} disabled={loading}>{loading ? "Checking…" : "Refresh Audit"}</button></div>
     </header>
     {error && <p className="integrity-error" role="alert">{error}</p>}
     {loading && <p className="integrity-info" role="status">Checking current financial records…</p>}
@@ -90,7 +92,7 @@ export default function InvoiceIntegrityPage() {
         <div><span>Missing invoices</span><strong>{data.counts.missingInvoice || 0}</strong></div>
         <div><span>Unmatched invoices</span><strong>{data.counts.invoiceMissingBill || 0}</strong></div>
         <div><span>Paid allocation exceptions</span><strong>{data.counts.paidAllocationGap || 0}</strong></div>
-        <div><span>Allocation references to review</span><strong>{(data.counts.allocationReference || 0) + (data.counts.paymentOverallocated || 0)}</strong></div>
+        <div><span>Allocation and amount exceptions</span><strong>{(data.counts.allocationReference || 0) + (data.counts.paymentOverallocated || 0) + (data.counts.invalidAmount || 0)}</strong></div>
       </section>
       <section className="integrity-note">
         <strong>Allocation gap flagged: {money(data.allocationGapTotal)}</strong>

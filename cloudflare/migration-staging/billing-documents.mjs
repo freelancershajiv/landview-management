@@ -16,7 +16,7 @@ export async function loadReceiptDocument(query,{token,id,actor}){
  const join=" FROM payment_invoice_allocations a JOIN payment_receipts r ON r.payment_id=a.payment_id LEFT JOIN bills b ON b.id=a.bill_id WHERE r."+field+"=?";
  const [rows,allocations]=checked(await query({batch:[
   {sql:"SELECT r.id,r.receipt_code,r.payment_code,r.payment_id,r.project_id,r.amount,r.allocated_amount,r.unallocated_amount,r.status AS receipt_status,r.voided_at,r.receipt_path,r.verification_token,p.amount AS payment_amount,p.project_id AS payment_project_id,p.payment_code AS linked_payment_code,p.receipt_url,p.payment_date,p.payment_method,p.reference_no,p.notes,p.approval_status,p.status,p.transaction_type,p.affects_business_balance,p.is_legacy_manual,pr.project_code,pr.project_name,pr.client_name_snapshot"+common+" LIMIT 2",params:[value]},
-  {sql:"SELECT a.project_id,a.bill_code,a.invoice_code,a.service_name,a.allocated_amount,b.description"+join+" ORDER BY a.id LIMIT 501",params:[value]}
+  {sql:"SELECT a.project_id,a.bill_code,a.invoice_code,a.billing_category,a.service_name,a.allocated_amount,b.description"+join+" ORDER BY a.id LIMIT 501",params:[value]}
  ]}),2);
  if(rows.length!==1)return null;
  const row=rows[0],path="/verify/receipt/"+row.verification_token;
@@ -26,7 +26,7 @@ export async function loadReceiptDocument(query,{token,id,actor}){
  let allocated=0n;
  for(const a of allocations){const x=paisa(a.allocated_amount);if(x<0n)throw Error("Negative allocation.");allocated+=x;}
  if(allocated>amount)throw Error("Receipt allocations exceed received amount.");
- return {receiptId:row.id,receiptCode:row.receipt_code,paymentCode:row.payment_code,projectCode:row.project_code,projectName:row.project_name,clientName:row.client_name_snapshot,paymentDate:row.payment_date,paymentMethod:row.payment_method,reference:row.reference_no,notes:row.notes,amount:decimal(amount),allocated:decimal(allocated),advance:decimal(amount-allocated),verificationPath:path,allocations:allocations.map(a=>({billCode:a.bill_code,invoiceCode:a.invoice_code,service:a.description||a.service_name,amount:decimal(paisa(a.allocated_amount))}))};
+ return {receiptId:row.id,receiptCode:row.receipt_code,paymentCode:row.payment_code,projectCode:row.project_code,projectName:row.project_name,clientName:row.client_name_snapshot,paymentDate:row.payment_date,paymentMethod:row.payment_method,reference:row.reference_no,notes:row.notes,amount:decimal(amount),allocated:decimal(allocated),advance:decimal(amount-allocated),verificationPath:path,allocations:allocations.map(a=>({billCode:a.bill_code,invoiceCode:a.invoice_code,category:a.billing_category,service:a.description||a.service_name,amount:decimal(paisa(a.allocated_amount))}))};
 }
 export async function loadInvoiceDocument(query,id,actor){
  if((actor?.role!=="admin"&&!(actor?.role==="manager"&&actor?.canReadBillingDocument===true))||!uid(id))throw Error("Administrator required.");

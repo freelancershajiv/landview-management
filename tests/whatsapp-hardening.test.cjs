@@ -134,8 +134,9 @@ test('admin retry uses the recorded employee and enables the normal client notif
   const list = source('app/api/site-visits/route.ts');
   const ui = source('components/site-visits-admin.tsx');
   assert.match(route, /roleOf\(user\)\s*!==\s*"admin"/);
-  assert.match(route, /body\.destination==="client"\?\{\}:await deliverSavedSiteVisit\(visitId\)/);
-  assert.match(route, /body\.destination==="group"\?undefined:await deliverClientSiteVisit\(visitId\)/);
+  assert.match(route, /const \[result,client\]=await Promise\.all\(\[/);
+  assert.match(route, /body\.destination==="client"\?\{\}:deliverSavedSiteVisit\(visitId\)/);
+  assert.match(route, /body\.destination==="group"\?undefined:deliverClientSiteVisit\(visitId\)/);
   const group = source('cloudflare/production/site-visit-delivery.mjs');
   assert.match(group, /visit\.whatsapp_sent_at\|\|visit\.whatsapp_message_id/);
   assert.match(group, /whatsapp_publish_status IN \('skipped','failed'\)/);
