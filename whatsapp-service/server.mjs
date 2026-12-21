@@ -1,6 +1,6 @@
 import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
-import { QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
+import { manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
 import { sendCaptionedPhotos, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
@@ -1161,6 +1161,14 @@ app.get('/', (_req, res) => {
   res.set('cache-control', 'no-store')
   return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
+app.post('/ops/shared-device',(req,res)=>{
+  res.set('cache-control','no-store')
+  if(!BOT_TOKEN || req.get('x-land-view-bot-token')!==BOT_TOKEN)return res.sendStatus(401)
+  if(ADMIN_EMPLOYEE_ID!=='EMP-0002'||req.body?.employeeId!==ADMIN_EMPLOYEE_ID)return res.sendStatus(400)
+  try{return res.json(manageDevice(siteSession,req.body,true))}
+  catch{return res.status(409).json({ok:false})}
+})
+
 app.get('/health', (req, res) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   res.set('cache-control', 'no-store')

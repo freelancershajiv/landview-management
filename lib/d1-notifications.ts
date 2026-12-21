@@ -15,7 +15,7 @@ export async function wakeBot(){
 export async function notifyAdmin(input:Record<string,unknown>,actor:string){
  const key=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
  const action=String(input?.action||"");
- if(!key||!["erpGroupChoices","erpSaveRoute","status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
+ if(!key||!["deviceRoster","deviceControl","erpGroupChoices","erpSaveRoute","status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
  const group=String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE||"").trim().replace(/^https?:\/\/chat\.whatsapp\.com\//i,"").split("?")[0];
  const groupHash=group?createHash("sha256").update(group).digest("hex"):"";
  const request=async(body:Record<string,unknown>)=>{
@@ -24,6 +24,31 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const j=await r.json();
    return r.ok&&j.success?j.data:{error:j.error||"Notification service unavailable."};
  };
+ if(action==="deviceRoster")return request({action:"erpDeviceRoster"});
+ if(action==="deviceControl"){
+   const {employeeId,command,ticket,confirmation}=input;
+   if(typeof employeeId!=="string"||!/^EMP-\d{4,8}$/.test(employeeId)||typeof command!=="string"||
+      !["inspect","watch","poll","connect","reconnect","change","reset"].includes(command)||!token())
+      return {error:"Account control unavailable."};
+   const destructive=command==="reset"||command==="change";
+   if(destructive&&(confirmation!==employeeId||typeof ticket!=="string"||!/^[a-f0-9-]{36}$/.test(ticket)))
+      return {error:"Review this employee before confirming."};
+   const check=await request({action:"erpDeviceCheck",employeeId,command,confirmation:destructive?employeeId:undefined});
+   if(!check?.number)return {error:check?.error||"Employee verification failed."};
+   const r=await fetch(service+"/ops/device",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(18000),
+    headers:{"content-type":"application/json","x-land-view-bot-token":token()},
+    body:JSON.stringify({actor,employeeId,command,...(destructive?{ticket,confirmation}:{})})});
+   const v=await r.json().catch(()=>null);
+   if(!r.ok||!v?.ok||v.employeeId!==employeeId||v.shared!==(employeeId==="EMP-0002"))
+     return {error:"Unable to confirm this session. Check its live status before retrying."};
+   const qr=command!=="inspect"&&command!=="watch"&&command!=="reconnect"&&v.connection==="pairing"&&
+    v.ownershipActive===true&&Date.parse(v.qrExpiresAt)>Date.now()&&typeof v.qrDataUrl==="string"&&
+    /^data:image\/png;base64,[A-Za-z0-9+/=]{1,120000}$/.test(v.qrDataUrl);
+   return {id:employeeId,connection:v.connection,verified:v.connection==="open"&&v.ownershipActive===true&&v.phoneNumber===check.number,
+    mismatch:v.connection==="open"&&v.phoneNumber!==check.number,paused:v.sendingPaused===true,
+    retrySeconds:Math.ceil(Number(v.retryAfterMs||0)/1000),stage:v.resetStage||"",checked:Date.now(),
+    ticket:command==="inspect"?v.ticket:undefined,qr:qr?v.qrDataUrl:null,expires:qr?Date.parse(v.qrExpiresAt):0};
+ }
  if(action==="erpGroupChoices"||action==="erpSaveRoute"){
    const {projectCode,revision,confirmed,visits,billing,finance}=input;
    if(typeof projectCode!=="string"||!/^LV-\d{1,10}$/.test(projectCode))return {error:"Select a project."};

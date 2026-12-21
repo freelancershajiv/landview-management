@@ -75,6 +75,25 @@ async function erp(db,input){
    :await first(db,"INSERT OR IGNORE INTO wa_project_groups(jid,title,members,visits,billing,finance,actor,project,revision) SELECT ?,?,?,?,?,?,?,id,1 FROM projects WHERE id=? AND coalesce(whatsapp_group_target,'')='' AND whatsapp_group_updates_enabled=0 RETURNING revision",...values);
   return saved||{error:"This group is already linked or settings changed. Refresh before retrying."};
  }
+ if(action==="erpDeviceRoster"||action==="erpDeviceCheck"){
+  const roster=await rows(db,"SELECT employee_code,name,phone_number FROM employees WHERE status='Active' ORDER BY employee_code LIMIT 500");
+  const entries=roster.filter(e=>/^EMP-\d{4,8}$/.test(e.employee_code)).map(e=>({
+   id:e.employee_code,name:e.name,number:phone(e.phone_number)
+  }));
+  const unique=e=>/^8801[3-9]\d{8}$/.test(e.number)&&entries.filter(x=>x.number===e.number).length===1;
+  if(action==="erpDeviceRoster")return {items:entries.map(e=>({id:e.id,name:e.name,last4:e.number.slice(-4),eligible:unique(e)}))};
+  const target=entries.find(e=>e.id===input.employeeId);
+  if(!target||!unique(target))return {error:"A unique active staff phone is required."};
+  if(!["inspect","watch","poll","connect","reconnect","change","reset"].includes(input.command))return {error:"Invalid device command."};
+  if(["change","reset"].includes(input.command)){
+    if(input.confirmation!==target.id)return {error:"Confirm the exact employee ID."};
+    const busy=await first(db,"SELECT 1 FROM wa_outbox WHERE status IN ('sending','reserved') AND (kind='visit')=? LIMIT 1",+(target.id==="EMP-0004"));
+    if(busy&&["EMP-0002","EMP-0004"].includes(target.id))return {error:"A delivery is in progress. Wait for it to finish."};
+  }
+  if(["connect","reconnect","change","reset"].includes(input.command))
+    await run(db,"INSERT INTO wa_erp_audit(actor,action,reference) VALUES(?,?,?)",actor,"Device request: "+input.command,target.id);
+  return {number:target.number};
+ }
  if(action==="erpOverview"){
   const [controls,health,counts,day,history,employees]=await Promise.all([
    first(db,"SELECT enabled,scheduled_reminders FROM wa_controls WHERE singleton=1"),
