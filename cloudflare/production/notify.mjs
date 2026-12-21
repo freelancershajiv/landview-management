@@ -332,9 +332,24 @@ async function checkToken(s,key){
   const signature=await crypto.subtle.sign("HMAC",token,enc.encode("Bearer "+key));
   return crypto.subtle.verify("HMAC",token,signature,enc.encode(s));
 }
+const botEndpoint="https://landview-whatsapp-bot.onrender.com/";
 export async function wake(){
-  const r=await fetch("https://landview-whatsapp-bot.onrender.com/",{redirect:"manual",signal:AbortSignal.timeout(25000)});
+  const r=await fetch(botEndpoint,{redirect:"manual",signal:AbortSignal.timeout(25000)});
   await r.body?.cancel();
+}
+export async function checkBot(db,scheduledTime,request=fetch){
+  const start=Date.now();
+  let status=0,healthy=false;
+  try{
+    const r=await request(botEndpoint,{method:"GET",redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(90000)});
+    status=r.status;
+    const body=await r.json();
+    healthy=r.ok&&body?.ok===true&&body.service==="land-view-whatsapp";
+  }catch{ /* Record failed checks without logging response bodies or credentials. */ }
+  await run(db,`INSERT INTO wa_service_health(singleton,scheduled_at,checked_at,http_status,healthy,elapsed_ms)
+    VALUES(1,?,unixepoch(),?,?,?) ON CONFLICT(singleton) DO UPDATE SET scheduled_at=excluded.scheduled_at,
+    checked_at=excluded.checked_at,http_status=excluded.http_status,healthy=excluded.healthy,elapsed_ms=excluded.elapsed_ms
+    WHERE excluded.scheduled_at>=wa_service_health.scheduled_at`,Math.floor(scheduledTime/1000),status,+healthy,Date.now()-start);
 }
 export default {
   async fetch(req,env,ctx){
@@ -350,7 +365,8 @@ export default {
     }catch{return response({success:false,error:"Notification service unavailable."},503);}
   },
   async scheduled(event,env,ctx){
+    // Probe once per cron tick, independently of the queue and its recovery.
+    ctx.waitUntil(checkBot(env.DB,event.scheduledTime));
     await recover(env.DB);
-    if(await first(env.DB,"SELECT 1 FROM wa_outbox WHERE status='pending' AND next_try<=unixepoch() AND (SELECT enabled FROM wa_controls WHERE singleton=1)=1 LIMIT 1"))ctx.waitUntil(wake().catch(()=>{}));
   }
 };

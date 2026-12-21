@@ -127,3 +127,29 @@ test("Admin selects one exact destination among duplicate names and must recheck
  assert.ok((await mod.notifyAdmin(save,"admin")).error);
  assert.equal(writes.length,1);
 });
+
+test("Five-minute check runs with an empty queue, records one result and never sends",async t=>{
+ const {db,sql}=setup(),{default:worker,checkBot}=await loadWorker();
+ sql.exec(file("cloudflare/production/whatsapp-health.sql"));
+ const requests=t.mock.method(globalThis,"fetch",async(url,options)=>{
+   assert.equal(url,"https://landview-whatsapp-bot.onrender.com/");
+   assert.equal(options.method,"GET");
+   assert.equal(options.headers,undefined);
+   return Response.json({ok:true,service:"land-view-whatsapp"});
+ });
+ const tasks=[];
+ await worker.scheduled({scheduledTime:300000},{DB:db},{waitUntil:p=>tasks.push(p)});
+ await Promise.all(tasks);
+ assert.equal(requests.mock.callCount(),1);
+ const result=()=>sql.prepare("SELECT * FROM wa_service_health").get();
+ assert.equal(result().healthy,1);
+ await checkBot(db,600000,async()=>new Response("not ready",{status:503}));
+ assert.equal(result().http_status,503);
+ assert.equal(result().healthy,0);
+ await checkBot(db,900000,async()=>{throw Error("timeout")});
+ assert.equal(result().http_status,0);
+ await checkBot(db,300000,async()=>Response.json({ok:true,service:"land-view-whatsapp"}));
+ assert.equal(result().scheduled_at,900);
+ assert.equal(sql.prepare("SELECT count(*) n FROM wa_service_health").get().n,1);
+ assert.equal(sql.prepare("SELECT count(*) n FROM wa_outbox").get().n,0);
+});
