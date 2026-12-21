@@ -142,7 +142,7 @@ export default function AdminSiteVisitEntry() {
       const waReason = String(json?.data?.WhatsApp_Publish_Reason || "");
       const waSender = String(json?.data?.WhatsApp_Sender_Employee_ID || "EMP-0002");
       const whatsappDetail = wa ? ` · WhatsApp (${waSender}): ${wa}${wa !== "sent" && waReason ? ` — ${waReason}` : ""}` : "";
-      setNotice(`Site Visit ${visitId} submitted for ${employeeName}${photoCount ? ` · ${photoCount} photo${photoCount === 1 ? "" : "s"}` : ""}${whatsappDetail}.`);
+      setNotice(`Site Visit ${visitId} submitted for ${employeeName}${photoCount ? ` · ${photoCount} photo${photoCount === 1 ? "" : "s"}` : ""}${whatsappDetail} · ${json?.data?.WhatsApp_Project_Group?"Project group":"Client"} ${json?.data?.WhatsApp_Client_Status||"unverified"}.`);
       setVisitPhotos([]);
       setProblemPhotos([]);
       setForm((current) => ({ ...current, visitDate: new Date().toISOString().slice(0, 10), purpose: "Site Visit", problemDetails: "", actionRequired: "", notes: "" }));

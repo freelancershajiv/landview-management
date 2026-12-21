@@ -27,7 +27,7 @@ async function address(sock,job,siteGroup){
     if(!info?.id?.endsWith('@g.us')||!groups[info.id])throw noDelivery()
     return info.id
   }
-  if(job.kind==='finance'&&job.groupTarget){
+  if((job.kind==='finance'||job.kind==='reminder'&&job.groupTarget?.startsWith('jid:'))&&job.groupTarget){
     const target=String(job.groupTarget).trim()
     const groups=await sock.groupFetchAllParticipating()
     if(target.startsWith('jid:')){

@@ -57,7 +57,7 @@ async function erp(db,input){
   if(input.confirmed!==true || !/^LV-\d{1,10}$/.test(projectCode) || !Number.isSafeInteger(revision) ||
      ![visits,billing,finance].every(v=>typeof v==="boolean"))return bad;
   const old=await first(db,"SELECT p.id,p.whatsapp_group_target,g.* FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE p.project_code=?",projectCode);
-  if(!old||(old.revision??0)!==revision||(!revision&&old.whatsapp_group_target))return bad;
+  if(!old||(old.revision??0)!==revision||(!revision&&old.whatsapp_group_target&&(!/^name\s*:/i.test(old.whatsapp_group_target)||safeGroup(old.whatsapp_group_target)!==input.title)))return bad;
   const pause=!(visits||billing||finance);
   const {jid,title,members}=pause?old:input;
   if(!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||typeof title!=="string"||!title.trim()||
@@ -72,7 +72,7 @@ async function erp(db,input){
   const values=[jid,title,members,+visits,+billing,+finance,actor,old.id];
   const saved=revision
    ?await first(db,"UPDATE OR IGNORE wa_project_groups SET jid=?,title=?,members=?,visits=?,billing=?,finance=?,actor=?,revision=revision+1,changed=unixepoch() WHERE project=? AND revision=? RETURNING revision",...values,revision)
-   :await first(db,"INSERT OR IGNORE INTO wa_project_groups(jid,title,members,visits,billing,finance,actor,project,revision) SELECT ?,?,?,?,?,?,?,id,1 FROM projects WHERE id=? AND coalesce(whatsapp_group_target,'')='' AND whatsapp_group_updates_enabled=0 RETURNING revision",...values);
+   :await first(db,"INSERT OR IGNORE INTO wa_project_groups(jid,title,members,visits,billing,finance,actor,project,revision) SELECT ?,?,?,?,?,?,?,id,1 FROM projects WHERE id=? AND coalesce(whatsapp_group_target,'')=? RETURNING revision",...values,old.whatsapp_group_target||'');
   return saved||{error:"This group is already linked or settings changed. Refresh before retrying."};
  }
  if(action==="erpDeviceRoster"||action==="erpDeviceCheck"){
@@ -171,13 +171,15 @@ export async function submit(db,input){
   if(!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1"))return {error:"Delivery is paused."};
   let key,reference,recipient=null,amount=null,payload=null;
   if(action==="reminder"){
-    if(!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
+    const route=await linkedGroup(db,p.id);
+    if(route&&(!route.billing||!route.jid||route.target!=="jid:"+route.jid))return {error:"Verify the project group and enable billing first."};
+    if(!route&&!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
     const n=await due(db,p.id);
     if(!n||input.cents!==n)return {error:"Balance changed or requires reconciliation. Refresh the Invoice Center."};
     amount=(n/100).toFixed(2);
     reference=dhaka().slice(0,7);
     key="reminder:"+p.id+":"+reference;
-    recipient=p.phone_number_snapshot;
+    recipient=route?route.target:p.phone_number_snapshot;
   }else if(action==="visit"){
     const {date,summary,image,groupHash}=input;
     if(!/^[0-9a-f]{64}$/.test(groupHash)||typeof summary!=="string"||summary.trim().length<3||summary.length>1300||
@@ -195,6 +197,12 @@ export async function submit(db,input){
     if(!["sent","pending","reserved","sending"].includes(existing?.status))return {error:"Earlier delivery needs review. No duplicate was created."};
   }
   return {queued:!!saved};
+}
+
+async function linkedGroup(db,id){
+  if(!await first(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='wa_project_groups'"))return null;
+  const g=await first(db,"SELECT g.*,p.whatsapp_group_target target FROM projects p LEFT JOIN wa_project_groups g ON g.project=p.id WHERE p.id=?",id);
+  return g&&(g.project||String(g.target||'').trim())?g:null;
 }
 
 async function build(db,row){
@@ -271,9 +279,15 @@ async function build(db,row){
     }
   }
   if(row.kind!=="finance"&&!output.groupTarget){
+    const route=await linkedGroup(db,row.project);
+    if(route){
+      if(row.kind!=="reminder"||!route.billing||!route.jid||route.target!=="jid:"+route.jid||route.target!==row.recipient)return null;
+      Object.assign(output,{groupTarget:route.target,groupTitle:route.title,groupMembers:route.members});
+    }else{
     const to=destination(p);
     if(!to||to!==phone(row.recipient))return null;
     output.to=to;
+    }
   }
   if(row.kind==="reminder"){
     const balance=await due(db,row.project);

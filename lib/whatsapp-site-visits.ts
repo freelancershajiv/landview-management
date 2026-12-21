@@ -45,7 +45,7 @@ export type SiteVisitWhatsAppResult = {
   client?: ClientSiteVisitResult;
 };
 
-export type ClientSiteVisitResult = { status: "sent" | "queued" | "skipped" | "failed" | "suppressed" | "review"; reason?: string };
+export type ClientSiteVisitResult = { projectGroup?: boolean; status: "sent" | "queued" | "skipped" | "failed" | "suppressed" | "review"; reason?: string };
 
 function text(value: unknown, max = 600) {
   return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -161,7 +161,10 @@ export function formatClientSiteVisitMessage(payload: SiteVisitWhatsAppPayload) 
   addLine(lines, "Purpose", payload.purpose, 400);
   addLine(lines, "Observation", payload.problemDetails, 600);
   addLine(lines, "Action Required", payload.actionRequired, 600);
-  lines.push("", "Reply *2* for the latest Site Visit or *menu* for more options.");
+  if (payload.senderEmployeeId) {
+    addLine(lines, "Visited by", payload.senderEmployeeId, 80);
+    addLine(lines, "Visit reference", payload.visitId, 120);
+  } else lines.push("", "Reply *2* for the latest Site Visit or *menu* for more options.");
   lines.push("_LAND VIEW Architects & Engineers_");
   return lines.join("\n").slice(0, 4000);
 }
@@ -283,7 +286,7 @@ export async function queueClientSiteVisitUpdate(payload: SiteVisitWhatsAppPaylo
   }
 }
 
-async function waitForEmployeeWhatsApp(
+export async function waitForEmployeeWhatsApp(
   base: string,
   token: string,
   employeeId: string,
