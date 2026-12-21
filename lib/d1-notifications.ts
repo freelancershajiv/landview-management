@@ -15,7 +15,7 @@ export async function wakeBot(){
 export async function notifyAdmin(input:Record<string,unknown>,actor:string){
  const key=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
  const action=String(input?.action||"");
- if(!key||!["status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
+ if(!key||!["erpFindRoute","erpSaveRoute","status","reminder","optIn","optOut","visit","erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return {error:"Notification service unavailable."};
  const group=String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE||"").trim().replace(/^https?:\/\/chat\.whatsapp\.com\//i,"").split("?")[0];
  const groupHash=group?createHash("sha256").update(group).digest("hex"):"";
  const request=async(body:Record<string,unknown>)=>{
@@ -24,6 +24,25 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const j=await r.json();
    return r.ok&&j.success?j.data:{error:j.error||"Notification service unavailable."};
  };
+ if(action==="erpFindRoute"||action==="erpSaveRoute"){
+   const {projectCode,revision,confirmed,visits,billing,finance}=input;
+   if(typeof projectCode!=="string"||!/^LV-\d{1,10}$/.test(projectCode))return {error:"Select a project."};
+   const fields={action,projectCode,revision,confirmed,visits,billing,finance};
+   if(action==="erpSaveRoute"&&visits===false&&billing===false&&finance===false)return request(fields);
+   if(!token())return {error:"Sender configuration unavailable."};
+   const r=await fetch(service+"/groups",{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(19000),
+    headers:{"x-land-view-bot-token":token()}});
+   const data=await r.json().catch(()=>null);
+   if(!r.ok||!data?.ok||!Array.isArray(data.groups))return {error:"EMP-0002 is unavailable. Try again after reconnecting."};
+   const matches=data.groups.filter((g:{name:string})=>typeof g.name==="string"&&g.name.startsWith(projectCode+" | "));
+   if(matches.length!==1)return {error:matches.length?"Multiple groups match this project. Keep the prefix on one group only.":"No matching group. Check the name and add EMP-0002."};
+   const {name:title,jid,participantCount:members}=matches[0];
+   if(!Number.isSafeInteger(members)||members<1||!/^\d{5,24}(-\d{1,20})?@g\.us$/.test(jid)||title.length>120)return {error:"Group details could not be verified."};
+   const fingerprint=createHash("sha256").update(JSON.stringify([projectCode,jid,title,members])).digest("hex");
+   if(action==="erpFindRoute")return {title,members,fingerprint};
+   if(input.fingerprint!==fingerprint)return {error:"The group changed. Check the destination again."};
+   return request({...fields,jid,title,members});
+ }
  // Pure observability: no Render requests, wake, QR, reset, retry, or toggle.
  if(["erpOverview","erpList","erpGroups","erpAudit","erpDetail"].includes(action))return request({action,status:input.status,module:input.module,q:input.q,page:input.page,id:input.id});
  const {projectCode,confirmed,cents,date,summary,image}=input;
