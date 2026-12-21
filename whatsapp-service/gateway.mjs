@@ -2,7 +2,7 @@ import { deliveryLoop } from './d1-delivery.mjs'
 import { createSessionOwnership, sessionControl } from './session-ownership.mjs'
 import { manageDevice, QR_DISPLAY_MS, QR_WATCHDOG_MS, visibleQr, invalidateQr, drainRetiredAuth, resetAlreadyAccepted, resetProgress } from './session-lifecycle.mjs'
 import { sendingPaused, maintenanceMessage, guardOutgoingSocket } from './delivery-maintenance.mjs'
-import { phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
+import { deliverEngineerVisit, phoneFromUserId, sendDirectGroupPayload, stableWhatsAppMessageId, verifiedEmployeeGroupSender } from './group-delivery.mjs'
 import express from 'express'
 import QRCode from 'qrcode'
 import P from 'pino'
@@ -619,6 +619,7 @@ async function legacyAdminRequest(path, init = {}) {
   const raw = await response.text()
   let json = null
   try { json = raw ? JSON.parse(raw) : null } catch {}
+  if (path==='/ops/admin-project-visit' && response.status===409 && json?.deliveryUncertain===false) return json
   if (!response.ok || json?.ok === false) {
     const error = new Error(String(json?.error || `Admin WhatsApp returned HTTP ${response.status}.`))
     error.status = response.status
@@ -863,6 +864,20 @@ app.post('/employee/reset', employeeJson, async (req, res) => {
 })
 
 const employeePhotoJson = express.json({ limit: '48mb' })
+app.post('/employee/project-visit',(req,res,next)=>{
+ if(!BOT_TOKEN||req.get('x-land-view-bot-token')!==BOT_TOKEN)return res.sendStatus(401)
+ next()
+},employeePhotoJson,async(req,res)=>{
+ const id=req.body?.group?.employeeId
+ if(!/^EMP-\d{4,8}$/.test(id)||ADMIN_EMPLOYEE_ID!=='EMP-0002')return res.sendStatus(400)
+ try{
+   const result=isSharedAdminEmployee(id)
+    ?await legacyAdminRequest('/ops/admin-project-visit',{method:'POST',body:JSON.stringify(req.body),signal:AbortSignal.timeout(140000)})
+    :await deliverEngineerVisit(employeeSessions.get(id),req.body,id,sendingPaused)
+   res.status(result.ok?200:result.deliveryUncertain?502:409).json(result)
+ }catch{res.status(502).json({ok:false,deliveryUncertain:true})}
+})
+app.all('/ops/admin-project-visit',(_req,res)=>res.sendStatus(404))
 app.post(['/employee/send-verified', '/employee/send'], (req, res, next) => {
   if (!authorized(req)) return res.status(401).json({ ok: false, error: 'Unauthorized.' })
   next()

@@ -213,6 +213,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       ...(roleOf(user) === "admin" || roleOf(user) === "manager" ? {
         WhatsApp_Publish_Status: row.whatsapp_sent_at || row.whatsapp_message_id ? "sent" : row.whatsapp_publish_status || "unverified",
         WhatsApp_Publish_Reason: row.whatsapp_publish_reason || "",
+        WhatsApp_Project_Group: !!clientDelivery?.project_group,
         WhatsApp_Client_Status: !clientDelivery && Date.parse(row.created_at||"") < Date.parse("2026-12-16T06:46:57.288Z") ? "unverified" : clientSiteVisitDeliveryStatus(project, clientDelivery),
         WhatsApp_Client_Reason: clientDelivery?.last_error || row.whatsapp_client_queue_error || "",
         WhatsApp_Client_Attempts: Number(clientDelivery?.attempt_count || 0),

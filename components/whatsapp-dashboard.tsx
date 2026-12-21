@@ -58,7 +58,7 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
   {view==="accounts"&&<DeviceDirectory health={overview?.health||[]}/>}
   {["delivery","inbox","logs"].includes(view)&&<section className="we-panel"><h2>{view==="inbox"?"Outbound client notification history":"Message history"}</h2>{view==="inbox"&&<p>Inbound conversations and manual replies are not available in the current D1 migration. No legacy service is called.</p>}<form className="we-filters" onSubmit={e=>{e.preventDefault();setPage(0);setSearch(q)}}><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Project code / message ID"/><button>Search</button><select value={status} onChange={e=>{setPage(0);setStatus(e.target.value)}}>{["all","pending","reserved","sending","sent","failed","review","suppressed"].map(s=><option key={s} value={s}>{human(s)}</option>)}</select>{view!=="inbox"&&<select value={module} onChange={e=>{setPage(0);setModule(e.target.value)}}><option value="all">All modules</option>{Object.entries(modules).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select>}<button type="button" onClick={exportCsv} disabled={!items.length}>Export CSV</button></form>{queueTable}<div className="we-actions"><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1}</span><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>Next</button></div></section>}
   {view==="groups"&&<ProjectGroups groups={groups} refresh={refresh}/>}
-  {view==="rules"&&<section className="we-panel"><h2>Production automation rules</h2>{[["Project income / expense / cheque","EMP-0002","Project-specific group","Automatic on committed approved entry"],["Billing payment","EMP-0002","Finance group / verified client / selected project group","Automatic on committed payment"],["Issued invoice","EMP-0002","Verified opted-in client / selected project group","Automatic on issue"],["Project visit alert","EMP-0002","Selected project group","Date and reference"],["Site visit","EMP-0004","Configured site group","Authorized visit submission; photo and caption"],["Overdue reminder","EMP-0002","Verified opted-in client","Manual only"]].map(r=><div className="we-line" key={r[0]}><div><strong>{r[0]}</strong><small>{r[2]}</small></div><span>{r[1]}</span><span>{r[3]}</span></div>)}<p>Set optional project-group copies in Projects & groups. Group visit alerts contain only the date and reference.</p></section>}
+  {view==="rules"&&<section className="we-panel"><h2>Production automation rules</h2>{[["Project income / expense / cheque","EMP-0002","Project-specific group","Automatic on committed approved entry"],["Billing payment","EMP-0002","Finance group / verified client / selected project group","Automatic on committed payment"],["Issued invoice","EMP-0002","Verified opted-in client / selected project group","Automatic on issue"],["Project visit report","Issue As engineer","Selected project group","Photos and client-facing caption"],["Site visit","EMP-0004","Configured site group","Authorized visit submission; photo and caption"],["Overdue reminder","EMP-0002","Billing group or verified unlinked client","Manual only"]].map(r=><div className="we-line" key={r[0]}><div><strong>{r[0]}</strong><small>{r[2]}</small></div><span>{r[1]}</span><span>{r[3]}</span></div>)}<p>Linked projects send updates only to the project group. Other projects keep their direct settings.</p></section>}
   {view==="templates"&&<section className="we-panel"><h2>Project finance · approved format</h2><pre className="we-message">{example}</pre><p>Example placeholders only. Authorized message text is archived for new deliveries and visible in Delivery Center. Live template editing is not enabled to protect required financial fields.</p><Link href={href("delivery")}>Open real message history →</Link></section>}
   {view==="reports"&&<section className="we-panel"><h2>Seven-day status activity</h2><p>Counts by date of latest recorded state change (Bangladesh time).</p><div className="we-scroll"><table><thead><tr><th>Date</th><th>Status</th><th>Count</th></tr></thead><tbody>{overview?.history.map((r,i)=><tr key={i}><td>{r.day}</td><td><State value={r.status}/></td><td>{r.n}</td></tr>)}</tbody></table></div></section>}
   {view==="logs"&&<section className="we-panel"><h2>Administrator audit log</h2><div className="we-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Reference</th></tr></thead><tbody>{audit.map(a=><tr key={a.id}><td>{date(a.created)}</td><td>{a.actor}</td><td>{human(a.action)}</td><td>{a.reference}</td></tr>)}</tbody></table>{!audit.length&&empty("No new ERP administrator actions recorded.")}</div></section>}
@@ -70,7 +70,7 @@ export default function WhatsAppDashboard({view:raw}:{view:View}){
 
 type Match={shortId:string;title:string;members:number;fingerprint:string};
 const switches=[
- ["visits","Site visits","Date and visit reference only. Photos stay with existing recipients."],
+ ["visits","Site visits","The visiting engineer shares photos, purpose, observations and required action."],
  ["billing","Billing","Issued invoices and posted payments, including amounts and receipt numbers."],
  ["finance","Project finance","Income, expenses and cheques. Includes transaction details, parties and balances."]
 ] as const;
@@ -84,15 +84,15 @@ function ProjectGroups({groups,refresh}:{groups:Group[];refresh:()=>Promise<void
  }}/>;
  return <section className="we-panel we-projects">
   <h2>Project groups</h2>
-  <p>Add EMP-0002 to your WhatsApp group. Select a project, then pick the group by name. No renaming required.</p>
+  <p>Add EMP-0002 and the visiting engineers to the group before linking. Review and save again if the member count changes.</p>
   {notice&&<p role="status">{notice}</p>}
   <input aria-label="Search projects" placeholder="Search project, file number or group" value={query} onChange={e=>search(e.target.value)}/>
   <div className="we-filters">{["All","Active","Unlinked","Paused","Existing"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>select(f)}>{f} · {f==="All"?groups.length:groups.filter(g=>state(g)===f).length}</button>)}</div>
   {!list.length&&<p>No matching projects.</p>}
   {list.map(g=><div className="we-project" key={g.code}>
    <div><strong>{g.code}</strong><small>{g.name}</small></div>
-   <div>{g.group}<small>{[g.visits&&"Visits",g.billing&&"Billing",g.groupEnabled&&"Finance"].filter(Boolean).join(" · ")||state(g)} · Direct messages {g.clientEnabled?(g.clientVerified?"verified":"unverified"):"off"}</small></div>
-   {!g.installed?<span>Read only</span>:g.legacy?<span>Existing route preserved</span>:<button onClick={()=>{report("");open(g)}}>{g.revision?"Manage":"Link group"}</button>}
+   <div>{g.group}<small>{[g.visits&&"Visits",g.billing&&"Billing",g.groupEnabled&&"Finance"].filter(Boolean).join(" · ")||state(g)} · Direct messages {g.revision||g.legacy?"blocked":g.clientEnabled?(g.clientVerified?"verified":"unverified"):"off"}</small></div>
+   {!g.installed?<span>Read only</span>:<button onClick={()=>{report("");open(g)}}>{g.legacy?"Verify group":g.revision?"Manage":"Link group"}</button>}
   </div>)}
  </section>
 }
@@ -140,7 +140,7 @@ function RouteEditor({project:g,close,saved}:{project:Group;close:()=>void;saved
   <label className="we-choice"><input type="checkbox" disabled={busy||(paused?!g.revision:!match)} checked={confirmed} onChange={e=>confirm(e.target.checked)}/>{paused?"Pause all group updates for this project.":"I checked the members and authorize sharing these details with this group."}</label>
   {error&&<p role="alert">{error}</p>}
   <button className="we-apply" disabled={busy||!confirmed||(paused?!g.revision:!match)} onClick={()=>void submit(true)}>{busy?"Working…":paused?"Pause updates":"Save group settings"}</button>
-  <p>Manual reminders, direct messages and the internal site visit group stay unchanged.</p>
+  <p>Linking blocks direct client messages even when updates are paused. Reminders stay manual. The internal site visit group is separate.</p>
  </section>
 }
 
