@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { insertRows } from "@/lib/supabase-data";
+import { publicEnquiryAttribution } from "@/lib/public-enquiry-attribution.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,8 +53,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Please provide a valid phone number or email address." }, { status: 400 });
     }
 
-    const sourcePath = text(body.sourcePath, 300) || text(request.nextUrl.searchParams.get("source"), 300) || "/";
-    const sourceReferrer = text(body.sourceReferrer, 500) || text(request.headers.get("referer"), 500);
     const rows = await insertRows("website_leads", {
       name,
       phone: phone || null,
@@ -63,11 +62,7 @@ export async function POST(request: NextRequest) {
       proposed_floors: text(body.proposedFloors, 80) || null,
       services: services(body.services),
       message: text(body.message, 1800) || null,
-      source_path: sourcePath || null,
-      source_referrer: sourceReferrer || null,
-      utm_source: text(body.utmSource, 120) || null,
-      utm_medium: text(body.utmMedium, 120) || null,
-      utm_campaign: text(body.utmCampaign, 160) || null,
+      ...publicEnquiryAttribution(body),
       status: "New",
       priority: "Normal",
     });

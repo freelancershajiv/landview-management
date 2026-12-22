@@ -25,7 +25,7 @@ export default async function KnowledgeCentre() {
       <p className={styles.kicker}>LAND VIEW · {bn?"জ্ঞানকেন্দ্র":"KNOWLEDGE CENTRE"}</p>
       <h1>{bn?"জেনে পরিকল্পনা করুন। নিরাপদ নির্মাণের পথে এগিয়ে যান।":"Plan with knowledge. Build with confidence."}</h1>
       <p className={styles.lead}>{bn?"ভবনমালিকদের জন্য স্থাপত্য, প্রকৌশল ও নির্মাণের ব্যবহারিক নির্দেশিকা।":"Clear, practical reading for building owners, from early planning to site supervision. Explore the engineering decisions behind a well-coordinated building."}</p>
-      <div className={styles.actions}><Link className={styles.button} href="/contact">{bn?"প্রকল্প নিয়ে আলোচনা করুন":"Discuss your project"}</Link><Link href="/services">{bn?"আমাদের সেবাসমূহ":"Explore services"}</Link></div>
+      <div className={styles.actions}><Link className={styles.button} href="/contact#project-enquiry">{bn?"প্রকল্পের তথ্য দিয়ে যোগাযোগ করুন":"Send a project enquiry"}</Link><Link href="/services">{bn?"আমাদের সেবাসমূহ":"Explore services"}</Link></div>
     </div></section>
     <section className={styles.wrap} aria-label={bn?"নির্দেশিকা":"Building guides"}>
       <aside className={styles.note}><h2>{bn?"নির্মাণ বাজেট ক্যালকুলেটর":"Construction budget planner"}</h2><Link href="/guides/budget-planner">{bn?"নিজের দর দিয়ে হিসাব করুন":"Calculate using your own rates"} →</Link></aside><div className={styles.grid}>{knowledgeArticles.map(a=><article key={a.slug} className={styles.card}><p className={styles.kicker}>{a.category[locale]}</p><h2><Link href={knowledgePath(a.slug)}>{a[locale].title}</Link></h2><p>{a[locale].summary}</p><Link className={styles.read} href={knowledgePath(a.slug)}>{bn?"বিস্তারিত পড়ুন":"Read the guide"} →</Link></article>)}</div>
