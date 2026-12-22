@@ -50,7 +50,15 @@ test("invoice service columns are centered, category-specific and have numeric-o
   assert.doesNotMatch(line,/×|BDT/);
  }
  const discounted=core.invoiceChargeRow({...charge,discount:500,gross:25500},0,true);
- assert.equal(discounted[2],"25,000.00");assert.match(discounted[1],/Gross BDT 25,500.00 · Discount BDT 500.00/);
+ assert.equal(discounted[2],"25,000.00");assert.equal(discounted[1],"Architectural Design\nOriginal BDT 25,500.00 · Service discount −BDT 500.00");
+ for(const eng of [true,false]){
+  const columns=core.invoiceChargeColumns(eng);
+  const html=core.documentTable("Services",columns,[core.invoiceChargeRow({...charge,service:"Design <special>",discount:500,gross:25500},0,eng),core.invoiceChargeRow(charge,1,eng)]);
+  assert.match(html,/Design &lt;special&gt;<span class="lv-doc-service-discount">Original BDT 25,500\.00 · Service discount −BDT 500\.00<\/span>/);
+  assert.equal((html.match(/class="lv-doc-service-discount"/g)||[]).length,1);
+  assert.match(html,/<td class="num">25,000\.00<\/td>/);
+  assert.doesNotMatch(html,/<special>/);
+ }
  assert.equal(core.invoiceNumber(null),"—");
  assert.equal(core.invoiceNumber(0),"0.00");
  assert.equal(core.invoiceNumber(1250.75),"1,250.75");
@@ -103,7 +111,7 @@ test("Due Bill uses master references and source quantity/rate without charging 
  const line={category:"Other Services Bill",service:"Soil Test - 60 Feet",invoiceCode:"INV-PRIVATE-ITEM",quantity:2,rate:3000,discount:500,amount:"2000.00",paid:"500.00",remaining:"1500.00"};
  const d={id:"59d4a050-1153-4600-8605-55ded55cfc32",reference:"INV-LV-178-DUE",projectCode:"LV-178",issuedAt:"2026-12-17T00:00:00Z",current:true,superseded:false,amount:"2000.00",paid:"500.00",remaining:"1500.00",lines:[line],payments:[]};
  const html=duePages(d,{});
- assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Discount BDT 500.00/);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
+ assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Soil Test - 60 Feet<span class="lv-doc-service-discount">Service discount −BDT 500\.00<\/span>/);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
  const legacy=duePages({...d,lines:[{...line,legacyDetails:true}]},{});
  for(const output of [html,legacy]){assert.doesNotMatch(output,/lv-doc-note/);assert.doesNotMatch(output,/Only payments specifically allocated|Quantity, rate and discount describe|For earlier Due Bills/);}
  const historical=duePages({...d,superseded:true,current:false,lines:[{...line,legacyDetails:true}]},{});
