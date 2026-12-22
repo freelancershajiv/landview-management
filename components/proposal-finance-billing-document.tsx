@@ -126,24 +126,19 @@ export function toFinanceInvoice(bundle: ProposalBundle, proposalId: string): Sh
   };
 }
 
+// Compact conditions of engagement; no change to saved or accepted records.
 const AGREEMENT = [
-  ["Scope of services", "The Consultant shall provide only the services listed in this proposal. Additional work or documentation requires written agreement on scope, fees and schedule."],
-  ["Professional fees and payment", "Fees are payable according to the agreed schedule. Advances are credited against the relevant services. Work may proceed after billing, but final drawings, design books and other deliverables are released only after the applicable outstanding fees are cleared."],
-  ["Commencement", "Services commence upon acceptance, receipt of the agreed advance and submission of the necessary project information and documents."],
-  ["Design development and revisions", "Reasonable revisions within the agreed scope are accommodated during design development. Major changes, new requirements or revisions after design approval may require additional fees and time."],
-  ["Client responsibilities", "The Client shall provide accurate land ownership documents, survey data, project requirements, timely decisions and safe site access. The Consultant is not responsible for consequences attributable to incorrect or incomplete information supplied by the Client."],
-  ["Government and authority approvals", "Approval assistance is included only if expressly listed. Decisions, processing periods and additional requirements remain with the respective authorities. Approval is not guaranteed."],
-  ["Statutory and third-party charges", "Government fees, applicable taxes, testing, registration and other external charges are borne by the Client unless expressly included in this proposal."],
-  ["Project completion schedule", "The estimated schedule depends on timely documents, decisions, payments, technical information and approvals. Delays beyond the Consultant's reasonable control may require a revised schedule."],
-  ["Construction and site supervision", "Where included, supervision consists of agreed inspections and technical guidance, not continuous site management unless expressly agreed. The contractor or responsible party remains responsible for workmanship, labour, procurement and site safety."],
-  ["Unauthorized construction changes", "Deviations from approved architectural or structural drawings require prior written technical approval. The Consultant is not responsible for damage attributable to unauthorized changes, improper workmanship or failure to follow approved designs."],
-  ["Intellectual property", "Drawings, models and calculations remain the Consultant's intellectual property. After settlement of applicable fees, the Client may use the deliverables for the specified project only. Reuse on other projects requires written permission."],
-  ["Additional services and fee adjustments", "Changes in area, floor count, occupancy, requirements or service scope may require mutually agreed revised fees and delivery dates."],
-  ["Suspension and termination", "Either party may terminate by written notice. Overdue payments or missing essential information may justify suspension. Fees for completed work and properly incurred expenses remain payable; refundable advances are reconciled."],
-  ["Confidentiality", "Both parties shall protect project, financial and personal information, except where disclosure is legally required or necessary for authorized project activities."],
-  ["Force majeure", "Neither party is responsible for delays caused by circumstances beyond reasonable control, including natural disasters or government restrictions."],
-  ["Dispute resolution", "Disputes should first be resolved through mutual discussion. Unresolved disputes are subject to applicable laws of Bangladesh. Nothing excludes liability that cannot lawfully be excluded."],
-  ["Validity and acceptance", "This proposal is valid for the period stated on the cover. Signed acceptance confirms the proposed scope, fees and terms. Previously accepted agreements are not amended without mutual written consent."],
+  ["01", "Scope & additional work", "Only the listed services and deliverables are included. Any change to scope, floor count, area, occupancy or requirements requires prior written agreement on fees and time."],
+  ["02", "Fees, payment & release", "The Client shall pay the agreed fees when due. Advances are credited to the relevant services. Work may continue after billing; final deliverables are released only after the corresponding outstanding fees are settled."],
+  ["03", "Commencement & programme", "Work begins after acceptance, agreed advance and receipt of required information. The Consultant shall perform the agreed services with reasonable professional skill and care. Delayed information, decisions, payments or approvals may extend the programme."],
+  ["04", "Client information & cooperation", "The Client shall supply accurate ownership documents, survey data, requirements and safe site access, and provide timely decisions. Consequences attributable to inaccurate information or withheld cooperation remain with the responsible party."],
+  ["05", "Design revision & construction changes", "Reasonable in-scope design revisions are included during development. Major redesign or post-approval changes require written agreement. Construction deviations require prior written technical approval; the Consultant is not responsible for damage attributable to unauthorized deviations or improper execution."],
+  ["06", "Authority approvals & third-party costs", "Approval assistance is included only where listed. Authorities control their decisions and processing times. Government fees, applicable taxes, testing and other external charges are borne by the Client unless expressly included."],
+  ["07", "Site supervision & contractor responsibility", "Supervision, if included, is limited to the agreed inspections and technical guidance; it is not continuous management unless expressly agreed. Contractors remain responsible for workmanship, labour, procurement and site safety."],
+  ["08", "Design ownership & confidentiality", "The Consultant retains intellectual property in drawings, models and calculations; after payment the Client may use them only for the agreed project. Both parties protect confidential information except for authorized project use or lawful disclosure."],
+  ["09", "Suspension, termination & reconciliation", "Either party may terminate by written notice. The Consultant may suspend services for overdue payment or missing essential information after notice. Completed work and properly incurred expenses remain payable; any refundable advance is reconciled."],
+  ["10", "Unavoidable delay & dispute resolution", "Neither party is responsible for delay beyond reasonable control. Disputes shall first be addressed through good-faith discussion, then under applicable Bangladesh law. Nothing limits a liability or remedy that cannot lawfully be limited."],
+  ["11", "Validity, acceptance & written changes", "Acceptance must occur within the stated validity period unless extended in writing. The signed proposal, agreed payment schedule and any signed amendments record the parties’ agreement. Prior accepted agreements are unchanged unless both parties agree in writing."],
 ] as const;
 
 const currency = (value: number) => new Intl.NumberFormat("en-BD", {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value);
@@ -239,11 +234,43 @@ const pageCss = `
 .lvProposalPage .lvProposalTotals>div:last-child{border:0}
 .lvProposalPage .lvProposalTotals .primary{background:#176044;color:white;font-size:11pt;font-weight:bold}
 .lvProposalPage .lvProposalNote{padding:3mm 4mm;background:#eef5f0;border-left:1mm solid #176044;margin:3mm 0;font-size:9pt;white-space:pre-wrap}
-.lvProposalPage .lvProposalTerms{columns:2;column-gap:6mm;font-size:9pt;line-height:1.23;margin:2mm 0}
-.lvProposalPage .lvProposalClause{break-inside:avoid;page-break-inside:avoid;margin:0 0 2mm}
-.lvProposalPage .lvProposalClause b{display:block;color:#176044;margin-bottom:.5mm}
-.lvProposalPage .lvProposalSignatures{display:flex;gap:10mm;justify-content:space-between;margin-top:12mm;break-inside:avoid}
-.lvProposalPage .lvProposalSignatures>div{width:46%;border-top:1px solid #51645a;padding-top:2mm;font-size:8.5pt}
+.lvProposalPage .lvAgreementHeading{font-size:21pt;line-height:1.15;margin:0 0 2.5mm;color:#173e31}
+.lvProposalPage .lvAgreementIntro{font-size:10pt;line-height:1.45;margin:0 0 4mm;color:#43554c}
+.lvProposalPage .lvProposalClause{display:grid;grid-template-columns:10mm minmax(0,1fr);gap:2mm;padding:2.3mm 0;border-bottom:1px solid #dce5df;break-inside:avoid;font-size:9.7pt;line-height:1.32}
+.lvProposalPage .lvProposalClause:last-child{border-bottom:0}
+.lvProposalPage .lvClauseNo{font-size:10pt;font-weight:700;color:#176044;text-align:center;background:#eef5f0;align-self:start;padding:1.1mm .5mm}
+.lvProposalPage .lvProposalClause b{display:block;color:#173e31;font-size:10.3pt;margin-bottom:.6mm}
+.lvProposalPage .lvAcceptanceSummary{display:grid;grid-template-columns:minmax(0,1fr) 58mm;border:1px solid #d4e1d9;margin:0 0 4mm;break-inside:avoid}
+.lvProposalPage .lvAcceptanceSummary>div:first-child{padding:3mm 4mm}
+.lvProposalPage .lvAcceptanceSummary span{display:block;font-size:8.5pt;color:#52645b}
+.lvProposalPage .lvAcceptanceSummary strong{display:block;font-size:10pt;color:#173e31;overflow-wrap:anywhere}
+.lvProposalPage .lvAcceptanceFee{padding:3mm 4mm;background:#176044;color:white;display:flex;flex-direction:column;justify-content:center}
+.lvProposalPage .lvAcceptanceFee span,.lvProposalPage .lvAcceptanceFee strong{color:#fff}
+.lvProposalPage .lvAcceptanceFee strong{font-size:17pt;line-height:1.15;margin-top:1.5mm}
+.lvProposalPage .lvAcceptanceDeclaration{border-left:1mm solid #176044;padding:3mm 4mm;background:#f0f5f2;margin:0 0 3.5mm;break-inside:avoid}
+.lvProposalPage .lvAcceptanceDeclaration p{font-size:10pt;line-height:1.45;margin:0 0 2mm}
+.lvProposalPage .lvAcceptanceDeclaration p:last-child{margin-bottom:0}
+.lvProposalPage .lvAcceptanceBlock{break-inside:avoid;margin:0 0 3mm}
+.lvProposalPage .lvAcceptanceBlock h2{margin:0 0 1.5mm}
+.lvProposalPage .lvPaymentTable{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}
+.lvProposalPage .lvPaymentTable th,.lvProposalPage .lvPaymentTable td{border:1px solid #cddcd2;padding:1.6mm 2mm;text-align:left;vertical-align:middle}
+.lvProposalPage .lvPaymentTable th{background:#176044;color:white;font-size:8.5pt}
+.lvProposalPage .lvPaymentTable td{height:8mm}
+.lvProposalPage .lvPaymentTable th:nth-child(1){width:43%}
+.lvProposalPage .lvPaymentTable th:nth-child(2){width:28%}
+.lvProposalPage .lvPaymentHint{font-size:8.5pt;color:#52645b;margin:1.8mm 0 0!important}
+.lvProposalPage .lvSignatureGrid{display:grid;grid-template-columns:1fr 1fr;gap:4mm;break-inside:avoid}
+.lvProposalPage .lvSignatureBox{border:1px solid #cddcd2;padding:3mm;min-width:0}
+.lvProposalPage .lvSignatureBox h3{font-size:10.5pt;margin:0;color:#173e31}
+.lvProposalPage .lvSignatureSpace{min-height:15mm;border-bottom:1px solid #51645a;margin-bottom:1mm}
+.lvProposalPage .lvSignatureLabel{font-size:8pt;color:#52645b;display:block;margin-bottom:2mm}
+.lvProposalPage .lvSignLine{display:flex;align-items:baseline;gap:1.5mm;margin-top:2mm;font-size:8.5pt}
+.lvProposalPage .lvSignLine>span{flex:none}
+.lvProposalPage .lvSignLine>i{border-bottom:1px solid #83968b;min-width:8mm;flex:1;height:3mm}
+.lvProposalPage .lvSealAndWitness{display:grid;grid-template-columns:1fr 44mm;gap:4mm;margin-top:3mm;break-inside:avoid}
+.lvProposalPage .lvWitnessBox{border:1px solid #cddcd2;padding:2.5mm;font-size:8.5pt}
+.lvProposalPage .lvWitnessBox b{color:#173e31;font-size:9pt}
+.lvProposalPage .lvSealBox{border:1px dashed #83968b;min-height:22mm;padding:2mm;text-align:center;font-size:8pt;color:#52645b}
 .lvProposalPage .lvProposalFooter{position:absolute;left:14mm;right:14mm;bottom:8mm;display:flex;justify-content:space-between;gap:5mm;border-top:.45mm solid #176044;padding-top:2mm;font-size:8pt;line-height:1.3;color:#52645b}
 .lvProposalPage .lvProposalFooter span{display:block}
 .lvProposalPage .lvProposalFooter>div:last-child{text-align:right}
@@ -254,7 +281,7 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
   const result = useMemo(() => toFinanceInvoice(bundle, bundle.proposal.Proposal_ID || ""), [bundle]);
   const proposal = bundle.proposal;
   const categories = result.invoices;
-  const totalPages = categories.length + 2;
+  const totalPages = categories.length + 3;
   const validity = proposal.Valid_Until ? "Until " + dateText(proposal.Valid_Until) : (Number(proposal.Validity_Days) || 30) + " days from issue";
   const archived = Boolean(proposal.Converted_Project_ID) || /accepted|converted|rejected|cancelled|canceled|expired/i.test(proposal.Status || "");
   const details = [
@@ -311,13 +338,39 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
           <div className="lvProposalDetails"><div><span>Client</span><strong>{result.client.name || "—"}</strong></div><div><span>Project</span><strong>{proposal.Project_Title || result.client.type || "—"}</strong></div></div>
           <CategoryProposal category={category}/>
         </ProposalPage>)}
-        <ProposalPage result={result} title="Terms & Conditions" page={totalPages} total={totalPages}>
-          <h2>Terms, Conditions &amp; Service Agreement</h2>
-          <p>Between LAND VIEW Architects &amp; Engineers (the Consultant) and {result.client.name || "the Client"}, for the services specified in this proposal.</p>
-          {archived && <div className="lvProposalNote">Reference copy: these proposed standard conditions do not replace any previously accepted agreement.</div>}
-          <div className="lvProposalTerms">{AGREEMENT.filter((_,i)=>i!==8 || categories.some(c=>c.name==="Supervision")).map(([heading,content],index)=><div key={heading} className="lvProposalClause"><b>{String(index+1).padStart(2,"0")}. {heading}</b>{content}</div>)}</div>
-          <div><h2>Declaration of acceptance</h2><p>I/We acknowledge the scope, professional fees, payment schedule and conditions stated in this proposal and agree to proceed accordingly.</p><p>Payment schedule: __________________________________________________</p>
-            <div className="lvProposalSignatures"><div><b>Client signature</b><br/>Name: ______________________<br/>Date: _______________________</div><div><b>Authorized signature &amp; seal</b><br/>LAND VIEW Architects &amp; Engineers<br/>Date: _______________________</div></div>
+        <ProposalPage result={result} title="Conditions of Engagement" page={totalPages-1} total={totalPages}>
+          <h1 className="lvAgreementHeading">Terms &amp; Conditions</h1>
+          <p className="lvAgreementIntro">Professional services by LAND VIEW Architects &amp; Engineers (the Consultant) for the Client identified in this proposal.</p>
+          {archived && <div className="lvProposalNote">Reference copy only. These standard conditions do not replace any previously accepted agreement.</div>}
+          {AGREEMENT.map(([number,heading,content])=><div key={number} className="lvProposalClause"><span className="lvClauseNo">{number}</span><div><b>{heading}</b>{content}</div></div>)}
+        </ProposalPage>
+        <ProposalPage result={result} title="Agreement & Acceptance" page={totalPages} total={totalPages}>
+          <h1 className="lvAgreementHeading">Declaration of Acceptance</h1>
+          {archived && <div className="lvProposalNote">Reference copy only. This page does not record a new acceptance or amend an existing agreement.</div>}
+          <div className="lvAcceptanceSummary">
+            <div><span>Client / project</span><strong>{result.client.name || "—"}</strong><strong>{proposal.Project_Title || result.client.type || "—"}</strong><span>{proposal.Project_Location || result.client.address || "—"}</span></div>
+            <div className="lvAcceptanceFee"><span>Net proposed fee (BDT)</span><strong>{currency(result.totals.due)}</strong></div>
+          </div>
+          <div className="lvAcceptanceDeclaration">
+            <p>I/We, the undersigned Client or authorized representative, confirm that I/we have authority to sign and have reviewed the entire proposal identified above, including the scope, service-wise fees, discounts and Conditions of Engagement, and have had the opportunity to seek clarification. I/We accept these terms freely and authorize LAND VIEW Architects &amp; Engineers to undertake the agreed services subject to the agreed advance and commencement requirements.</p>
+            <p>I/We undertake to pay the agreed fees in accordance with the payment schedule, provide the required documents and cooperation, and obtain prior written approval for any changes. Both parties agree that this proposal, its payment schedule and mutually signed amendments constitute the record of the agreed engagement. Acceptance is effective upon execution by both authorized parties within the proposal validity period or an agreed written extension. Each party should retain a signed copy.</p>
+          </div>
+          <div className="lvAcceptanceBlock">
+            <h2>Agreed payment schedule</h2>
+            <table className="lvPaymentTable"><thead><tr><th>Payment stage / milestone</th><th>Amount (BDT)</th><th>Due date / event</th></tr></thead><tbody>
+              <tr><td>Advance / commencement</td><td></td><td></td></tr>
+              <tr><td>Intermediate payment (if agreed)</td><td></td><td></td></tr>
+              <tr><td>Final settlement / release</td><td></td><td></td></tr>
+            </tbody></table>
+            <p className="lvPaymentHint">Complete the applicable milestones before signing or attach a mutually signed payment schedule. The schedule must reconcile with the net proposal fee.</p>
+          </div>
+          <div className="lvAcceptanceBlock">
+            <h2>Execution by both parties</h2>
+            <div className="lvSignatureGrid">
+              <div className="lvSignatureBox"><h3>For the Client</h3><div className="lvSignatureSpace"></div><span className="lvSignatureLabel">Signature</span><div className="lvSignLine"><span>Full name</span><i/></div><div className="lvSignLine"><span>Capacity / authority</span><i/></div><div className="lvSignLine"><span>Date</span><i/></div></div>
+              <div className="lvSignatureBox"><h3>For LAND VIEW Architects &amp; Engineers</h3><div className="lvSignatureSpace"></div><span className="lvSignatureLabel">Authorized signature</span><div className="lvSignLine"><span>Full name</span><i/></div><div className="lvSignLine"><span>Designation</span><i/></div><div className="lvSignLine"><span>Date</span><i/></div></div>
+            </div>
+            <div className="lvSealAndWitness"><div className="lvWitnessBox"><b>Witness (optional)</b><div className="lvSignLine"><span>Name</span><i/></div><div className="lvSignLine"><span>Signature / date</span><i/></div></div><div className="lvSealBox">Official seal / stamp</div></div>
           </div>
         </ProposalPage>
       </section>
