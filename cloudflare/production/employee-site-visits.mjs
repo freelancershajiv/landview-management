@@ -1,3 +1,4 @@
+import {freshVisitGps,VISIT_GPS_WRITE_MAX_AGE_MS} from "../../lib/site-visit-gps.mjs";
 // Employee access is deliberately separate from the management table compiler.
 const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
@@ -29,6 +30,7 @@ export async function employeeSiteVisitQuery(db,q,actor){
   check(row&&Object.keys(row).every(k=>insertFields.has(k))&&row.employee_id===employee.id&&typeof row.project_id==="string");
   check(/^SV-\d{8}-(?:[A-F0-9]{8}|[A-F0-9]{32})$/.test(row.visit_code||"")&&row.status==="Completed");
   check(row.location_verification_status==="VERIFIED"&&row.location_source==="device_gps"&&Number.isFinite(row.location_latitude)&&Number.isFinite(row.location_longitude)&&Number.isFinite(row.location_accuracy_m)&&row.location_accuracy_m>=0&&row.location_accuracy_m<=100);
+  check(freshVisitGps(row.location_captured_at,Date.now(),VISIT_GPS_WRITE_MAX_AGE_MS));
   const project=await first(db,"SELECT id,project_code,site_latitude,site_longitude,site_geofence_radius_m FROM projects WHERE id=? AND coalesce(supervision_stage_status,'Completed')<>'Completed'",row.project_id);
   check(project&&project.site_latitude!=null&&project.site_longitude!=null&&String(project.site_latitude).trim()!==""&&String(project.site_longitude).trim()!=="");
   const lat=Number(project.site_latitude),lon=Number(project.site_longitude);

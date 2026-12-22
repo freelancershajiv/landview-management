@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
 import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
@@ -330,17 +331,18 @@ export async function POST(request: NextRequest) {
     if (locationLatitude === null || locationLongitude === null || locationAccuracyM === null) {
       return deny("Device location is required for every Site Visit.", 400);
     }
-    if (Math.abs(locationLatitude) > 90 || Math.abs(locationLongitude) > 180) {
+    if (!validVisitCoordinates(locationLatitude,locationLongitude)) {
       return deny("The captured device location is invalid.", 400);
     }
     if (locationAccuracyM < 0 || locationAccuracyM > 100) {
       return deny("GPS accuracy is too low. Please move to an open area and verify your location again.", 400);
     }
 
+    if(!freshVisitGps(locationCapturedAt))return deny("GPS reading has expired or is invalid. Verify your current location again.",409);
     const projectLatitude = numberValue(project.site_latitude);
     const projectLongitude = numberValue(project.site_longitude);
     const geofenceRadiusM = Math.max(25, Math.min(1000, Number(project.site_geofence_radius_m || 150)));
-    const hasProjectCoordinates = projectLatitude !== null && projectLongitude !== null;
+    const hasProjectCoordinates = validVisitCoordinates(projectLatitude,projectLongitude) && Number.isFinite(geofenceRadiusM);
     const locationDistanceM = hasProjectCoordinates
       ? distanceMeters(locationLatitude, locationLongitude, projectLatitude!, projectLongitude!)
       : null;
@@ -430,7 +432,7 @@ export async function POST(request: NextRequest) {
       location_latitude: locationLatitude,
       location_longitude: locationLongitude,
       location_accuracy_m: locationAccuracyM,
-      location_captured_at: locationCapturedAt ? new Date(locationCapturedAt).toISOString() : new Date().toISOString(),
+      location_captured_at: locationCapturedAt,
       location_verification_status: locationVerificationStatus,
       location_distance_m: locationDistanceM,
       location_source: "device_gps",

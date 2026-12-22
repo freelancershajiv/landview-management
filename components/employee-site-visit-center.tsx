@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { isSiteVisitPhoto, isSiteVisitOffline, prepareSiteVisitPhoto, siteVisitNetworkError } from "@/lib/site-visit-photo-preparation";
 
+import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
 import { readVisitDraft, saveVisitDraft, deleteVisitDraft, newSubmissionId } from "@/lib/site-visit-draft";
 
 type Row = Record<string, any>;
@@ -10,6 +11,7 @@ const MAX_PHOTOS=8;
 const PHOTO_BUDGET=450*1024;
 
 type LocationState = {
+  projectId: string;
   latitude: number;
   longitude: number;
   accuracyM: number;
@@ -51,6 +53,14 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
   const [locationPermission, setLocationPermission] = useState<"unknown" | "prompt" | "granted" | "denied">("unknown");
   const [gpsTesting, setGpsTesting] = useState(false);
   const [gpsTestResult, setGpsTestResult] = useState("");
+
+  useEffect(()=>{
+    if(!location)return;
+    if(location.projectId!==projectId||!freshVisitGps(location.capturedAt)){setLocation(null);return;}
+    const delay=Math.max(1,Date.parse(location.capturedAt)+10*60*1000-Date.now()+1);
+    const timer=setTimeout(()=>setLocation(current=>current===location?null:current),delay);
+    return ()=>clearTimeout(timer);
+  },[projectId,location]);
 
   async function load() {
     setLoading(true);
@@ -158,6 +168,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
     setError("");
     setNotice("");
     setLocationChecking(true);
+    setLocation(null);
     try {
       if (!projectId) throw new Error("Select a project first.");
       const siteLatRaw = selectedProject?.Site_Latitude;
@@ -166,8 +177,8 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
         throw new Error("This project does not have a registered site location yet. Ask an Admin or Manager to set it first.");
       }
       const position = await getPosition();
-      const accuracy = Number(position.coords.accuracy || 0);
-      if (!Number.isFinite(accuracy) || accuracy > 100) {
+      const accuracy = Number(position.coords.accuracy);
+      if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100) {
         throw new Error("GPS accuracy is " + Math.round(accuracy) + " m. Move to an open area and try again until accuracy is 100 m or better.");
       }
       const latitude = Number(position.coords.latitude);
@@ -175,12 +186,15 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
       const siteLat = Number(siteLatRaw);
       const siteLon = Number(siteLonRaw);
       const allowedRadius = Math.max(25, Math.min(1000, Number(selectedProject?.Site_Geofence_Radius_M || 150)));
+      if(!validVisitCoordinates(latitude,longitude)||!validVisitCoordinates(siteLat,siteLon)||!Number.isFinite(allowedRadius))throw Error("Invalid device or project GPS coordinates.");
+      const capturedAt=new Date(position.timestamp).toISOString();
+      if(!freshVisitGps(capturedAt))throw Error("GPS reading expired. Verify your location again.");
       const distance = distanceMeters(latitude, longitude, siteLat, siteLon);
       if (distance > allowedRadius) {
         throw new Error("You are about " + Math.round(distance) + " m from the registered project site. Allowed radius: " + Math.round(allowedRadius) + " m.");
       }
       setLocationPermission("granted");
-      setLocation({ latitude, longitude, accuracyM: accuracy, capturedAt: new Date().toISOString(), distanceM: distance });
+      setLocation({ projectId, latitude, longitude, accuracyM: accuracy, capturedAt, distanceM: distance });
       setNotice("Location verified · " + Math.round(distance) + " m from site.");
     } catch (e: any) {
       setLocation(null);
@@ -236,7 +250,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
     let requestStarted = false;
     try {
       if (!projectId) throw new Error("Select a project.");
-      if (!location) throw new Error("Verify your location before submitting.");
+      if (!location || location.projectId!==projectId || !freshVisitGps(location.capturedAt)) {setLocation(null);throw new Error("Verify your current project location again before submitting.");}
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your notes and photos are preserved.");
 
       const id=submissionId||newSubmissionId();setSubmissionId(id);
@@ -340,7 +354,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
         <form className="sv-simple-form" onSubmit={submit} aria-busy={saving}>
           <label className="sv-step">
             <span>1 · PROJECT</span>
-            <select value={projectId} disabled={saving} onChange={(e) => { setProjectId(e.target.value); setLocation(null); setNotice(""); }}>
+            <select value={projectId} disabled={saving||locationChecking} onChange={(e) => { setProjectId(e.target.value); setLocation(null); setNotice(""); }}>
               <option value="">Select project</option>
               {projects.map((project) => <option key={project.Project_ID} value={project.Project_ID}>{project.Project_ID} · {project.Project_Name || project.Client_Name || "Project"}</option>)}
             </select>
@@ -351,7 +365,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
             <div className="sv-location-box">
               <div className="sv-location-copy">
                 <strong>{location ? "Verified at project site" : "GPS verification required"}</strong>
-                <small className={location ? "ok" : ""}>{location ? Math.round(location.distanceM) + " m from site · accuracy " + Math.round(location.accuracyM) + " m" : "Your exact location is checked against the registered project site."}</small>
+                <small className={location ? "ok" : ""}>{location ? Math.round(location.distanceM) + " m from site · accuracy " + Math.round(location.accuracyM) + " m" : "Verify a fresh GPS reading within 10 minutes of submission. Location is checked against the registered site."}</small>
               </div>
               <button type="button" className={`sv-location-btn${location ? " verified" : ""}`} data-lv-button={location ? "success-solid" : "primary"} onClick={() => void verifyLocation()} disabled={locationChecking || saving || !projectId}>{locationChecking ? "CHECKING GPS…" : location ? "✓ VERIFIED" : locationPermission === "denied" ? "TRY GPS AGAIN" : "VERIFY GPS"}</button>
             </div>

@@ -100,15 +100,33 @@ test("concurrent employee retries retain only the first visit and one job per de
  const {DatabaseSync}=require("node:sqlite");
  const {employeeSiteVisitQuery}=await import("../cloudflare/production/employee-site-visits.mjs");
  const db=new DatabaseSync(":memory:");
- db.exec("CREATE TABLE employees(id TEXT, employee_code TEXT, name TEXT, status TEXT, phone_number TEXT); INSERT INTO employees VALUES('e','EMP-0004','Engineer','Active',''); CREATE TABLE projects(id TEXT, project_code TEXT, supervision_stage_status TEXT, site_latitude REAL, site_longitude REAL, site_geofence_radius_m REAL); INSERT INTO projects VALUES('p','LV-001','Active',23,91,150); CREATE TABLE site_visits(id TEXT PRIMARY KEY, visit_code TEXT UNIQUE, project_id TEXT, employee_id TEXT, status TEXT, location_verification_status TEXT, location_source TEXT, location_latitude REAL, location_longitude REAL, location_accuracy_m REAL, location_distance_m REAL, whatsapp_publish_status TEXT, whatsapp_publish_reason TEXT, media_items TEXT, visited_by TEXT, visit_date TEXT, created_by TEXT, created_at TEXT, updated_at TEXT, source_created_at TEXT, whatsapp_media_count INTEGER, whatsapp_attempt_count INTEGER)");
+ db.exec("CREATE TABLE employees(id TEXT, employee_code TEXT, name TEXT, status TEXT, phone_number TEXT); INSERT INTO employees VALUES('e','EMP-0004','Engineer','Active',''); CREATE TABLE projects(id TEXT, project_code TEXT, supervision_stage_status TEXT, site_latitude REAL, site_longitude REAL, site_geofence_radius_m REAL); INSERT INTO projects VALUES('p','LV-001','Active',23,91,150); CREATE TABLE site_visits(id TEXT PRIMARY KEY, visit_code TEXT UNIQUE, project_id TEXT, employee_id TEXT, status TEXT, location_verification_status TEXT, location_source TEXT, location_latitude REAL, location_longitude REAL, location_accuracy_m REAL, location_captured_at TEXT, location_distance_m REAL, whatsapp_publish_status TEXT, whatsapp_publish_reason TEXT, media_items TEXT, visited_by TEXT, visit_date TEXT, created_by TEXT, created_at TEXT, updated_at TEXT, source_created_at TEXT, whatsapp_media_count INTEGER, whatsapp_attempt_count INTEGER)");
  db.exec(fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8"));
  const d1={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)}}}}};
  const actor={role:"employee",employee_code:"EMP-0004"};
- const row={visit_code:"SV-20261223-1234567890ABCDEF1234567890ABCDEF",project_id:"p",employee_id:"e",status:"Completed",location_verification_status:"VERIFIED",location_source:"device_gps",location_latitude:23,location_longitude:91,location_accuracy_m:10,whatsapp_publish_status:"queued",media_items:[]};
+ const row={visit_code:"SV-20261223-1234567890ABCDEF1234567890ABCDEF",project_id:"p",employee_id:"e",status:"Completed",location_verification_status:"VERIFIED",location_source:"device_gps",location_latitude:23,location_longitude:91,location_accuracy_m:10,location_captured_at:new Date().toISOString(),whatsapp_publish_status:"queued",media_items:[]};
  const submit=()=>employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[row]},actor);
  const [a,b]=await Promise.all([submit(),submit()]);
  assert.ok(a[0]);assert.equal(a[0].id,b[0].id);
  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visits").get().n,1);
  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,2);
  db.close();
+});
+
+test("GPS freshness rejects stale, invalid and implausibly future device readings",async()=>{
+ const {freshVisitGps,validVisitCoordinates,VISIT_GPS_MAX_AGE_MS,VISIT_GPS_WRITE_MAX_AGE_MS}=await import("../lib/site-visit-gps.mjs");
+ const now=Date.parse("2026-12-23T06:00:00.000Z");
+ const iso=x=>new Date(x).toISOString();
+ assert.equal(freshVisitGps(iso(now),now),true);
+ assert.equal(freshVisitGps(iso(now-VISIT_GPS_MAX_AGE_MS),now),true);
+ assert.equal(freshVisitGps(iso(now-VISIT_GPS_MAX_AGE_MS-1),now),false);
+ assert.equal(freshVisitGps(iso(now-VISIT_GPS_WRITE_MAX_AGE_MS),now,VISIT_GPS_WRITE_MAX_AGE_MS),true);
+ assert.equal(freshVisitGps(iso(now+60001),now),false);
+ for(const timestamp of ["",null,"not a date","2026-02-30T06:00:00.000Z"])assert.equal(freshVisitGps(timestamp,now),false);
+ assert.equal(validVisitCoordinates(23,91),true);
+ for(const coords of [[91,0],[0,181],[null,91],[NaN,91]])assert.equal(validVisitCoordinates(...coords),false);
+ const route=fs.readFileSync("app/api/site-visits/route.ts","utf8");
+ const worker=fs.readFileSync("cloudflare/production/employee-site-visits.mjs","utf8");
+ assert.match(route,/freshVisitGps\(locationCapturedAt\)/);
+ assert.match(worker,/freshVisitGps\(row.location_captured_at,Date.now\(\),VISIT_GPS_WRITE_MAX_AGE_MS\)/);
 });
