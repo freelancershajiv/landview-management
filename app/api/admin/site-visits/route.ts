@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
 
     if (!saved.length || saved[0].visit_code !== visitCode) throw new Error("Site Visit save could not be confirmed. Refresh the register before retrying.");
     after(wakeSiteVisitQueue);
-    const client={status:"queued",reason:"Saved; client notification will be processed separately."};
+    const client:{status:"queued";reason:string;projectGroup?:boolean}={status:"queued",reason:"Saved; client notification will be processed separately."};
     const whatsAppPublish={status:"queued",reason:"Saved; group notification will be processed separately.",mediaCount:0,client};
 
     return ok({
