@@ -29,7 +29,7 @@ function canvasJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   });
 }
 
-export async function prepareSiteVisitPhoto(file: File, maxDimension = 1400): Promise<File> {
+export async function prepareSiteVisitPhoto(file: File, maxDimension = 1400, maxBytes = SITE_VISIT_MAX_PHOTO_BYTES): Promise<File> {
   if (!isSiteVisitPhoto(file)) throw new Error("Select a JPG, PNG or WebP photo (supported HEIC/HEIF may also work).");
   if (file.size > MAX_ORIGINAL_BYTES) {
     throw new Error("The original photo exceeds 40 MB. Choose a smaller photo.");
@@ -56,6 +56,7 @@ export async function prepareSiteVisitPhoto(file: File, maxDimension = 1400): Pr
       { dimension: maxDimension, quality: 0.78 },
       { dimension: Math.min(maxDimension, 1200), quality: 0.66 },
       { dimension: Math.min(maxDimension, 1000), quality: 0.55 },
+      { dimension: Math.min(maxDimension, 800), quality: 0.48 },
     ];
     for (const attempt of attempts) {
       const factor = Math.min(1, attempt.dimension / Math.max(image.naturalWidth, image.naturalHeight));
@@ -69,7 +70,7 @@ export async function prepareSiteVisitPhoto(file: File, maxDimension = 1400): Pr
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await canvasJpeg(canvas, attempt.quality);
-      if (blob.size <= SITE_VISIT_MAX_PHOTO_BYTES) {
+      if (blob.size <= Math.min(maxBytes,SITE_VISIT_MAX_PHOTO_BYTES)) {
         const base = file.name.replace(/\.[^.]+$/, "") || "site-visit";
         return new File([blob], `${base}.jpg`, {
           type: "image/jpeg",
@@ -77,7 +78,7 @@ export async function prepareSiteVisitPhoto(file: File, maxDimension = 1400): Pr
         });
       }
     }
-    throw new Error("This photo is still over 4 MB after compression. Try a smaller photo.");
+    throw new Error("This photo exceeds the upload budget after compression. Try a smaller photo.");
   } finally {
     URL.revokeObjectURL(url);
   }

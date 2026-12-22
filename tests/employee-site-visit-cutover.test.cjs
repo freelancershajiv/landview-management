@@ -25,7 +25,7 @@ test("password mutation rejects the authoritative employee role and guards concu
  const code=fs.readFileSync("cloudflare/migration-staging/auth-worker.mjs","utf8");
  assert.match(code,/if\(row\.role==="employee"\)return respond\(403/);
  assert.match(code,/role<>'employee' RETURNING user_key/);
- assert.match(fs.readFileSync("components/executive-role-workspace.tsx","utf8"),/<EmployeeSiteVisitCenter \/>/);
+ assert.match(fs.readFileSync("components/executive-role-workspace.tsx","utf8"),/<EmployeeSiteVisitCenter key=\{text\(user\.employeeId\)\} draftScope=\{text\(user\.employeeId\)\} \/>/);
 });
 
 test("employee project lookup matches the deployed D1 schema",async()=>{
@@ -66,5 +66,49 @@ test("client site visit notification checks original consent and avoids historic
  assert.equal(recipientFor({...p,whatsapp_checked_phone:"8801800000000"},{created_at:CLIENT_CUTOVER}),"");
  assert.equal(recipientFor({...p,whatsapp_number_checked_at:"2026-12-17T00:00:00Z"},{created_at:CLIENT_CUTOVER}),"");
  const source=fs.readFileSync("cloudflare/production/site-visit-client-delivery.mjs","utf8");assert.match(source,/prior\?\.status==="sent"/);assert.match(source,/wa_site_visit_client\.status='failed'/);assert.match(source,/Date\.parse\(CLIENT_CUTOVER\)/);
- assert.match(fs.readFileSync("app/api/admin/site-visits/route.ts","utf8"),/Promise\.all\(\[deliverSavedSiteVisit\(visitCode\),deliverClientSiteVisit\(visitCode\)\]\)/);
+ assert.match(fs.readFileSync("app/api/admin/site-visits/route.ts","utf8"),/after\(wakeSiteVisitQueue\)/);
+});
+
+test("durable queue is created atomically only for new marked site visits",async()=>{
+ const migration=fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8");
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE site_visits(visit_code TEXT PRIMARY KEY, whatsapp_publish_status TEXT, whatsapp_publish_reason TEXT)");
+ db.exec("INSERT INTO site_visits VALUES('old','sent',NULL)");
+ db.exec(migration);
+ db.exec("INSERT INTO site_visits VALUES('new','queued','D1 delivery queue v1')");
+ db.exec("INSERT INTO site_visits VALUES('manual','skipped',NULL)");
+ assert.deepEqual(db.prepare("SELECT visit_code,destination,status FROM site_visit_delivery_jobs ORDER BY destination").all().map(r=>[r.visit_code,r.destination,r.status]),[["new","client","pending"],["new","group","pending"]]);
+ db.exec("BEGIN; INSERT INTO site_visits VALUES('rollback','queued','D1 delivery queue v1'); ROLLBACK;");
+ assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,2);
+ db.close();
+ const {liveRoute}=await import("../lib/d1-routing.mjs");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","POST",true),"pass");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","GET",true),"block");
+ assert.equal(liveRoute("/api/internal/site-visit-whatsapp-drain","POST",false),"block");
+ const worker=fs.readFileSync("cloudflare/production/management.mjs","utf8");
+ assert.match(worker,/landview-site-visit-queue\/v1/);
+ for(const p of ["app/api/site-visits/route.ts","app/api/admin/site-visits/route.ts"]){
+ const code=fs.readFileSync(p,"utf8");
+ assert.match(code,/whatsapp_publish_status: "queued"/);
+ assert.match(code,/after\(wakeSiteVisitQueue\)/);
+ assert.doesNotMatch(code,/await Promise\.all\(\[deliverSavedSiteVisit/);
+ }
+});
+
+test("concurrent employee retries retain only the first visit and one job per destination",async()=>{
+ const {DatabaseSync}=require("node:sqlite");
+ const {employeeSiteVisitQuery}=await import("../cloudflare/production/employee-site-visits.mjs");
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE employees(id TEXT, employee_code TEXT, name TEXT, status TEXT, phone_number TEXT); INSERT INTO employees VALUES('e','EMP-0004','Engineer','Active',''); CREATE TABLE projects(id TEXT, project_code TEXT, supervision_stage_status TEXT, site_latitude REAL, site_longitude REAL, site_geofence_radius_m REAL); INSERT INTO projects VALUES('p','LV-001','Active',23,91,150); CREATE TABLE site_visits(id TEXT PRIMARY KEY, visit_code TEXT UNIQUE, project_id TEXT, employee_id TEXT, status TEXT, location_verification_status TEXT, location_source TEXT, location_latitude REAL, location_longitude REAL, location_accuracy_m REAL, location_distance_m REAL, whatsapp_publish_status TEXT, whatsapp_publish_reason TEXT, media_items TEXT, visited_by TEXT, visit_date TEXT, created_by TEXT, created_at TEXT, updated_at TEXT, source_created_at TEXT, whatsapp_media_count INTEGER, whatsapp_attempt_count INTEGER)");
+ db.exec(fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8"));
+ const d1={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)}}}}};
+ const actor={role:"employee",employee_code:"EMP-0004"};
+ const row={visit_code:"SV-20261223-1234567890ABCDEF1234567890ABCDEF",project_id:"p",employee_id:"e",status:"Completed",location_verification_status:"VERIFIED",location_source:"device_gps",location_latitude:23,location_longitude:91,location_accuracy_m:10,whatsapp_publish_status:"queued",media_items:[]};
+ const submit=()=>employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[row]},actor);
+ const [a,b]=await Promise.all([submit(),submit()]);
+ assert.ok(a[0]);assert.equal(a[0].id,b[0].id);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM site_visits").get().n,1);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,2);
+ db.close();
 });

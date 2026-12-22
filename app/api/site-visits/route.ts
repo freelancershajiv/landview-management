@@ -1,8 +1,7 @@
-import { after } from "next/server";
-import { groupWait, clientWait } from "@/lib/site-visit-recovery";
 import { NextRequest, NextResponse } from "next/server";
-import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
-import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
+import { createHash } from "node:crypto";
+import { after } from "next/server";
+import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
@@ -117,7 +116,7 @@ async function accessibleProjects(user: Row) {
 }
 // Keep the existing full-list contract unless pagination is explicitly requested.
 async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: number; offset: number}) {
-  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count", order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
+  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,media_items,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count", order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
   const access = await accessibleProjects(user);
   const employeeId = roleOf(user) === "employee" ? access.employee?.id : null;
   if (roleOf(user) === "employee" && !employeeId) throw new Error("Employee record not found.");
@@ -183,7 +182,11 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
     const project = projectMap.get(String(row.project_id));
     const employee = employeeMap.get(String(row.employee_id));
     const clientDelivery = clientOutbox.get(`client-site-visit:${row.visit_code}`);
+    let items:Row[]=[];
+    try{const raw=typeof row.media_items==="string"?JSON.parse(row.media_items):row.media_items;if(Array.isArray(raw))items=raw.slice(0,8);}catch{/* legacy */}
     return {
+      Visit_Photo_Count: items.filter(item=>item?.kind==="visit").length||Number(Boolean(row.visit_photo_drive_file_id||row.visit_photo_path)),
+      Problem_Photo_Count: items.filter(item=>item?.kind==="problem").length||Number(Boolean(row.problem_photo_drive_file_id||row.problem_photo_path)),
       Visit_ID: row.visit_code,
       Project_ID: project?.project_code || "",
       Project_Name: project?.project_name || "",
@@ -290,7 +293,6 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return deny("Invalid request origin.", 403);
   try {
-    const startedAt=Date.now();
     const user = await requireLocalSession(request) as Row | null;
     if (!user) return deny("Session expired.", 401);
     if (roleOf(user) !== "employee") return deny("Only Employees can create Site Visits.", 403);
@@ -314,8 +316,11 @@ export async function POST(request: NextRequest) {
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
     const notes = clean(form.get("notes"), 4000);
-    const visitFile = validImage(form.get("visitPhoto")) ? form.get("visitPhoto") as File : null;
-    const problemFile = validImage(form.get("problemPhoto")) ? form.get("problemPhoto") as File : null;
+    const visitFiles=form.getAll("visitPhoto"),problemFiles=form.getAll("problemPhoto");
+    const allFiles=[...visitFiles,...problemFiles];
+    if(allFiles.length>8||allFiles.some(f=>!validImage(f)))return deny("Choose up to eight valid photos.",400);
+    if((allFiles as File[]).reduce((n,f)=>n+f.size,0)>3600*1024)return deny("Total photos exceed the upload budget.",400);
+    const visitFile=visitFiles[0] as File|undefined,problemFile=problemFiles[0] as File|undefined;
 
     const locationLatitude = numberValue(form.get("locationLatitude"));
     const locationLongitude = numberValue(form.get("locationLongitude"));
@@ -350,7 +355,11 @@ export async function POST(request: NextRequest) {
       return deny("This project does not have a verified site location yet. An Admin or Manager must set the project's Site Latitude and Longitude before photos can be uploaded.", 409);
     }
 
-    const visitCode = `SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const requestId=clean(form.get("submissionId"),80);
+    if(requestId&&!/^\d{8}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId))return deny("Invalid submission ID.",400);
+    const visitCode=requestId?`SV-${requestId.slice(0,8)}-${createHash("sha256").update(String(employees[0].id)+":"+requestId).digest("hex").slice(0,32).toUpperCase()}`:`SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const existing=requestId?(await selectRows("site_visits",{filters:{visit_code:visitCode},limit:1}))[0]:null;
+    if(existing){if(existing.project_id!==project.id||existing.employee_id!==employees[0].id)return deny("Submission already belongs to a different visit.",409);return ok({Visit_ID:visitCode,Project_ID:projectCode,WhatsApp_Publish_Status:existing.whatsapp_publish_status,WhatsApp_Publish_Reason:existing.whatsapp_publish_reason});}
     let visitPhotoPath = "";
     let problemPhotoPath = "";
     let visitPhotoDrive: any = null;
@@ -358,6 +367,7 @@ export async function POST(request: NextRequest) {
     let visitPhotoStorage = "none";
     let problemPhotoStorage = "none";
     const storageWarnings: string[] = [];
+    const mediaItems:Row[]=[];
 
     if (visitFile) {
       const file = await fileToBase64(visitFile);
@@ -371,6 +381,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"visit",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       visitPhotoDrive = stored.drive;
       visitPhotoPath = stored.path;
       visitPhotoStorage = stored.storage;
@@ -389,6 +400,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"problem",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       problemPhotoDrive = stored.drive;
       problemPhotoPath = stored.path;
       problemPhotoStorage = stored.storage;
@@ -396,12 +408,14 @@ export async function POST(request: NextRequest) {
       if (stored.storageError) storageWarnings.push(`Problem photo fallback: ${stored.storageError}`);
     }
 
+    for(const [kind,files] of [["visit",visitFiles],["problem",problemFiles]] as const){for(const extra of files.slice(1)){const stored=await storeSiteVisitPhoto({projectCode,projectName:String(project.project_name||projectCode),visitCode,kind,file:await fileToBase64(extra as File),latitude:locationLatitude,longitude:locationLongitude,accuracyM:locationAccuracyM});mediaItems.push({kind,fileId:stored.drive.fileId,sortOrder:mediaItems.length});}}
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "skipped",
-      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
+      whatsapp_publish_status: "queued",
+      whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
+      media_items:mediaItems,
       employee_id: employees[0].id,
       visit_date: visitDate,
       purpose: purpose || null,
@@ -430,21 +444,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
-    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
-    const whatsAppPublish = {...groupResult,client};
-    // Reclaim through D1 after the response. Never retain a session in storage.
-    const retryGroup=groupResult.status==="failed" && groupResult.reason===groupWait;
-    const retryClient=client.status==="failed" && client.reason===clientWait;
-    if(process.env.VERCEL_ENV==="production" && (retryGroup || retryClient)){
-      after(async()=>{
-        if(Date.now()-startedAt>100_000)return;
-        await new Promise(resolve=>setTimeout(resolve,5000));
-        await Promise.all([
-          retryGroup ? deliverSavedSiteVisit(visitCode,true) : undefined,
-          retryClient ? deliverClientSiteVisit(visitCode,true) : undefined
-        ]);
-      });
-    }
+    if(saved[0].whatsapp_publish_status!=="queued")return ok({Visit_ID:visitCode,Project_ID:projectCode,WhatsApp_Publish_Status:saved[0].whatsapp_publish_status,WhatsApp_Publish_Reason:saved[0].whatsapp_publish_reason});
+    after(wakeSiteVisitQueue);
+    const client={status:"queued",reason:"Saved; client notification will be processed separately."};
+    const whatsAppPublish={status:"queued",reason:"Saved; group notification will be processed separately.",mediaCount:0,client};
 
     return ok({
       Visit_ID: visitCode,

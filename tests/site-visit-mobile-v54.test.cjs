@@ -133,7 +133,7 @@ test("Employee offers separate camera/gallery and remove for each photo", () => 
   assert.equal((employee.match(/className="sv-file-input"/g) || []).length, 4);
   assert.match(employee, /Remove site photo/);
   assert.match(employee, /Remove problem photo/);
-  assert.match(employee, /disabled=\{saving \|\| offline \|\| !projectId \|\| !location\}/);
+  assert.match(employee, /disabled=\{saving \|\| preparing \|\| offline \|\| !projectId \|\| !location\}/);
   assert.match(employee, /data-lv-button="primary"/);
   assert.match(employee, /data-lv-button="danger"/);
 });

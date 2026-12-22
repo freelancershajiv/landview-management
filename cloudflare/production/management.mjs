@@ -1,5 +1,6 @@
 import {schema} from "./management-schema.mjs";
 import {clientSiteVisitDelivery} from "./site-visit-client-delivery.mjs";
+import {siteVisitQueue} from "./site-visit-queue.mjs";
 import {siteVisitDelivery} from "./site-visit-delivery.mjs";
 import {employeeSiteVisitQuery} from "./employee-site-visits.mjs";
 import {ProposalTransactionError,previewProposalConversion,convertProposal,saveProposalTransaction,proposalStatusTransaction,updateProposalDiscounts} from "./proposal-transaction.mjs";
@@ -101,7 +102,7 @@ export function compile(q,role){
     Object.keys(q.changes.content).length>0&&JSON.stringify(q.changes.content).length<=100000&&
     typeof q.changes?.updated_by==="string"&&q.changes.updated_by.length>0&&q.changes.updated_by.length<=300&&
     Object.keys(q.changes).every(k=>["content","updated_by"].includes(k));
-  const manualVisit=table==="site_visits"&&action==="insertRows"&&Array.isArray(q.rows)&&q.rows.length===1&&q.rows[0]?.location_source==="admin_manual"&&q.rows[0]?.location_verification_status==="ADMIN_NOT_REQUIRED"&&q.rows[0]?.whatsapp_publish_status==="skipped"&&q.rows[0]?.status==="Completed"&&typeof q.rows[0]?.employee_id==="string"&&q.rows[0].employee_id.length>0&&q.rows[0]?.location_latitude===null&&q.rows[0]?.location_longitude===null&&q.rows[0]?.whatsapp_message_id==null&&q.rows[0]?.whatsapp_sent_at==null;
+  const manualVisit=table==="site_visits"&&action==="insertRows"&&Array.isArray(q.rows)&&q.rows.length===1&&q.rows[0]?.location_source==="admin_manual"&&q.rows[0]?.location_verification_status==="ADMIN_NOT_REQUIRED"&&(q.rows[0]?.whatsapp_publish_status==="skipped"||(q.rows[0]?.whatsapp_publish_status==="queued"&&q.rows[0]?.whatsapp_publish_reason==="D1 delivery queue v1"))&&q.rows[0]?.status==="Completed"&&typeof q.rows[0]?.employee_id==="string"&&q.rows[0].employee_id.length>0&&q.rows[0]?.location_latitude===null&&q.rows[0]?.location_longitude===null&&q.rows[0]?.whatsapp_message_id==null&&q.rows[0]?.whatsapp_sent_at==null;
   requireValid(manualVisit||appendAudit||certificateUpdate||certificateInsert||templateUpdate||websiteContentUpdate||(editable.has(table)&&(role==="admin"||pm.has(table))));
   if(action==="updateRows"||action==="deleteRows"){
     requireValid(Object.entries(q.filters||{}).some(([k,v])=>v!=null&&v!==""&&(k===meta.key||k.endsWith("_id")||k.endsWith("_code")||k==="user_key"||k==="alert_key")));
@@ -155,13 +156,18 @@ const bytes=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 const reply=(status,data)=>Response.json({success:status===200,data},{status,headers:{"Cache-Control":"private, no-store"}});
 export default {async fetch(req,env){
   try{
-    if(req.method!=="POST"||new URL(req.url).pathname!=="/management")return reply(404);
+    const path=new URL(req.url).pathname;
+    if(req.method!=="POST"||!["/management","/site-visit-queue"].includes(path))return reply(404);
     const now=Math.floor(Date.now()/1000),stamp=req.headers.get("x-lv-time"),id=req.headers.get("x-lv-id"),sig=req.headers.get("x-lv-signature");
     if(!/^\d{10}$/.test(stamp)||Math.abs(now-Number(stamp))>60||!/^[0-9a-f]{32}$/.test(id)||!/^[0-9a-f]{64}$/.test(sig))return reply(401);
     const body=await req.text();
     if(body.length>512000)return reply(413);
     const key=await crypto.subtle.importKey("raw",bytes(env.MANAGEMENT_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
-    if(!await crypto.subtle.verify("HMAC",key,bytes(sig),encode(["landview-management/v1",stamp,id,body].join("\n"))))return reply(401);
+    if(!await crypto.subtle.verify("HMAC",key,bytes(sig),encode([path==="/site-visit-queue"?"landview-site-visit-queue/v1":"landview-management/v1",stamp,id,body].join("\n"))))return reply(401);
+    if(path==="/site-visit-queue"){
+      if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
+      return reply(200,await siteVisitQueue(env.DB,JSON.parse(body)));
+    }
     const {token,query}=JSON.parse(body);
     if(!/^lvca_[0-9a-f]{64}$/.test(token))return reply(401);
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");

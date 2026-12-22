@@ -979,13 +979,13 @@ app.use(async (req, res) => {
 let employeeDrainRunning = false
 let employeeDrainWakePending = false
 async function drainEmployeeQueue(fallback = false) {
-  if (process.env.LANDVIEW_WHATSAPP_D1_KEY) return pollVisits()
   if (sendingPaused() || shuttingDown) return
   if (employeeDrainRunning) { if (!fallback) employeeDrainWakePending = true; return }
   employeeDrainRunning = true
   try {
     const response = await fetch('https://app.landview.com.bd/api/internal/site-visit-whatsapp-drain', { method: 'POST', headers: { 'x-land-view-bot-token': BOT_TOKEN }, signal: AbortSignal.timeout(290000) })
     if (!response.ok) logger.warn({ status: response.status }, 'Employee WhatsApp queue worker unavailable')
+    else if ((await response.json().catch(()=>null))?.processed === 1) employeeDrainWakePending = true
   } catch (error) { logger.warn({ err: String(error?.message || error).slice(0,200) }, 'Employee WhatsApp queue worker interrupted') }
   finally {
     employeeDrainRunning = false
@@ -1030,6 +1030,9 @@ app.listen(PORT, '0.0.0.0', () => {
   if(process.env.LANDVIEW_WHATSAPP_D1_KEY){
     scheduleAccountCheck()
     setInterval(()=>void checkAccounts(),300000).unref()
+    const drainSavedVisits=()=>void drainEmployeeQueue(true)
+    drainSavedVisits()
+    setInterval(drainSavedVisits,60000).unref()
   }
   if (FINANCE_EMPLOYEE_ID !== ADMIN_EMPLOYEE_ID) {
     const financeSession = employeeSessionFor(FINANCE_EMPLOYEE_ID)
