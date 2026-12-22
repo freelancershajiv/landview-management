@@ -74,8 +74,8 @@ test("Invoice Center generation uses the same A4 renderer as export and keeps pa
   const pdf = read("lib/billing-pdf-v4.ts");
   const print = read("components/project-billing-document.tsx");
   assert.match(invoice, /return printable\(d.invoiceCode,documentPage\(/);
-  assert.match(invoice, /label:"Allocated payments",value:money\(d.paid\)/);
-  assert.match(invoice, /label:"Invoice balance before project credits",value:money\(d.due\)/);
+  assert.match(invoice, /label:"Paid amount",value:money\(d.paid\)/);
+  assert.match(invoice, /label:"Due amount \(before project credits\)",value:money\(d.due\)/);
   assert.match(pdf, /await bounded\(waitForImages\(clone\)/);
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
   assert.match(print, /billingPrintPending = true;[\s\S]*?await import\("@\/lib\/billing-pdf-v4"\)/);
