@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { documentA4 } from "@/lib/document-a4";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
@@ -220,7 +222,7 @@ export default function DetailedEstimateShell() {
 
       <DetailedEstimateWorkspace />
 
-      <footer className="des-print-footer"><div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>F. Rahman AC Market (2nd Floor), SSK Road, Feni Sadar, Feni<br/>Contact: +88 0140 80 80 400 · +88 01902 500 400</div><div className="des-sign">Authorized Signature<br/><small><DeveloperCreditLink showPrintUrl /></small></div></footer>
+      <footer className="des-print-footer"><div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>{officeAddress}<br/>Contact: +88 0140 80 80 400 · +88 01902 500 400</div><div className="des-sign">Authorized Signature<br/><small><DeveloperCreditLink showPrintUrl /></small></div></footer>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { publicBusinessName } from "./site-info";
+import { publicBusinessName, officeAddress } from "./site-info";
 
 export type WebsiteSectionKey = "stats" | "services" | "featuredProjects" | "map" | "process" | "whyUs" | "clientPortal" | "testimonials" | "team" | "faq" | "contact";
 export type WebsiteStatSource = "projects" | "active" | "mapped" | "districts" | "custom";
@@ -40,7 +40,7 @@ export const defaultWebsiteContent: WebsiteContentSettings = {
     engineeringPhone: "+8801408080400",
     architecturePhone: "+8801902500400",
     whatsappPhone: "8801902500400",
-    officeAddress: "F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900, Bangladesh",
+    officeAddress,
     mapsUrl: "https://maps.app.goo.gl/oCLmqzJFdiDbngu36",
   },
   homepage: {
@@ -112,7 +112,7 @@ export function normalizeWebsiteContent(input: unknown): WebsiteContentSettings 
       businessName: currentBrand(g.businessName, d.general.businessName, 160), alternateName: str(g.alternateName, d.general.alternateName, 80),
       email: str(g.email, d.general.email, 180), engineeringPhone: str(g.engineeringPhone, d.general.engineeringPhone, 40),
       architecturePhone: str(g.architecturePhone, d.general.architecturePhone, 40), whatsappPhone: str(g.whatsappPhone, d.general.whatsappPhone, 40).replace(/[^0-9]/g, "") || d.general.whatsappPhone,
-      officeAddress: str(g.officeAddress, d.general.officeAddress, 400), mapsUrl: str(g.mapsUrl, d.general.mapsUrl, 500),
+      officeAddress: d.general.officeAddress, mapsUrl: str(g.mapsUrl, d.general.mapsUrl, 500),
     },
     homepage: {
       eyebrow: currentBrand(h.eyebrow, d.homepage.eyebrow, 120), titleLine1: str(h.titleLine1, d.homepage.titleLine1, 120), titleAccent: str(h.titleAccent, d.homepage.titleAccent, 120),

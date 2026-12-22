@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import Link from "next/link";
 import { verifyCertificate, verifyCertificateReference } from "@/lib/certificate-verification";
 import { selectRows } from "@/lib/supabase-data";
@@ -99,6 +100,6 @@ export default async function CertificateVerificationPage({ params }: { params: 
     </section>
     {certificate.d&&<section className={styles.statement}><span>Certificate Statement</span><p>{certificate.d}</p></section>}
     <p className={styles.notice}>The signed QR protects the issued certificate data from alteration. Revocation, withdrawal and reissue status is checked against the live LAND VIEW certificate registry. Sensitive identification numbers are masked on this public page.</p>
-    <footer><strong>LAND VIEW Architects &amp; Engineers</strong><span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span></footer>
+    <footer><strong>LAND VIEW Architects &amp; Engineers</strong><span>{officeAddress} · www.landview.com.bd</span></footer>
   </section></main>;
 }

@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import type { Metadata } from "next";
 import PublicInvoiceActions from "@/components/public-invoice-actions";
 import { verifyProjectVerification } from "@/lib/billing-verification";
@@ -181,7 +182,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
 
         <footer><a href="tel:+8801902500400">{t("Contact LAND VIEW","ল্যান্ড ভিউতে যোগাযোগ")}</a>
           <strong>LAND VIEW — Architects & Engineers</strong>
-          <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
+          <span>{officeAddress} · www.landview.com.bd</span>
         </footer>
       </article>
     </main>

@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import {masterInvoiceNumber} from "@/lib/bill-categories";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -95,7 +96,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
       <div className="vr-qr"><img src={qrUrl} width={98} height={98} alt="QR code to verify this receipt" /><small>Scan to verify</small></div>
     </div>
     <div className="vr-actions"><Link href={`/client/billing/${encodeURIComponent(project.project_code)}`}>Open Client Billing</Link><span>Use your authorized client login to view invoices and full billing history.</span></div>
-    <footer><strong>LAND VIEW — Architects & Engineers</strong><span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span></footer>
+    <footer><strong>LAND VIEW — Architects & Engineers</strong><span>{officeAddress} · www.landview.com.bd</span></footer>
   </section></main>;
 }
 

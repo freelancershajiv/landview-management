@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 import { certificateContent, certificateCompanyName } from "../lib/certificate-content";
 
@@ -136,7 +137,7 @@ export function CertificateDocument({ issued }: { issued: Certificate }) {
       <div className="lv-cert-signatory"><strong>Authorized Signatory</strong><span>{certificateCompanyName}</span></div>
     </section>
     <footer className="lv-cert-footer">
-      <div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>Feni Sadar, Feni, Bangladesh<br/>info@landview.com.bd</div>
+      <div><strong>LAND VIEW Architects &amp; Engineers</strong><br/>{officeAddress}<br/>info@landview.com.bd</div>
       <div className="lv-cert-footer-right"><strong>www.landview.com.bd</strong><br/>+88 0140 80 80 400 · +88 01902 500 400<div className="lv-cert-credit"><DeveloperCreditLink /></div></div>
     </footer>
   </article></div>;

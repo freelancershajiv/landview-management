@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { useEffect } from "react";
 
 const MAP_LINK = "https://maps.app.goo.gl/oCLmqzJFdiDbngu36";
@@ -241,7 +243,7 @@ export default function ContactMapEnhancer() {
       <div class="lv-location-copy">
         <span class="lv-location-kicker">LAND VIEW · FENI</span>
         <h3>Find us on Google Maps</h3>
-        <p>F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900, Bangladesh</p>
+        <p>${officeAddress}</p>
         <a class="lv-location-button" href="${MAP_LINK}" target="_blank" rel="noopener noreferrer">Open Location in Google Maps →</a>
       </div>`;
 

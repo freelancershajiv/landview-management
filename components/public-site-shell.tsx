@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import Link from "@/components/public-locale-link";
 import PublicLocaleProvider from "@/components/public-locale-provider";
 import type { ReactNode } from "react";
@@ -37,6 +38,7 @@ export default function PublicSiteShell({ children, content, locale = "en" }: Pr
           <div className="public-footer-office">
             <h2>{bn ? "যোগাযোগ" : "Contact"}</h2>
             <Link href="/feni">{bn ? "ফেনি অফিস" : "Feni Office"}</Link>
+            <address className="public-office-address">{officeAddress}</address>
             <a href={`mailto:${content.general.email}`}>{content.general.email}</a>
             <Link href="/contact">{bn ? "প্রকল্পের বিষয়ে যোগাযোগ" : "Project Enquiries"}</Link>
           </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { useMemo, type ReactNode } from "react";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 import { SERVICE_MASTER, masterRank } from "@/lib/service-master.mjs";
@@ -170,7 +172,7 @@ function ProposalPage({result, title, page, total, children}: {result: SheetInvo
     </header>
     <section className="lvInvoiceBody lvProposalBody">{children}</section>
     <footer className="lvInvoiceFooter lvProposalFooter">
-      <div><strong>LAND VIEW Architects &amp; Engineers</strong><span>Feni Sadar, Feni, Bangladesh</span><span>www.landview.com.bd</span></div>
+      <div><strong>LAND VIEW Architects &amp; Engineers</strong><span>{officeAddress}</span><span>www.landview.com.bd</span></div>
       <div><span>+88 01902 500 400</span><span>landviewcivil@gmail.com</span><span><DeveloperCreditLink showPrintUrl /></span></div>
     </footer>
   </article>;
@@ -272,7 +274,7 @@ const pageCss = `
 .lvProposalPage .lvWitnessBox b{color:#173e31;font-size:9pt}
 .lvProposalPage .lvSealBox{border:1px dashed #83968b;min-height:22mm;padding:2mm;text-align:center;font-size:8pt;color:#52645b}
 .lvProposalPage .lvProposalFooter{position:absolute;left:14mm;right:14mm;bottom:8mm;display:flex;justify-content:space-between;gap:5mm;border-top:.45mm solid #176044;padding-top:2mm;font-size:8pt;line-height:1.3;color:#52645b}
-.lvProposalPage .lvProposalFooter span{display:block}
+.lvProposalPage .lvProposalFooter>div{min-width:0;overflow-wrap:anywhere}.lvProposalPage .lvProposalFooter>div:first-child{flex:1}.lvProposalPage .lvProposalFooter>div:last-child{flex:0 0 auto}.lvProposalPage .lvProposalFooter span{display:block}
 .lvProposalPage .lvProposalFooter>div:last-child{text-align:right}
 .lvProposalPage .lvProposalFooter a{color:inherit}
 `;

@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { documentA4Css, documentMeta, invoiceHeaderFields } from "@/lib/document-a4";
 
 import DeveloperCreditLink from "@/components/developer-credit-link";
@@ -347,7 +349,7 @@ export default function ProjectBillingDocumentRevamp({
               </section>
 
               <footer className="lvInvoiceFooter lv-doc-footer">
-                <div><strong>LAND VIEW — Architects &amp; Engineers</strong><span>Feni Sadar, Feni, Bangladesh</span><span>www.landview.com.bd</span></div>
+                <div><strong>LAND VIEW — Architects &amp; Engineers</strong><span>{officeAddress}</span><span>www.landview.com.bd</span></div>
                 <div><span>+88 01902 500 400</span><span>landviewcivil@gmail.com</span><span><DeveloperCreditLink showPrintUrl /></span></div>
               </footer>
             </article>

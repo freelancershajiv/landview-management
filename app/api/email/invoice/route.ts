@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import { NextRequest, NextResponse } from "next/server";
 import { EmailServiceConfigurationError, sendTransactionalEmail } from "@/lib/email-service";
 import { insertRows } from "@/lib/supabase-data";
@@ -172,7 +173,7 @@ function invoiceHtml(input: {
         </div>
         <div style="padding:16px 24px;background:#111827;color:#d1d5db;font-size:12px;line-height:1.6">
           LAND VIEW — Engineers and Architects<br>
-          Feni Sadar, Feni · +88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd
+          ${officeAddress}<br/>+88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd
         </div>
       </div>
     </div>
