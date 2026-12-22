@@ -307,10 +307,16 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
         .lvProposalPage:last-child{break-after:auto;page-break-after:auto}
         .lvProposalV2 .lvProposalPage .lvProposalFooter{margin:0!important}
         .lvProposalV2 .lvInvoiceRevampPrint{display:block!important}
-        body:has([data-lv-v4-print]) .proposal-finance-billing{display:none!important}
-        [data-lv-v4-print]:has(.lvProposalV2){position:absolute!important;left:0!important;top:0!important;visibility:visible!important;z-index:100000!important}
-        [data-lv-v4-print] .lvProposalV2 .lvInvoiceRevampPrint{position:static!important;display:block!important}
-        [data-lv-v4-print] .lvProposalV2 .lvInvoiceRevampPrint *{visibility:visible!important}
+        /* The measured export host must be the only print content, in normal
+           flow. Its generic measurement CSS otherwise cancels page breaks. */
+        @page{size:210mm 297mm;margin:0}
+        html:has(> body > [data-lv-v4-print] > .lvProposalV2),body:has(> [data-lv-v4-print] > .lvProposalV2){display:block!important;width:210mm!important;max-width:210mm!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;position:static!important;background:#fff!important}
+        body:has(> [data-lv-v4-print] > .lvProposalV2)>:not([data-lv-v4-print]){display:none!important}
+        body > [data-lv-v4-print]:has(> .lvProposalV2){display:block!important;position:static!important;left:auto!important;top:auto!important;width:210mm!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important;visibility:visible!important;z-index:auto!important;box-shadow:none!important}
+        body > [data-lv-v4-print] > .lvProposalV2,body > [data-lv-v4-print] > .lvProposalV2 > .lvInvoiceRevampPrint{position:static!important;display:block!important;width:210mm!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important;visibility:visible!important;transform:none!important}
+        body > [data-lv-v4-print] > .lvProposalV2 > .lvInvoiceRevampPrint *{visibility:visible!important}
+        body > [data-lv-v4-print] > .lvProposalV2 > .lvInvoiceRevampPrint > article.lvProposalPage{display:block!important;width:210mm!important;height:296mm!important;min-height:296mm!important;max-height:296mm!important;margin:0!important;box-sizing:border-box!important;box-shadow:none!important;break-before:auto!important;page-break-before:auto!important;break-inside:avoid!important;page-break-inside:avoid!important;break-after:page!important;page-break-after:always!important}
+        body > [data-lv-v4-print] > .lvProposalV2 > .lvInvoiceRevampPrint > article.lvProposalPage:last-child{break-after:auto!important;page-break-after:auto!important}
       }
     `}</style>
     {mismatch ? <div className="lvProposalV2" role="alert">Saved proposal totals do not reconcile with the service lines. Review and save the proposal before generating a document.</div> :
