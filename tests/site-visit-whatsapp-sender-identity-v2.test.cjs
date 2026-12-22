@@ -26,5 +26,8 @@ test("shared WhatsApp publisher blocks unassigned or mismatched sender identity"
   assert.match(src, /if \(!assignedEmployeeId \|\| !requestedSenderId\)/);
   assert.match(src, /if \(assignedEmployeeId !== requestedSenderId\)/);
   assert.match(src, /Employee WhatsApp sender identity is missing|Site Visit WhatsApp sender identity is missing/);
-  assert.match(src, /sendFromEmployeeWhatsApp\(token, groupInviteCode, payload\)/);
+  assert.match(src, /sendFromEmployeeWhatsApp\(token, groupInviteCode, payload, trustedIdentity, beforeSend\)/);
+  const send=src.slice(src.indexOf("async function sendFromEmployeeWhatsApp("),src.indexOf("export async function attemptQueuedGroupDelivery("));
+  assert.match(send,/if\(beforeSend\)\{/);
+  assert.ok(send.indexOf("await beforeSend()")<send.indexOf('method: "POST"'),"Revalidate sending authorization before posting");
 });
