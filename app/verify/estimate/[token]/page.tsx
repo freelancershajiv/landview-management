@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { verifyEstimateVerification } from "@/lib/estimate-verification";
@@ -120,7 +121,7 @@ export default async function VerifyEstimatePage({ params }: { params: Promise<{
 
         <footer>
           <strong>LAND VIEW — Engineers and Architects</strong>
-          <span>Feni Sadar, Feni, Bangladesh · www.landview.com.bd</span>
+          <span>{officeAddress} · www.landview.com.bd</span>
         </footer>
       </section>
     </main>

@@ -57,8 +57,8 @@ const CONFIG = {
     TITLE: "LAND VIEW",
     SUBTITLE: "BUILDING DESIGN & ARCHITECTURE",
     BILL_LABEL: "ENGINEERING BILL",
-    ADDRESS_LINE_1: "F.Rahman AC Market (2nd Floor)",
-    ADDRESS_LINE_2: "S.S.K Road, Feni Sadar, Feni-3900, Bangladesh",
+    ADDRESS_LINE_1: "LAND VIEW, 2nd Floor of F.Rahman AC Market",
+    ADDRESS_LINE_2: "SSK Road, Feni Sadar, Feni-3900, Bangladesh",
     EMAIL: "landviewcivil@gmail.com",
     PHONE_1: "(Engr. Rony): +88 0140 8080 400",
     PHONE_2: "(Arch. Shajiv): +88 01902 500 400"

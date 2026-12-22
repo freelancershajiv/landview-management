@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/public-locale-link";
-import { business, jsonLd, siteUrl } from "@/lib/site-info";
+import { business, jsonLd, siteUrl, officeAddress } from "@/lib/site-info";
 
 export const metadata: Metadata = {
   title: { absolute: "Architectural Design & Structural Engineering in Feni | LAND VIEW" },
@@ -71,7 +71,7 @@ export default function FeniOfficePage() {
       <h2>LAND VIEW office information</h2>
       <p>Use the published contact details below when discussing a new project, an existing LAND VIEW project or a required consultancy service.</p>
       <div className="feni-facts">
-        <div className="feni-fact"><small>OFFICE ADDRESS</small><strong>F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900, Bangladesh</strong></div>
+        <div className="feni-fact"><small>OFFICE ADDRESS</small><strong>{officeAddress}</strong></div>
         <div className="feni-fact"><small>ENGINEERING</small><a href={`tel:${business.telephone}`}>+88 0140 8080 400</a></div>
         <div className="feni-fact"><small>ARCHITECTURE</small><a href={`tel:${business.architecturePhone}`}>+88 01902 500 400</a></div>
       </div>
@@ -98,7 +98,7 @@ export default function FeniOfficePage() {
     <section className="feni-section"><div className="feni-wrap">
       <h2>Frequently asked questions from Feni clients</h2>
       <div className="feni-questions">
-        <details><summary>Where is the LAND VIEW office in Feni?</summary><p>Our office is at F. Rahman AC Market (2nd Floor), S.S.K Road, Feni Sadar, Feni-3900, Bangladesh. You can use the map link above for directions.</p></details>
+        <details><summary>Where is the LAND VIEW office in Feni?</summary><p>Our office is at {officeAddress}. You can use the map link above for directions.</p></details>
         <details><summary>Can LAND VIEW coordinate architectural and structural design together?</summary><p>Yes. We provide coordinated architectural planning and structural engineering consultancy. The specific drawings and calculations are agreed for each project.</p></details>
         <details><summary>Do you help with soil testing and building plan approval in Feni?</summary><p>LAND VIEW offers soil investigation coordination and building plan approval drawing and documentation support. Requirements and approvals depend on the responsible authority and the agreed scope.</p></details>
         <details><summary>Can I see work completed or under way in Feni?</summary><p>Visit our published projects and case studies for examples with location, building category, consultancy scope and project stage where available.</p></details>

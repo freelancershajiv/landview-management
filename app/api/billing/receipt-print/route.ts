@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import { documentA4 } from "@/lib/document-a4";
 import { DEVELOPER_CREDIT_HTML } from "@/lib/developer-credit";
 import { NextRequest, NextResponse } from "next/server";
@@ -137,7 +138,7 @@ export async function GET(request: NextRequest) {
         </section>
         ${allocationSection}
         ${payment.notes ? `<section class="note"><strong>Payment notes</strong><p>${safe(payment.notes)}</p></section>` : ""}
-        <footer class="bottom"><div><strong>LAND VIEW — Architects &amp; Engineers</strong><p>Feni Sadar, Feni, Bangladesh</p><p>www.landview.com.bd · +88 01902 500 400</p><p>${DEVELOPER_CREDIT_HTML}</p></div>
+        <footer class="bottom"><div><strong>LAND VIEW — Architects &amp; Engineers</strong><p>${officeAddress}</p><p>www.landview.com.bd · +88 01902 500 400</p><p>${DEVELOPER_CREDIT_HTML}</p></div>
           <div class="qr"><img src="${safe(qrSrc)}" alt="Receipt verification QR code"/><a href="${safe(path)}">Scan to verify</a></div></footer>
         <p class="legal">This receipt confirms the amount received for the identified project. Service allocations reflect the current invoice ledger; subsequent reallocation does not change the original payment amount.</p>
       </main>

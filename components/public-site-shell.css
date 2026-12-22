@@ -63,3 +63,5 @@
 @media print {
   .public-site-shell > .public-header, .public-site-footer, .public-skip { display: none !important; }
 }
+
+.public-office-address { font-style: normal; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; margin: 2px 0 6px; color: var(--public-site-soft); }

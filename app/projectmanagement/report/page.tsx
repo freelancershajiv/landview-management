@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { documentA4 } from "@/lib/document-a4";
 
 import DeveloperCreditLink from "@/components/developer-credit-link";
@@ -171,8 +173,7 @@ export default function ProjectFinanceReportPage(){
               <div><strong>LAND <span>VIEW</span></strong><small>ENGINEERS AND ARCHITECTS</small></div>
             </div>
             <div className="print-contact">
-              <strong>F. Rahman AC Market (2nd Floor)</strong><br />
-              SSK Road, Feni Sadar, Feni<br />
+              <span style={{ overflowWrap: "anywhere" }}>{officeAddress}</span><br />
               +88 0140 80 80 400 · +88 01902 500 400
             </div>
             <div className="print-title">

@@ -7,7 +7,8 @@ test("project-wide print uses a single authenticated snapshot, all nonempty cate
 const ts=require("typescript"),vm=require("node:vm");
 function moduleFor(file,deps={}){const exports={};vm.runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in deps))throw Error(id);return deps[id]},Buffer});return exports;}
 const categories=moduleFor("lib/bill-categories.ts");
-const core=moduleFor("lib/document-a4.ts",{"@/lib/developer-credit":{DEVELOPER_CREDIT_HTML:"LAND VIEW"}});
+const identity=moduleFor("lib/site-info.ts");
+const core=moduleFor("lib/document-a4.ts",{"@/lib/site-info":identity,"@/lib/developer-credit":{DEVELOPER_CREDIT_HTML:"LAND VIEW"}});
 const labels=["Invoice ID","Issue Date","Owner Name","File ID","Contact No","Project Type","Referred By","Floor/Story","Referral Contact No","Land Area","Address","Status"];
 const getLabels=html=>Array.from(html.matchAll(/<section class="lv-doc-meta">([\s\S]*?)<\/section>/g),m=>Array.from(m[1].matchAll(/<span>(.*?)<\/span>/g),v=>v[1]));
 test("read-only project metadata populates exactly six pairs for individual and category invoices",async()=>{
@@ -158,4 +159,24 @@ test("Bulk receipt packet uses validated canonical documents and refuses cross-p
  const result=await run([id1,id2]);assert.match(result,new RegExp(id1));assert.match(result,new RegExp(id2));assert.match(result,/INV-LV-123-ENG/);assert.equal(calls,2);
  assert.equal(await run([id1,id1]),409);assert.equal(calls,2);
  other=true;assert.equal(await run([id1]),404);
+});
+
+
+test("official Feni address is identical across website, structured data and A4 documents",()=>{
+ const expected="LAND VIEW, 2nd Floor of F.Rahman AC Market, SSK Road, Feni Sadar, Feni-3900, Bangladesh";
+ assert.equal(identity.officeAddress,expected);
+ assert.equal(identity.businessSchema.address.streetAddress,"2nd Floor of F.Rahman AC Market, SSK Road");
+ assert.equal(identity.businessSchema.address.postalCode,"3900");
+ const {normalizeWebsiteContent,defaultWebsiteContent}=moduleFor("lib/website-content.ts",{"./site-info":identity});
+ assert.equal(defaultWebsiteContent.general.officeAddress,expected);
+ const stored=normalizeWebsiteContent({general:{officeAddress:"Old address",email:"custom@example.test"}});
+ assert.equal(stored.general.officeAddress,expected);
+ assert.equal(stored.general.email,"custom@example.test");
+ const {officeLocations}=moduleFor("lib/office-locations.ts",{"@/lib/site-info":identity});
+ assert.equal(officeLocations.find(o=>o.id==="feni-office").address,expected);
+ assert.match(officeLocations.find(o=>o.id==="dhaka-office").address,/Dhaka-1000/);
+ assert.match(officeLocations.find(o=>o.id==="chattagram-office").address,/Chattogram/);
+ const html=core.documentPage({title:"Invoice",subtitle:"Test",ref:"DEMO",page:"1",bodyHtml:"",fields:[["Project address","Sample project location"]]});
+ assert.ok(html.includes(expected));
+ assert.ok(html.includes("Sample project location"));
 });

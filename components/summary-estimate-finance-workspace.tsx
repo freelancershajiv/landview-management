@@ -1,5 +1,7 @@
 "use client";
 
+import { officeAddress } from "@/lib/site-info";
+
 import { documentA4Variables } from "@/lib/document-a4";
 import DeveloperCreditLink from "@/components/developer-credit-link";
 
@@ -384,7 +386,7 @@ export default function SummaryEstimateFinanceWorkspace() {
           <aside className={styles.sheetSummary}><h3>SUMMARY ESTIMATE</h3><div><span>Base Construction (BDT)</span><strong>{amount(totals.baseCost)}</strong></div><div><span>Allowances (BDT)</span><strong>{amount(totals.allowanceTotal)}</strong></div><div><span>Contingency (BDT)</span><strong>{amount(totals.contingency)}</strong></div><div className={styles.sheetGrandDue}><span>Grand Total (BDT)</span><strong>{amount(totals.grand)}</strong></div></aside>
         </section>
 
-        <footer className={styles.sheetFooter}><strong>LAND VIEW</strong><span>Estimated Project Cost (BDT): {amount(totals.grand)} · Feni Sadar, Feni · +88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd<small style={{display:"block",fontSize:"6pt"}}><DeveloperCreditLink showPrintUrl /></small></span></footer>
+        <footer className={styles.sheetFooter}><strong>LAND VIEW</strong><span>Estimated Project Cost (BDT): {amount(totals.grand)} · <small style={{ display: "block", whiteSpace: "normal", lineHeight: 1.2 }}>{officeAddress}</small>+88 01902 500 400 · landviewcivil@gmail.com · www.landview.com.bd<small style={{display:"block",fontSize:"6pt"}}><DeveloperCreditLink showPrintUrl /></small></span></footer>
       </article>
     </section>
   </div>;

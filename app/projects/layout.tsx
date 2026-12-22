@@ -1,3 +1,4 @@
+import { business } from "@/lib/site-info";
 import PublicSectionLayout from "@/components/public-section-layout";
 import type { Metadata } from "next";
 import "./portfolio.css";
@@ -40,12 +41,7 @@ const portfolioSchema = {
   about: {
     "@type": "ProfessionalService",
     name: "LAND VIEW Engineers & Architects",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: "Feni",
-      addressRegion: "Chattogram",
-      addressCountry: "BD",
-    },
+    address: business.address,
   },
 };
 

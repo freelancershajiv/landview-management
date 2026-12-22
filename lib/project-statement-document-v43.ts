@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import { documentA4 } from "@/lib/document-a4";
 import { DEVELOPER_CREDIT_HTML } from "@/lib/developer-credit";
 import type { ProjectStatementV43 } from "@/lib/project-statement-v43";
@@ -136,7 +137,7 @@ export function renderProjectStatementV43(data: ProjectStatementV43, autoPrint =
       <p>${esc(page.subtitle)} · File ${esc(p.code)}</p></div>
     <div class="doc-content">${page.body}</div>
     <footer class="doc-footer"><div><strong>LAND VIEW — Architects &amp; Engineers</strong>
-      <span>Feni Sadar, Feni, Bangladesh · landview.com.bd</span>
+      <span>${officeAddress} · landview.com.bd</span>
       <span>Current data captured: ${esc(data.generatedAt.slice(0,19).replace("T"," "))} UTC</span>
       <span>${DEVELOPER_CREDIT_HTML}</span></div>
       <div>Page ${index+1} / ${screens.length}<small>Private client statement</small></div></footer>

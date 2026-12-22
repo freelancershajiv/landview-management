@@ -1,4 +1,6 @@
 "use client";
+
+import { officeAddress } from "@/lib/site-info";
 import {useState,useEffect} from "react";
 import {refreshBrowserSession} from "@/lib/staff-session-client";
 type Row=Record<string,any>;
@@ -24,6 +26,7 @@ export default function Directory({onSave,initialType="project"}:{onSave:()=>voi
  const rows=data[type]||[],row=type==="content"?rows[0]:rows.find(r=>r.id===id);
  const creating=id==="new"&&["project","testimonial"].includes(type);
  const settings=type==="content"&&row?.content?JSON.parse(row.content):{};
+ if(type==="content"&&row?.content)settings.general={...settings.general,officeAddress};
  async function save(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return;
   const f=new FormData(e.currentTarget),fields:Row={};
@@ -33,6 +36,7 @@ export default function Directory({onSave,initialType="project"}:{onSave:()=>voi
     const [section,k]=key.split(".");
     if(typeof content[section]?.[k]==="string")content[section][k]=v;
    }
+   content.general={...content.general,officeAddress};
    fields.content=JSON.stringify(content);
   }else for(const k of columns[type]){
    const v=check.has(k)?f.has(k):String(f.get(k)||"").trim();
@@ -54,7 +58,7 @@ export default function Directory({onSave,initialType="project"}:{onSave:()=>voi
  {type==="lead"&&row&&<article><p>{[row.name,row.phone,row.email].filter(Boolean).join(" · ")}</p><p>{[row.project_location,row.project_type,row.proposed_floors,row.services].filter(Boolean).join(" · ")}</p><p>{row.message}</p></article>}
  {(row||creating)&&<form key={type+id+row?.updated_at} onSubmit={save}><fieldset disabled={busy} className="lvb-cols">
  {creating&&type==="project"&&<label>File ID<input required name="code" placeholder="LV-000" pattern="LV-[0-9]{3,10}"/></label>}
- {type==="content"?["general","homepage","footer","social"].flatMap(section=>Object.keys(settings[section]||{}).filter(k=>typeof settings[section][k]==="string").map(k=><label key={section+k}>{label(k)}<textarea rows={2} name={section+"."+k} defaultValue={settings[section][k]}/></label>)):columns[type].map(k=><label key={k}>{check.has(k)?<><input name={k} defaultChecked={!!row?.[k]} type="checkbox"/>{label(k)}</>:<>{label(k)}{["public_description","public_bio","admin_notes","quote"].includes(k)?<textarea rows={4} name={k} defaultValue={row?.[k]||""}/>:<input name={k} defaultValue={row?.[k]||""} required={["project_name","client_name_snapshot","name","client_name"].includes(k)}/>}</>}</label>)}
+ {type==="content"?["general","homepage","footer","social"].flatMap(section=>Object.keys(settings[section]||{}).filter(k=>typeof settings[section][k]==="string").map(k=><label key={section+k}>{label(k)}<textarea rows={2} name={section+"."+k} defaultValue={settings[section][k]} readOnly={section==="general"&&k==="officeAddress"}/></label>)):columns[type].map(k=><label key={k}>{check.has(k)?<><input name={k} defaultChecked={!!row?.[k]} type="checkbox"/>{label(k)}</>:<>{label(k)}{["public_description","public_bio","admin_notes","quote"].includes(k)?<textarea rows={4} name={k} defaultValue={row?.[k]||""}/>:<input name={k} defaultValue={row?.[k]||""} required={["project_name","client_name_snapshot","name","client_name"].includes(k)}/>}</>}</label>)}
  </fieldset><button className="lvb-main" disabled={busy} type="submit">Save {type}</button></form>}
  {busy&&<p role="status">Loading…</p>}</section>;
 }

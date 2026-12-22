@@ -1,4 +1,4 @@
-import { business } from "@/lib/site-info";
+import { business, officeAddress } from "@/lib/site-info";
 
 export type OfficeLocation = {
   id: string;
@@ -17,7 +17,7 @@ export const officeLocations: OfficeLocation[] = [
     id: "feni-office",
     name: "LAND VIEW Engineers & Architects",
     shortName: "Feni Office",
-    address: `${business.address.streetAddress}, ${business.address.addressLocality}, ${business.address.addressRegion}-${business.address.postalCode}, Bangladesh`,
+    address: officeAddress,
     latitude: 23.00878,
     longitude: 91.39322,
     mapUrl: business.mapUrl,

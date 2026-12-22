@@ -1,3 +1,4 @@
+import { officeAddress } from "@/lib/site-info";
 import { DEVELOPER_CREDIT_HTML } from "@/lib/developer-credit";
 import type { FinancialReportV44, AgeBandV44 } from "@/lib/billing-reports-v44";
 
@@ -46,7 +47,7 @@ export function documentHtml(data:FinancialReportV44,autoprint:boolean,archive=f
  });
  if(sheets.length>100)throw new Error("Billing report exceeds the 100-page print safeguard.");
  const pages=sheets.map((item,i)=>`<section class="page" data-v44-page="${i+1}">
-  <header><div><strong>LAND <b>VIEW</b></strong><small>Architects &amp; Engineers · Feni, Bangladesh</small></div><span>BILLING REPORT · 4.4</span></header>
+  <header><div><strong>LAND <b>VIEW</b></strong><small>Architects &amp; Engineers</small><small>${esc(officeAddress)}</small></div><span>BILLING REPORT · 4.4</span></header>
   <div class="intro"><small>${esc(data.ageReferenceDate)} · ${archive?'ARCHIVE SNAPSHOT · NOT FOR OFFICIAL ISSUANCE':'CURRENT FINANCIAL SNAPSHOT'}</small><h1>${esc(item.heading)}</h1><p>${esc(item.hint)}</p></div>
   <div class="content">${item.body}</div>
   <footer><div>LAND VIEW · Private finance report<span>Generated: ${esc(data.snapshotAt.slice(0,19))} UTC</span><span>${DEVELOPER_CREDIT_HTML}</span></div><div>Page ${i+1} / ${sheets.length}</div></footer>

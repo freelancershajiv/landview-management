@@ -8,13 +8,16 @@ export const business = {
   mapUrl: "https://maps.app.goo.gl/oCLmqzJFdiDbngu36",
   address: {
     "@type": "PostalAddress",
-    streetAddress: "F. Rahman AC Market (2nd Floor), S.S.K Road",
+    streetAddress: "2nd Floor of F.Rahman AC Market, SSK Road",
     addressLocality: "Feni Sadar",
     addressRegion: "Feni",
     postalCode: "3900",
     addressCountry: "BD",
   },
 };
+
+/** The approved Feni office mailing address — shared by the website and all documents. */
+export const officeAddress = `LAND VIEW, ${business.address.streetAddress}, ${business.address.addressLocality}, ${business.address.addressRegion}-${business.address.postalCode}, Bangladesh`;
 
 export const businessSchema = {
   "@context": "https://schema.org",
