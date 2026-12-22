@@ -241,3 +241,84 @@ test("client retry stays queued in the dashboard; ambiguous results never retry"
    assert.equal((await siteVisitQueue(d1,{action:"claim"})).idle,true);
  }finally{db.close();}
 });
+
+function schedulingFixture(){
+ const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(":memory:");
+ // Schema-only fixture captured from the deployed D1 management database.
+ db.exec(`CREATE TABLE "tasks" ("id" TEXT NOT NULL, "task_code" TEXT NOT NULL, "project_id" TEXT, "task_title" TEXT NOT NULL, "description" TEXT, "assigned_employee_id" TEXT, "priority" TEXT, "status" TEXT, "start_date" TEXT, "due_date" TEXT, "completed_at" TEXT, "source_created_at" TEXT, "source_created_by" TEXT, "progress" TEXT, "project_name_snapshot" TEXT, "source_updated_at" TEXT, "created_at" TEXT NOT NULL, "updated_at" TEXT NOT NULL, "automation_generated" INTEGER NOT NULL, "automation_source" TEXT, "automation_key" TEXT, "lifecycle_stage" TEXT, "task_type" TEXT, "is_required" INTEGER NOT NULL, "dependency_task_code" TEXT, "blocker_reason" TEXT, "source_service" TEXT, "sort_order" INTEGER, "client_visible" INTEGER NOT NULL, "work_notes" TEXT, "assigned_by" TEXT, "assigned_at" TEXT, PRIMARY KEY (id), UNIQUE (task_code));
+CREATE TABLE "site_visits" ("id" TEXT NOT NULL, "visit_code" TEXT NOT NULL, "project_id" TEXT NOT NULL, "employee_id" TEXT, "visit_date" TEXT NOT NULL, "purpose" TEXT, "notes" TEXT, "created_by" TEXT, "created_at" TEXT NOT NULL, "updated_at" TEXT NOT NULL, "visited_by" TEXT, "visit_purpose" TEXT, "observations" TEXT, "action_required" TEXT, "status" TEXT, "source_created_at" TEXT, "visit_photo_path" TEXT, "problem_photo_path" TEXT, "location_latitude" REAL, "location_longitude" REAL, "location_accuracy_m" REAL, "location_captured_at" TEXT, "location_verification_status" TEXT, "location_distance_m" REAL, "location_source" TEXT, "visit_photo_drive_file_id" TEXT, "visit_photo_drive_url" TEXT, "problem_photo_drive_file_id" TEXT, "problem_photo_drive_url" TEXT, "whatsapp_publish_status" TEXT, "whatsapp_publish_reason" TEXT, "whatsapp_message_id" TEXT, "whatsapp_media_count" INTEGER NOT NULL, "whatsapp_last_attempt_at" TEXT, "whatsapp_sent_at" TEXT, "whatsapp_attempt_count" INTEGER NOT NULL, "media_items" TEXT NOT NULL, "whatsapp_queue_requested_at" TEXT, "whatsapp_next_attempt_at" TEXT, "whatsapp_lease_token" TEXT, "whatsapp_lease_expires_at" TEXT, "whatsapp_client_queue_error" TEXT, PRIMARY KEY (id), UNIQUE (visit_code));
+
+ CREATE TABLE employees(id TEXT PRIMARY KEY,employee_code TEXT,name TEXT,designation TEXT,status TEXT);
+ INSERT INTO employees VALUES('e1','EMP-0004','Engineer 1','Engineer','Active'),('e2','EMP-0005','Engineer 2','Engineer','Active'),('off','EMP-0006','Former','Engineer','Inactive');
+ CREATE TABLE projects(id TEXT PRIMARY KEY,project_code TEXT,project_name TEXT,client_name_snapshot TEXT,location TEXT,supervision_stage_status TEXT);
+ INSERT INTO projects VALUES('p1','LV-001','Project 1','Owner','Feni','In Progress'),('p2','LV-002','Project 2','Owner','Feni','Completed');
+ `);
+ const d1={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)})}}}}};
+ const visit=(code,employee,project,date,source="device_gps",verification="VERIFIED")=>db.prepare("INSERT INTO site_visits(id,visit_code,project_id,employee_id,visit_date,created_at,updated_at,location_source,location_verification_status,whatsapp_media_count,whatsapp_attempt_count,media_items) VALUES(?,?,?,?,?,?,?,?,?,0,0,'[]')").run(code,code,project,employee,date,new Date().toISOString(),new Date().toISOString(),source,verification);
+ return {db,d1,visit};
+}
+test("schedule commands are scoped to active employees and prevent concurrent duplicate assignments",async()=>{
+ const {siteVisitSchedule,dhakaScheduleDate,validScheduleDate}=await import("../cloudflare/production/site-visit-schedule.mjs");
+ const {db,d1}=schedulingFixture();
+ const admin={role:"admin",user_key:"admin-key"},manager={role:"manager"},employee={role:"employee",employee_code:"EMP-0004"};
+ const date=dhakaScheduleDate(),future=dhakaScheduleDate(1);
+ const create={operation:"create",employeeId:"e1",projectId:"p1",visitDate:date,priority:"High",instructions:"Inspect foundations"};
+ try{
+   assert.equal(validScheduleDate("2026-02-30"),false);
+   assert.equal(dhakaScheduleDate(0,Date.parse("2026-12-22T18:01:00Z")),"2026-12-23");
+   assert.equal((await siteVisitSchedule(d1,create,employee)).status,403);
+   assert.equal((await siteVisitSchedule(d1,create,manager)).status,403);
+   assert.equal((await siteVisitSchedule(d1,{...create,employeeId:"off"},admin)).status,409);
+   assert.equal((await siteVisitSchedule(d1,{...create,projectId:"p2"},admin)).status,409);
+   assert.equal((await siteVisitSchedule(d1,{...create,visitDate:dhakaScheduleDate(-1)},admin)).status,400);
+   const attempts=await Promise.all([siteVisitSchedule(d1,create,admin),siteVisitSchedule(d1,create,admin)]);
+   assert.equal(attempts.filter(x=>x.ok).length,1);
+   assert.equal(attempts.filter(x=>x.status===409).length,1);
+   const code=attempts.find(x=>x.ok).data.task_code;
+   assert.equal((await siteVisitSchedule(d1,{...create,employeeId:"e2"},admin)).ok,true);
+   assert.equal((await siteVisitSchedule(d1,{...create,visitDate:future},admin)).ok,true);
+   const mine=await siteVisitSchedule(d1,{operation:"read",open:true},employee);
+   assert.equal(mine.data.assignments.length,2);
+   assert.deepEqual(mine.data.employees,[]);assert.deepEqual(mine.data.projects,[]);
+   assert.ok(mine.data.assignments.every(x=>x.Employee_ID==="EMP-0004"));
+   const view=await siteVisitSchedule(d1,{operation:"read",date},manager);
+   assert.equal(view.data.assignments.length,2);
+   assert.equal(view.data.employees.length,2);
+   assert.equal(view.data.projects.length,1);
+   assert.equal((await siteVisitSchedule(d1,{operation:"cancel",taskCode:code},employee)).status,403);
+   assert.equal((await siteVisitSchedule(d1,{operation:"cancel",taskCode:code},admin)).ok,true);
+   assert.equal((await siteVisitSchedule(d1,{operation:"cancel",taskCode:code},admin)).status,409);
+   assert.equal((await siteVisitSchedule(d1,create,admin)).ok,true);
+ }finally{db.close();}
+});
+test("only new GPS-verified visits complete the unique matching same-day schedule",async()=>{
+ const {siteVisitSchedule,dhakaScheduleDate}=await import("../cloudflare/production/site-visit-schedule.mjs");
+ const {db,d1,visit}=schedulingFixture();
+ const admin={role:"admin",user_key:"a"},date=dhakaScheduleDate(),future=dhakaScheduleDate(1);
+ const create={operation:"create",employeeId:"e1",projectId:"p1",visitDate:date};
+ try{
+   const schedule=await siteVisitSchedule(d1,create,admin);
+   const code=schedule.data.task_code;
+   const status=()=>db.prepare("SELECT status,work_notes FROM tasks WHERE task_code=?").get(code);
+   visit("historical","e1","p1",date);
+   db.exec(fs.readFileSync("cloudflare/production/site-visit-schedule.sql","utf8"));
+   db.exec(fs.readFileSync("cloudflare/production/site-visit-schedule.sql","utf8")); // idempotent migration
+   db.exec(fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8"));
+   assert.equal(status().status,"Pending");
+   visit("admin-manual","e1","p1",date,"admin_manual");
+   visit("other-employee","e2","p1",date);
+   visit("wrong-date","e1","p1",future);
+   visit("not-verified","e1","p1",date,"device_gps","UNVERIFIED");
+   assert.equal(status().status,"Pending");
+   db.prepare("INSERT INTO site_visits(id,visit_code,project_id,employee_id,visit_date,created_at,updated_at,location_source,location_verification_status,whatsapp_media_count,whatsapp_attempt_count,media_items,whatsapp_publish_status,whatsapp_publish_reason) VALUES(?,?,?,?,?,?,?,'device_gps','VERIFIED',0,0,'[]','queued','D1 delivery queue v1')").run("verified","verified","p1","e1",date,new Date().toISOString(),new Date().toISOString());
+   assert.equal(db.prepare("SELECT count(*) n FROM site_visit_delivery_jobs WHERE visit_code='verified'").get().n,2);
+   assert.equal(status().status,"Completed");
+   assert.match(status().work_notes,/Verified Site Visit: verified/);
+   assert.equal((await siteVisitSchedule(d1,{operation:"cancel",taskCode:code},admin)).status,409);
+   const another=await siteVisitSchedule(d1,create,admin);
+   assert.equal(another.ok,true);
+   db.prepare("INSERT INTO tasks(id,task_code,project_id,task_title,assigned_employee_id,status,due_date,created_at,updated_at,automation_generated,is_required,client_visible,task_type) VALUES('legacy-duplicate','legacy-duplicate','p1','Site Visit','e1','Pending',?,?,?,0,1,0,'Site Visit')").run(date,new Date().toISOString(),new Date().toISOString());
+   visit("ambiguous","e1","p1",date);
+   assert.equal(db.prepare("SELECT count(*) n FROM tasks WHERE status='Pending'").get().n,2);
+ }finally{db.close();}
+});

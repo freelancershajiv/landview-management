@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Row = Record<string, any>;
 
@@ -11,6 +11,7 @@ type AssignmentData = {
   assignments: Row[];
   employees: Row[];
   projects: Row[];
+  truncated?: boolean;
 };
 
 function text(value: unknown, fallback = "—") {
@@ -79,27 +80,30 @@ export default function SiteVisitAssignmentsAdmin({canAssign=false}:{canAssign?:
   const [projectId, setProjectId] = useState("");
   const [priority, setPriority] = useState("Normal");
   const [instructions, setInstructions] = useState("");
+  const loadId=useRef(0);
 
   async function load(date = visitDate, silent = false) {
+    const requestId=++loadId.current;
     if (!silent) setLoading(true);
     setError("");
     try {
       const next = await getAssignments(date);
+      if(requestId!==loadId.current)return;
       setData(next);
-      setEmployeeId((current) => current || String(next?.employees?.[0]?.id || ""));
-      setProjectId((current) => current || String(next?.projects?.[0]?.id || ""));
+      setEmployeeId(current=>next?.employees?.some((row:Row)=>row.id===current)?current:"");
+      setProjectId(current=>next?.projects?.some((row:Row)=>row.id===current)?current:"");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load Site Visit assignments.");
+      if(requestId===loadId.current)setError(e instanceof Error ? e.message : "Could not load Site Visit assignments.");
     } finally {
-      if (!silent) setLoading(false);
+      if(requestId===loadId.current)setLoading(false);
     }
   }
 
-  useEffect(() => { void load(visitDate); }, [visitDate]);
+  useEffect(() => { void load(visitDate);return ()=>{++loadId.current;}; }, [visitDate]);
 
   async function assign(e: React.FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || !canAssign || visitDate<(data?.today||localDhakaDate(0))) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -154,7 +158,7 @@ export default function SiteVisitAssignmentsAdmin({canAssign=false}:{canAssign?:
 
     <div className="svsched-head">
       <div><div className="svsched-kicker">Visit planning</div><h2>Site Visit Schedule</h2><p>{canAssign?"Assign visits here. Notify staff separately.":"Choose a date to view scheduled visits."}</p></div>
-      <label className="svsched-date-control"><span>Visit Date</span><input type="date" min={localDhakaDate(0)} value={visitDate} onChange={(e) => { setNotice(""); setVisitDate(e.target.value || localDhakaDate(1)); }} /><div className="svsched-date-label">{dateLabel(visitDate)}</div></label>
+      <label className="svsched-date-control"><span>Visit Date</span><input type="date" disabled={saving||!!busy} value={visitDate} onChange={(e) => { setNotice(""); setVisitDate(e.target.value || localDhakaDate(1)); }} /><div className="svsched-date-label">{dateLabel(visitDate)}</div></label>
     </div>
 
     <div className="svsched-stats">
@@ -166,7 +170,8 @@ export default function SiteVisitAssignmentsAdmin({canAssign=false}:{canAssign?:
     {error && <div className="svsched-msg bad">{error}</div>}
     {notice && <div className="svsched-msg good">{notice}</div>}
 
-    {canAssign&&<form className="svsched-form" onSubmit={assign}>
+    {data?.truncated&&<div className="svsched-msg bad">Showing the first 500 assignments for this date.</div>}
+    {canAssign&&visitDate>=(data?.today||localDhakaDate(0))&&<form className="svsched-form" onSubmit={assign}>
       <label className="svsched-field"><span>Employee</span><select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required disabled={loading || saving}><option value="">Select employee</option>{(data?.employees || []).map((row) => <option key={row.id} value={row.id}>{text(row.Employee_ID, "")} · {text(row.Employee_Name, "")}{row.Designation ? ` · ${row.Designation}` : ""}</option>)}</select></label>
       <label className="svsched-field"><span>Project</span><select value={projectId} onChange={(e) => setProjectId(e.target.value)} required disabled={loading || saving}><option value="">Select supervision project</option>{(data?.projects || []).map((row) => <option key={row.id} value={row.id}>{text(row.Project_ID, "")} · {text(row.Project_Name, "Project name not set")} · Owner: {text(row.Owner_Name, "Owner not set")}</option>)}</select></label>
       <label className="svsched-field"><span>Priority</span><select value={priority} onChange={(e) => setPriority(e.target.value)} disabled={saving}>{["Normal", "High", "Urgent", "Low"].map((item) => <option key={item}>{item}</option>)}</select></label>

@@ -289,6 +289,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
       } else {
         setNotice(`${saved} WhatsApp was not sent.${whatsAppReason ? ` ${whatsAppReason}` : ""}`);
       }
+      window.dispatchEvent(new Event("landview:site-visit-created"));
       setSiteNotes("");
       setVisitPhoto([]);
       setProblemPhoto([]);
