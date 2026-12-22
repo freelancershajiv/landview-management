@@ -236,11 +236,11 @@ const pageCss = `
 .lvProposalPage .lvProposalNote{padding:3mm 4mm;background:#eef5f0;border-left:1mm solid #176044;margin:3mm 0;font-size:9pt;white-space:pre-wrap}
 .lvProposalPage .lvAgreementHeading{font-size:21pt;line-height:1.15;margin:0 0 2.5mm;color:#173e31}
 .lvProposalPage .lvAgreementIntro{font-size:10pt;line-height:1.45;margin:0 0 4mm;color:#43554c}
-.lvProposalPage .lvProposalClause{display:grid;grid-template-columns:10mm minmax(0,1fr);gap:2mm;padding:2.3mm 0;border-bottom:1px solid #dce5df;break-inside:avoid;font-size:9.7pt;line-height:1.32}
+.lvProposalPage .lvProposalClause{display:grid;grid-template-columns:11mm minmax(0,1fr);gap:3mm;padding:4mm 0;border-bottom:1px solid #dce5df;break-inside:avoid;font-size:11pt;line-height:1.45}
 .lvProposalPage .lvProposalClause:last-child{border-bottom:0}
-.lvProposalPage .lvClauseNo{font-size:10pt;font-weight:700;color:#176044;text-align:center;background:#eef5f0;align-self:start;padding:1.1mm .5mm}
-.lvProposalPage .lvProposalClause b{display:block;color:#173e31;font-size:10.3pt;margin-bottom:.6mm}
-.lvProposalPage .lvAcceptanceSummary{display:grid;grid-template-columns:minmax(0,1fr) 58mm;border:1px solid #d4e1d9;margin:0 0 4mm;break-inside:avoid}
+.lvProposalPage .lvClauseNo{font-size:11pt;font-weight:700;color:#176044;text-align:center;background:#eef5f0;align-self:start;padding:1.1mm .5mm}
+.lvProposalPage .lvProposalClause b{display:block;color:#173e31;font-size:11.5pt;margin-bottom:1mm}
+.lvProposalPage .lvAcceptanceSummary{display:grid;grid-template-columns:minmax(0,1fr) 58mm;border:1px solid #d4e1d9;margin:0 0 3mm;break-inside:avoid}
 .lvProposalPage .lvAcceptanceSummary>div:first-child{padding:3mm 4mm}
 .lvProposalPage .lvAcceptanceSummary span{display:block;font-size:8.5pt;color:#52645b}
 .lvProposalPage .lvAcceptanceSummary strong{display:block;font-size:10pt;color:#173e31;overflow-wrap:anywhere}
@@ -281,7 +281,7 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
   const result = useMemo(() => toFinanceInvoice(bundle, bundle.proposal.Proposal_ID || ""), [bundle]);
   const proposal = bundle.proposal;
   const categories = result.invoices;
-  const totalPages = categories.length + 3;
+  const totalPages = categories.length + 4;
   const validity = proposal.Valid_Until ? "Until " + dateText(proposal.Valid_Until) : (Number(proposal.Validity_Days) || 30) + " days from issue";
   const archived = Boolean(proposal.Converted_Project_ID) || /accepted|converted|rejected|cancelled|canceled|expired/i.test(proposal.Status || "");
   const details = [
@@ -344,22 +344,27 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
           <div className="lvProposalDetails"><div><span>Client</span><strong>{result.client.name || "—"}</strong></div><div><span>Project</span><strong>{proposal.Project_Title || result.client.type || "—"}</strong></div></div>
           <CategoryProposal category={category}/>
         </ProposalPage>)}
-        <ProposalPage result={result} title="Conditions of Engagement" page={totalPages-1} total={totalPages}>
+        <ProposalPage result={result} title="Terms & Conditions (1/2)" page={totalPages-2} total={totalPages}>
           <h1 className="lvAgreementHeading">Terms &amp; Conditions</h1>
-          <p className="lvAgreementIntro">Professional services by LAND VIEW Architects &amp; Engineers (the Consultant) for the Client identified in this proposal.</p>
-          {archived && <div className="lvProposalNote">Reference copy only. These standard conditions do not replace any previously accepted agreement.</div>}
-          {AGREEMENT.map(([number,heading,content])=><div key={number} className="lvProposalClause"><span className="lvClauseNo">{number}</span><div><b>{heading}</b>{content}</div></div>)}
+          <p className="lvAgreementIntro"><b>Part I — Scope, fees &amp; service delivery.</b> LAND VIEW Architects &amp; Engineers (the Consultant) and the Client identified in this proposal.</p>
+          {archived && <div className="lvProposalNote">Reference copy only. These conditions do not replace any previously accepted agreement.</div>}
+          {AGREEMENT.slice(0,6).map(([number,heading,content])=><div key={number} className="lvProposalClause"><span className="lvClauseNo">{number}</span><div><b>{heading}</b>{content}</div></div>)}
+        </ProposalPage>
+        <ProposalPage result={result} title="Terms & Conditions (2/2)" page={totalPages-1} total={totalPages}>
+          <h1 className="lvAgreementHeading">Terms &amp; Conditions</h1>
+          <p className="lvAgreementIntro"><b>Part II — Supervision, rights &amp; agreement administration.</b></p>
+          {archived && <div className="lvProposalNote">Reference copy only. These conditions do not replace any previously accepted agreement.</div>}
+          {AGREEMENT.slice(6).map(([number,heading,content])=><div key={number} className="lvProposalClause"><span className="lvClauseNo">{number}</span><div><b>{heading}</b>{content}</div></div>)}
         </ProposalPage>
         <ProposalPage result={result} title="Agreement & Acceptance" page={totalPages} total={totalPages}>
           <h1 className="lvAgreementHeading">Declaration of Acceptance</h1>
-          {archived && <div className="lvProposalNote">Reference copy only. This page does not record a new acceptance or amend an existing agreement.</div>}
+          {archived && <div className="lvProposalNote">Reference copy only. No new acceptance or amendment is recorded.</div>}
           <div className="lvAcceptanceSummary">
-            <div><span>Client / project</span><strong>{result.client.name || "—"}</strong><strong>{proposal.Project_Title || result.client.type || "—"}</strong><span>{proposal.Project_Location || result.client.address || "—"}</span></div>
+            <div><span>Client / project</span><strong>{result.client.name || "—"}</strong><strong>{proposal.Project_Title || result.client.type || "—"}</strong></div>
             <div className="lvAcceptanceFee"><span>Net proposed fee (BDT)</span><strong>{currency(result.totals.due)}</strong></div>
           </div>
           <div className="lvAcceptanceDeclaration">
-            <p>I/We, the undersigned Client or authorized representative, confirm that I/we have authority to sign and have reviewed the entire proposal identified above, including the scope, service-wise fees, discounts and Conditions of Engagement, and have had the opportunity to seek clarification. I/We accept these terms freely and authorize LAND VIEW Architects &amp; Engineers to undertake the agreed services subject to the agreed advance and commencement requirements.</p>
-            <p>I/We undertake to pay the agreed fees in accordance with the payment schedule, provide the required documents and cooperation, and obtain prior written approval for any changes. Both parties agree that this proposal, its payment schedule and mutually signed amendments constitute the record of the agreed engagement. Acceptance is effective upon execution by both authorized parties within the proposal validity period or an agreed written extension. Each party should retain a signed copy.</p>
+            <p>I/We confirm authority to sign, have reviewed this proposal and its terms, and freely accept the stated scope, fees and payment schedule. I/We undertake to pay the agreed fees, provide required cooperation and authorize the agreed services subject to commencement requirements. This agreement takes effect when signed by both parties within the stated validity period or written extension.</p>
           </div>
           <div className="lvAcceptanceBlock">
             <h2>Agreed payment schedule</h2>
@@ -368,7 +373,7 @@ export default function ProposalFinanceBillingDocument({ bundle }: { bundle: Pro
               <tr><td>Intermediate payment (if agreed)</td><td></td><td></td></tr>
               <tr><td>Final settlement / release</td><td></td><td></td></tr>
             </tbody></table>
-            <p className="lvPaymentHint">Complete the applicable milestones before signing or attach a mutually signed payment schedule. The schedule must reconcile with the net proposal fee.</p>
+            <p className="lvPaymentHint">Complete or attach a signed payment schedule before signing. The total must match the net fee.</p>
           </div>
           <div className="lvAcceptanceBlock">
             <h2>Execution by both parties</h2>
