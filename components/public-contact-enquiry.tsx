@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { publicServices } from "@/lib/public-services";
+import { enquiryReferralOptions } from "@/lib/public-enquiry-attribution.mjs";
 import styles from "@/app/contact/page.module.css";
 
 const WHATSAPP_NUMBER = "8801902500400";
@@ -55,12 +56,14 @@ function whatsappMessage(form: FormState, leadCode = "") {
   return lines.join("\n");
 }
 
-export default function PublicContactEnquiry() {
+export default function PublicContactEnquiry({bn = false}: {bn?: boolean}) {
   const [form, setForm] = useState<FormState>(initialState);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [leadCode, setLeadCode] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [referralSource, setReferralSource] = useState("");
+  const t = (en:string, bangla:string) => bn ? bangla : en;
 
   const whatsappUrl = useMemo(
     () => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappMessage(form, leadCode))}`,
@@ -84,12 +87,11 @@ export default function PublicContactEnquiry() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || submitted) return;
     setError("");
     setSubmitting(true);
 
     try {
-      const params = new URLSearchParams(window.location.search);
       const message = [clean(form.landArea) ? `Land area: ${clean(form.landArea)}` : "", clean(form.message)].filter(Boolean).join("\n");
       const response = await fetch("/api/public/enquiry", {
         method: "POST",
@@ -97,11 +99,9 @@ export default function PublicContactEnquiry() {
         body: JSON.stringify({
           ...form,
           message,
-          sourcePath: `${window.location.pathname}${window.location.search}`,
-          sourceReferrer: document.referrer,
-          utmSource: params.get("utm_source") || "",
-          utmMedium: params.get("utm_medium") || "",
-          utmCampaign: params.get("utm_campaign") || "",
+          sourcePath: bn ? "/bn/contact" : "/contact",
+          attributionConsent: referralSource !== "",
+          referralSource,
         }),
       });
       const json = await response.json().catch(() => null);
@@ -144,13 +144,15 @@ export default function PublicContactEnquiry() {
       </fieldset>
 
       <label className={styles.field}><span>Anything else we should know?</span><textarea value={form.message} onChange={(event) => update("message", event.target.value)} rows={5} placeholder="Site condition, preferred timeline, existing drawings, approval status or any specific requirement." /></label>
+      <label className={styles.field}><span>{t("How did you hear about LAND VIEW? (optional)", "LAND VIEW সম্পর্কে কীভাবে জানলেন? (ঐচ্ছিক)")}</span><select value={referralSource} onChange={event => setReferralSource(event.target.value)}><option value="">{t("Prefer not to share", "জানাতে চাই না")}</option>{enquiryReferralOptions.map(option => <option key={option.value} value={option.value}>{bn ? option.bn : option.en}</option>)}</select></label>
+      <p className={styles.formNote}>{t("Choosing a source gives permission to include that category in enquiry-source reporting. This is optional; your enquiry is handled in the same way if you leave it blank. We do not send your form contents, referrer or campaign URL to analytics.", "উৎস নির্বাচন করলে অনুসন্ধানের উৎসভিত্তিক প্রতিবেদনে সেই বিভাগ ব্যবহারের অনুমতি দেন। এটি ঐচ্ছিক; খালি রাখলেও আপনার যোগাযোগ একইভাবে গ্রহণ করা হবে। ফর্মের তথ্য, রেফারার বা ক্যাম্পেইন URL অ্যানালিটিক্সে পাঠানো হয় না।")}</p>
       <label className={styles.honeypot} aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => update("website", event.target.value)} /></label>
 
       {error && <div className={styles.formError} role="alert">{error}</div>}
       {submitted && <div className={styles.formSuccess} role="status"><strong>Enquiry received.</strong><span>{leadCode ? `Reference: ${leadCode}. ` : ""}You can continue the same project brief on WhatsApp now.</span></div>}
 
       <div className={styles.formActions}>
-        <button className={styles.primaryButton} type="submit" disabled={submitting}>{submitting ? "Submitting…" : submitted ? "Enquiry submitted" : "Submit project enquiry"}</button>
+        <button className={styles.primaryButton} type="submit" disabled={submitting || submitted}>{submitting ? "Submitting…" : submitted ? "Enquiry submitted" : "Submit project enquiry"}</button>
         <a className={styles.whatsappButton} href={whatsappUrl} target="_blank" rel="noopener noreferrer">Continue on WhatsApp</a>
       </div>
       <p className={styles.formNote}>WhatsApp opens <strong>01902 500 400</strong>. Your form details are automatically prepared in the message; only the information you choose to send is shared.</p>
