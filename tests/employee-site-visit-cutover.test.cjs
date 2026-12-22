@@ -390,3 +390,67 @@ test("site visit reports require a current staff session and are read-only with 
  const report=route.slice(route.indexOf("async function reportFor"),route.indexOf("export async function GET"));
  assert.doesNotMatch(report,/insertRows|updateRows|deleteRows|wakeSiteVisitQueue/);
 });
+
+test("management analytics are bounded, role-restricted and distinguish visits, assignments and delivery destinations",async()=>{
+ const {siteVisitAnalytics}=await import("../cloudflare/production/site-visit-analytics.mjs");
+ const {db,visit}=schedulingFixture();
+ const now=Date.parse("2026-12-23T10:00:00Z"),admin={role:"admin"},manager={role:"manager"};
+ try{
+  assert.equal((await siteVisitAnalytics(null,{days:30},{role:"employee"},now)).status,403);
+  assert.equal((await siteVisitAnalytics(null,{days:365},admin,now)).status,400);
+  db.exec(fs.readFileSync("cloudflare/production/site-visit-inspection.sql","utf8"));
+  db.exec(fs.readFileSync("cloudflare/production/site-visit-analytics.sql","utf8"));
+  db.exec(fs.readFileSync("cloudflare/production/site-visit-analytics.sql","utf8"));
+  db.exec(fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8"));
+  visit("recent","e1","p1","2026-12-23");
+  visit("manual","e1","p1","2026-12-23","admin_manual","ADMIN_NOT_REQUIRED");
+  visit("unverified","e2","p2","2026-12-20","device_gps","UNVERIFIED");
+  visit("out-of-range","e2","p2","2026-12-01");
+  db.prepare("UPDATE site_visits SET inspection_data=? WHERE visit_code='recent'").run(JSON.stringify({version:1,checks:{structure:"issue_observed"},findings:"synthetic",followUp:"synthetic"}));
+  db.exec("INSERT INTO site_visit_delivery_jobs(visit_code,destination,status) VALUES('recent','group','sent'),('recent','client','pending'),('out-of-range','group','failed')");
+  const task=db.prepare("INSERT INTO tasks(id,task_code,project_id,task_title,assigned_employee_id,status,due_date,created_at,updated_at,automation_generated,is_required,client_visible,task_type) VALUES(?,?,?,?,?,?,?, ?,?,0,1,0,'Site Visit')");
+  for(const [id,state,date] of [["a","Pending","2026-12-22"],["b","Completed","2026-12-23"],["c","Cancelled","2026-12-23"],["d","Pending","2026-12-23"],["e","Pending","2026-12-01"]])task.run(id,id,"p1","Schedule","e1",state,date,"2026-12-01","2026-12-01");
+  const d1={prepare(sql){return {bind(...args){return {sql,args}}}},async batch(stmts){return stmts.map(({sql,args})=>({success:true,results:db.prepare(sql).all(...args)}))}};
+  const result=await siteVisitAnalytics(d1,{days:7},manager,now);
+  assert.equal(result.ok,true);const d=result.data;
+  assert.equal(d.start,"2026-12-17");assert.equal(d.end,"2026-12-23");
+  assert.deepEqual(d.summary,{visits:3,projects:2,employees:2,verified:1,manual:1,inspected:1,issue_visits:1,other:1});
+  assert.equal(d.daily.length,7);assert.equal(d.daily[0].visits,0);assert.equal(d.daily.at(-1).visits,2);
+  assert.deepEqual(d.schedule,{scheduled:4,completed:1,cancelled:1,open:2,overdue:1});
+  assert.equal(d.delivery.group.sent,1);assert.equal(d.delivery.group.failed,0);assert.equal(d.delivery.client.pending,1);
+  assert.equal(d.employees[0].visits,2);
+  assert.doesNotMatch(JSON.stringify(d),/synthetic|latitude|phone_number|photo_path/);
+  const zero=(await siteVisitAnalytics(d1,{days:7},admin,Date.parse("2027-02-01T08:00:00Z"))).data;
+  assert.equal(zero.summary.visits,0);assert.equal(zero.summary.issue_visits,0);assert.equal(zero.schedule.scheduled,0);
+ }finally{db.close();}
+});
+
+test("consolidated additive migrations preserve history and integrate schedule, inspection, queue, report and analytics",async()=>{
+ const {siteVisitSchedule,dhakaScheduleDate}=await import("../cloudflare/production/site-visit-schedule.mjs");
+ const {siteVisitAnalytics}=await import("../cloudflare/production/site-visit-analytics.mjs");
+ const {normalizeInspection}=await import("../lib/site-visit-inspection.mjs");
+ const {renderSiteVisitReport}=await import("../lib/site-visit-report.mjs");
+ const {db,d1,visit}=schedulingFixture(),admin={role:"admin",user_key:"qa"},date=dhakaScheduleDate();
+ try{
+  visit("history","e1","p1",date);
+  const historic=db.prepare("SELECT * FROM site_visits WHERE visit_code='history'").get();
+  const assigned=await siteVisitSchedule(d1,{operation:"create",employeeId:"e1",projectId:"p1",visitDate:date},admin);
+  assert.equal(assigned.ok,true);
+  for(const file of ["site-visit-queue.sql","site-visit-schedule.sql","site-visit-inspection.sql","site-visit-analytics.sql"])db.exec(fs.readFileSync("cloudflare/production/"+file,"utf8"));
+  const migrated=db.prepare("SELECT * FROM site_visits WHERE visit_code='history'").get();
+  assert.equal(migrated.inspection_data,null);
+  delete migrated.inspection_data;assert.deepEqual(migrated,historic);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,0);
+  assert.equal(db.prepare("SELECT status FROM tasks WHERE task_code=?").get(assigned.data.task_code).status,"Pending");
+  const inspection=normalizeInspection({version:1,checks:{safety:"issue_observed"},findings:"Synthetic private finding",followUp:"Synthetic review"});
+  db.prepare("INSERT INTO site_visits(id,visit_code,project_id,employee_id,visit_date,created_at,updated_at,location_source,location_verification_status,whatsapp_media_count,whatsapp_attempt_count,media_items,whatsapp_publish_status,whatsapp_publish_reason,inspection_data) VALUES(?,?,?,?,?,?,?,'device_gps','VERIFIED',0,0,'[]','queued','D1 delivery queue v1',?)").run("fresh","fresh","p1","e1",date,new Date().toISOString(),new Date().toISOString(),JSON.stringify(inspection));
+  assert.equal(db.prepare("SELECT status FROM tasks WHERE task_code=?").get(assigned.data.task_code).status,"Completed");
+  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs WHERE visit_code='fresh'").get().n,2);
+  const report={Visit_ID:"fresh",Visit_Date:date,Inspection:inspection};
+  assert.match(renderSiteVisitReport(report,"internal","b".repeat(32)),/Synthetic private finding/);
+  assert.doesNotMatch(renderSiteVisitReport(report,"client","b".repeat(32)),/Synthetic private finding/);
+  const analyticsDb={prepare(sql){return {bind(...args){return {sql,args}}}},async batch(stmts){return stmts.map(({sql,args})=>({success:true,results:db.prepare(sql).all(...args)}))}};
+  const counts=(await siteVisitAnalytics(analyticsDb,{days:7},admin)).data;
+  assert.equal(counts.summary.visits,2);assert.equal(counts.summary.inspected,1);assert.equal(counts.summary.issue_visits,1);assert.equal(counts.schedule.completed,1);assert.equal(counts.delivery.group.pending,1);assert.equal(counts.delivery.client.pending,1);
+ }finally{db.close();}
+});

@@ -2,6 +2,7 @@
 
 import { inspectionAreas,inspectionStates } from "@/lib/site-visit-inspection.mjs";
 import { recoverable } from "@/lib/site-visit-recovery";
+import SiteVisitAnalytics from "@/components/site-visit-analytics";
 import LinkedWorkAction from "@/components/linked-work-action";
 
 
@@ -178,6 +179,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     <div className="sva-hero"><small>SITE SUPERVISION</small><h1>Site Visits</h1><p>Review field reports submitted by Employees. Each record is linked to its project and can be viewed by Admin, Manager and the relevant Client.</p></div>
     {error&&<div className="sva-details" style={{border:"1px solid var(--theme-line-_6c292e, #6c292e)",borderRadius:9,color:"var(--theme-ink-_ffaaa5, #ffaaa5)"}}>{error}</div>}
     {notice&&<div className="sva-details" style={{border:"1px solid #28553a",borderRadius:9,color:"#a8dfbb"}}>{notice}</div>}
+    <SiteVisitAnalytics/>
     <div className="sva-toolbar" aria-label="Site visit view"><button type="button" disabled={loading||!view.full} onClick={recentView}>Recent / paged visits</button><button type="button" disabled={loading||view.full} onClick={()=>changeView(true)}>All visits &amp; global search</button><span aria-live="polite">{view.full?"All records · global search and delivery counts":"Page "+view.page+" · 50 visits per page. Select all visits for global search and counts."}</span></div>
     <div className="sva-wa-summary" aria-label="WhatsApp delivery filters">
       <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>globalFilter("all")}>All visits{view.full?" · "+visits.length:""}</button>

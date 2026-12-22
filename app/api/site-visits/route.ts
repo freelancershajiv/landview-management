@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
+import { managementData } from "@/lib/d1-management";
 import { renderSiteVisitReport } from "@/lib/site-visit-report.mjs";
 import { after } from "next/server";
 import { normalizeInspection, readInspection } from "@/lib/site-visit-inspection.mjs";
@@ -262,6 +263,14 @@ export async function GET(request: NextRequest) {
     if (!user) return deny("Session expired.", 401);
 
     if(request.nextUrl.searchParams.get("mode")==="report")return await reportFor(user,request);
+    if(request.nextUrl.searchParams.get("mode")==="analytics"){
+      if(!["admin","manager"].includes(roleOf(user)))return deny("Management access is required.",403);
+      const days=Number(request.nextUrl.searchParams.get("days")||30);
+      if(![7,30,90].includes(days))return deny("Choose 7, 30 or 90 days.",400);
+      const result=await managementData("siteVisitAnalytics",{days});
+      if(!result?.ok)return deny("Analytics could not be confirmed.",503);
+      return ok(result.data);
+    }
     if (clean(request.nextUrl.searchParams.get("mode"), 40).toLowerCase() === "projects") {
       if (roleOf(user) !== "employee") return deny("Employee access is required.", 403);
       const projects = (await selectRows("projects", { order: "project_code:asc", limit: 5000 })).filter(supervisionActive);
