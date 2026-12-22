@@ -1,4 +1,4 @@
-import {documentPage,documentTable,documentTotals,invoiceHeaderFields,invoiceChargeColumns,invoiceChargeRow,invoiceNumber,type InvoiceHeaderValues} from "@/lib/document-a4";
+import {documentPage,documentTable,documentTotals,invoiceHeaderFields,invoiceChargeColumns,invoiceChargeRow,invoiceNumber,invoiceDiscountTotal,type DocumentTotal,type InvoiceHeaderValues} from "@/lib/document-a4";
 import {money,verification} from "@/lib/d1-documents";
 import {signDueBillVerification} from "@/lib/billing-verification";
 import {billCategories,masterInvoiceNumber} from "@/lib/bill-categories";
@@ -20,7 +20,16 @@ export function duePages(d:DueDocument,project:InvoiceHeaderValues){
 
   }
  }
- const totals=documentTotals([{label:"Due Bill amount at issue",value:money(d.amount),emphasis:"primary"},{label:"Paid against this Due Bill",value:money(d.paid)},{label:"Remaining on this Due Bill",value:money(d.remaining),emphasis:"balance"}]);
+ // Source discounts are already reflected in collectible amounts; never subtract them again.
+ // A legacy fallback may show present-day source data, so do not total unverified historical discounts.
+ const discount=d.lines.every(l=>!l.legacyDetails&&l.discount!=null)?invoiceDiscountTotal(d.lines):0;
+ const summary:DocumentTotal[]=[
+  {label:"Due Bill amount at issue",value:money(d.amount),emphasis:"primary"},
+  ...(discount>0?[{label:"Total service discount (already applied)",value:money(discount)}]:[]),
+  {label:"Paid against this Due Bill",value:money(d.paid)},
+  {label:"Remaining on this Due Bill",value:money(d.remaining),emphasis:"balance"}
+ ];
+ const totals=documentTotals(summary);
  // A current Due Bill needs no explanatory callouts. Retain the payment-safety warning on historical copies.
  const note=d.superseded||!d.current&&Number(d.remaining)>0?'<p class="lv-doc-note">This document is historical. Check the latest Due Bill before making a payment.</p>':"";
  pages[pages.length-1]+=totals+note;
