@@ -458,6 +458,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
               </div>
               <div className="sv-row-side">
                 <span className="sv-status">{visit.Status || "Completed"}</span>
+                <a className="sv-refresh" href={"/api/site-visits?mode=report&copy=internal&visitId="+encodeURIComponent(visit.Visit_ID)} target="_blank" rel="noopener noreferrer">Open report</a>
                 {waLabel && <span className={`sv-wa ${waStatus}`}>{waLabel}</span>}
                 {["failed","skipped"].includes(waStatus) && <button type="button" className="sv-wa-retry" data-lv-button="primary" disabled={retryingVisit === visit.Visit_ID} onClick={() => void retryWhatsApp(String(visit.Visit_ID || ""))}>{retryingVisit === visit.Visit_ID ? "RETRYING…" : "RETRY WHATSAPP"}</button>}
                 {waStatus && waStatus !== "sent" && visit.WhatsApp_Publish_Reason && <small className="sv-wa-reason">{visit.WhatsApp_Publish_Reason}</small>}

@@ -18,7 +18,9 @@ export async function employeeSiteVisitQuery(db,q,actor){
     if(q.table==="employees")return [employee];
     if(q.table==="projects"){
       // Preserve the existing ability to visit supervision projects, not other financial/project data.
-      return all(db,"SELECT "+projectColumns+" FROM projects WHERE (coalesce(supervision_stage_status,'Completed')<>'Completed' OR id IN (SELECT project_id FROM site_visits WHERE employee_id=?)) ORDER BY project_code LIMIT ? OFFSET ?",employee.id,limit,offset);
+      const id=q.filters?.id;
+      if(id!==undefined)check(typeof id==="string"&&id.length>0&&id.length<=120);
+      return all(db,"SELECT "+projectColumns+" FROM projects WHERE (coalesce(supervision_stage_status,'Completed')<>'Completed' OR id IN (SELECT project_id FROM site_visits WHERE employee_id=?))"+(id===undefined?"":" AND id=?")+" ORDER BY project_code LIMIT ? OFFSET ?",employee.id,...(id===undefined?[]:[id]),limit,offset);
     }
     const filters=q.filters||{},args=[employee.id],conditions=["employee_id=?"];
     check(Object.keys(filters).every(k=>["employee_id","project_id","visit_code"].includes(k)));

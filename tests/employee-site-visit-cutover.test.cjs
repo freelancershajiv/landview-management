@@ -34,6 +34,8 @@ test("employee project lookup matches the deployed D1 schema",async()=>{
  await employeeSiteVisitQuery(db,{action:"selectRows",table:"projects"},{role:"employee",employee_code:"EMP-0004"});
  assert.match(calls.at(-1),/supervision_stage_status AS status/);
  assert.doesNotMatch(calls.at(-1),/location,status,site_latitude/);
+ await employeeSiteVisitQuery(db,{action:"selectRows",table:"projects",filters:{id:"p"},limit:1},{role:"employee",employee_code:"EMP-0004"});
+ assert.match(calls.at(-1),/AND id=\? ORDER BY project_code/);
 });
 test("employee project and history loads are independent and mobile layout is scoped",()=>{
  const source=fs.readFileSync("components/employee-site-visit-center.tsx","utf8");
@@ -361,4 +363,30 @@ test("migration leaves historical visits unchanged and internal inspections are 
  for(const file of ["lib/d1-site-visit-delivery.ts","lib/d1-site-visit-client-delivery.ts","lib/whatsapp-site-visits.ts"]){
   assert.doesNotMatch(fs.readFileSync(file,"utf8"),/inspection_data|inspection\.findings|Inspection:/);
  }
+});
+
+test("A4 site visit report escapes user input and excludes internal fields from client copies",async()=>{
+ const {renderSiteVisitReport}=await import("../lib/site-visit-report.mjs");
+ const visit={Visit_ID:"SV-TEST",Project_ID:"LV-001",Project_Name:'<script>alert("x")</script>',Visit_Date:"2026-12-23",Observations:"Observed field work",Notes:"private staff notes",Location_Verification_Status:"VERIFIED",Visit_Photo_Count:2,Problem_Photo_Count:9,Inspection:{version:1,checks:{structure:"issue_observed"},findings:"private engineering finding",followUp:"private follow up"},WhatsApp_Publish_Reason:"private delivery reason"};
+ const nonce="a".repeat(32),internal=renderSiteVisitReport(visit,"internal",nonce),client=renderSiteVisitReport(visit,"client",nonce);
+ assert.match(internal,/private engineering finding/);
+ assert.match(internal,/private staff notes/);
+ assert.match(internal,/size:A4/);
+ assert.match(internal,/\/land-view-logo.svg/);
+ assert.match(client,/Observed field work/);
+ assert.match(client,/&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
+ assert.doesNotMatch(client,/private engineering finding|private staff notes|private follow up|private delivery reason|GPS status|<script>alert/);
+ assert.equal((client.match(/<figure>/g)||[]).length,8);
+ assert.match(client,/visitId=SV-TEST&amp;kind=visit&amp;index=0/);
+ assert.throws(()=>renderSiteVisitReport(visit,"internal","malicious"));
+});
+test("site visit reports require a current staff session and are read-only with private caching",()=>{
+ const route=fs.readFileSync("app/api/site-visits/route.ts","utf8");
+ assert.match(route,/if\(!\["admin","manager","employee"\]\.includes\(role\)\)return deny\("Staff access is required\.",403\)/);
+ assert.match(route,/filters:\{visit_code:visitId,\.\.\.\(own\?\{employee_id:own.id\}:\{\}\)\}/);
+ assert.match(route,/if\(!visit\|\|\(own&&visit.employee_id!==own.id\)\)/);
+ assert.match(route,/"Content-Security-Policy":"default-src 'none'/);
+ assert.match(route,/"Cache-Control":"private, no-store, max-age=0"/);
+ const report=route.slice(route.indexOf("async function reportFor"),route.indexOf("export async function GET"));
+ assert.doesNotMatch(report,/insertRows|updateRows|deleteRows|wakeSiteVisitQueue/);
 });

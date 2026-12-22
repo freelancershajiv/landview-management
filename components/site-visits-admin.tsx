@@ -216,6 +216,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
               <div className="sva-detail-grid">{inspectionAreas.map(area=><div key={area.id}><span>{area.label}</span><strong>{inspectionStates.find(state=>state.id===visit.Inspection.checks?.[area.id])?.label||"Not observed"}</strong></div>)}</div>
               <div className="sva-detail-grid"><div><span>Findings</span><strong>{visit.Inspection.findings||"—"}</strong></div><div><span>Follow-up required</span><strong>{visit.Inspection.followUp||"—"}</strong></div></div>
             </section>}
+            <div className="sva-actions" aria-label="Visit reports"><a data-lv-button="primary" href={"/api/site-visits?mode=report&copy=internal&visitId="+encodeURIComponent(visit.Visit_ID)} target="_blank" rel="noopener noreferrer">Open internal report</a><a data-lv-button="secondary" href={"/api/site-visits?mode=report&copy=client&visitId="+encodeURIComponent(visit.Visit_ID)} target="_blank" rel="noopener noreferrer">Open client copy</a></div>
             <LinkedWorkAction projectCode={visit.Project_ID} title={"Follow up site visit — "+visit.Visit_ID} source={"Site visit: "+visit.Visit_ID} label="Create follow-up"/>
             {canDelete&&<div className="sva-actions"><button className="sva-delete" type="button" disabled={deletingId===String(visit.Visit_ID)} onClick={()=>void deleteVisit(visit)}>{deletingId===String(visit.Visit_ID)?"DELETING…":"DELETE SITE VISIT"}</button></div>}
           </div>}

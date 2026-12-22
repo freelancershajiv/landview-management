@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { renderSiteVisitReport } from "@/lib/site-visit-report.mjs";
 import { after } from "next/server";
 import { normalizeInspection, readInspection } from "@/lib/site-visit-inspection.mjs";
 import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
@@ -232,11 +233,35 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
   });
 }
 
+async function reportFor(user:Row,request:NextRequest){
+  const role=roleOf(user);
+  if(!["admin","manager","employee"].includes(role))return deny("Staff access is required.",403);
+  const visitId=request.nextUrl.searchParams.get("visitId")||"";
+  const mode=request.nextUrl.searchParams.get("copy")||"internal";
+  if(!visitId||visitId.length>120||!["internal","client"].includes(mode))return deny("Invalid report request.",400);
+  const own=role==="employee"?(await selectRows("employees",{filters:{employee_code:employeeCodeOf(user)},limit:1}))[0]:null;
+  if(role==="employee"&&!own)return deny("Employee record not found.",403);
+  const rows=await selectRows("site_visits",{filters:{visit_code:visitId,...(own?{employee_id:own.id}:{})},limit:1});
+  const visit=rows[0];
+  if(!visit||(own&&visit.employee_id!==own.id))return deny("Site Visit not found.",404);
+  const [projects,employees]=await Promise.all([
+    selectRows("projects",{filters:{id:visit.project_id},select:"id,project_code,project_name,client_name_snapshot,location",limit:1}),
+    own?Promise.resolve([own]):selectRows("employees",{filters:{id:visit.employee_id},select:"id,employee_code,name",limit:1})
+  ]);
+  const [mapped]=mapVisits(user,[visit],projects,employees,new Map());
+  const nonce=randomBytes(16).toString("hex");
+  return new NextResponse(renderSiteVisitReport(mapped,mode,nonce),{headers:{
+    "Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store, max-age=0",
+    "Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
+    "Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }});
+}
 export async function GET(request: NextRequest) {
   try {
     const user = await requireLocalSession(request) as Row | null;
     if (!user) return deny("Session expired.", 401);
 
+    if(request.nextUrl.searchParams.get("mode")==="report")return await reportFor(user,request);
     if (clean(request.nextUrl.searchParams.get("mode"), 40).toLowerCase() === "projects") {
       if (roleOf(user) !== "employee") return deny("Employee access is required.", 403);
       const projects = (await selectRows("projects", { order: "project_code:asc", limit: 5000 })).filter(supervisionActive);
