@@ -52,6 +52,7 @@ test("manual site visit is enabled for management but cannot mutate existing vis
  for(const role of ["admin","manager"])assert.match(compile(q,role)[0].sql,/INSERT INTO "site_visits"/);
  assert.throws(()=>compile(q,"employee"));
  assert.throws(()=>compile({...q,rows:[{...row,whatsapp_publish_status:"sent"}]},"admin"));
+ assert.throws(()=>compile({...q,rows:[{...row,inspection_data:"{}"}]},"admin"));
  assert.throws(()=>compile({action:"deleteRows",table:"site_visits",filters:{id:"x"}},"admin"));
  assert.match(fs.readFileSync("app/admin/site-visits/page.tsx","utf8"),/<AdminSiteVisitEntry \/>/);
 });
@@ -105,9 +106,16 @@ test("concurrent employee retries retain only the first visit and one job per de
  const d1={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)}}}}};
  const actor={role:"employee",employee_code:"EMP-0004"};
  const row={visit_code:"SV-20261223-1234567890ABCDEF1234567890ABCDEF",project_id:"p",employee_id:"e",status:"Completed",location_verification_status:"VERIFIED",location_source:"device_gps",location_latitude:23,location_longitude:91,location_accuracy_m:10,location_captured_at:new Date().toISOString(),whatsapp_publish_status:"queued",media_items:[]};
- const submit=()=>employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[row]},actor);
+ db.exec(fs.readFileSync("cloudflare/production/site-visit-inspection.sql","utf8"));
+ const inspection={version:1,checks:{structure:"issue_observed"},findings:"Synthetic finding",followUp:"Request review"};
+ await assert.rejects(employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[{...row,inspection_data:{...inspection,followUp:""}}]},actor));
+ assert.equal(db.prepare("SELECT count(*) AS n FROM site_visits").get().n,0);
+ const submit=()=>employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[{...row,inspection_data:inspection}]},actor);
  const [a,b]=await Promise.all([submit(),submit()]);
  assert.ok(a[0]);assert.equal(a[0].id,b[0].id);
+ const retry=await employeeSiteVisitQuery(d1,{action:"insertRows",table:"site_visits",rows:[{...row,inspection_data:{...inspection,findings:"Changed retry"}}]},actor);
+ assert.equal(JSON.parse(retry[0].inspection_data).findings,"Synthetic finding");
+ assert.equal(JSON.parse(a[0].inspection_data).checks.safety,"not_observed");
  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visits").get().n,1);
  assert.equal(db.prepare("SELECT count(*) AS n FROM site_visit_delivery_jobs").get().n,2);
  db.close();
@@ -321,4 +329,36 @@ test("only new GPS-verified visits complete the unique matching same-day schedul
    visit("ambiguous","e1","p1",date);
    assert.equal(db.prepare("SELECT count(*) n FROM tasks WHERE status='Pending'").get().n,2);
  }finally{db.close();}
+});
+
+test("engineering inspections record observations, never implicit passes or unbounded input",async()=>{
+ const {normalizeInspection,readInspection}=await import("../lib/site-visit-inspection.mjs");
+ assert.equal(normalizeInspection(null),null);
+ assert.equal(normalizeInspection({version:1,checks:{}}),null);
+ const v=normalizeInspection({version:1,checks:{structure:"no_issue_observed"}});
+ assert.equal(v.checks.structure,"no_issue_observed");
+ assert.equal(v.checks.safety,"not_observed");
+ assert.equal(v.checks.services,"not_observed");
+ assert.throws(()=>normalizeInspection({version:1,checks:{structure:"certified"}}));
+ assert.throws(()=>normalizeInspection({version:1,checks:{alien:"not_observed"}}));
+ assert.throws(()=>normalizeInspection({version:1,checks:{structure:"issue_observed"},findings:"Issue"}));
+ assert.throws(()=>normalizeInspection({version:1,checks:{},findings:"x".repeat(2001)}));
+ assert.throws(()=>normalizeInspection({version:1,checks:{},extra:"value"}));
+ assert.equal(readInspection("{broken"),null);
+ assert.deepEqual(normalizeInspection(JSON.stringify(v)),v);
+});
+test("migration leaves historical visits unchanged and internal inspections are absent from delivery",()=>{
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ try{
+  db.exec("CREATE TABLE site_visits(visit_code TEXT PRIMARY KEY); INSERT INTO site_visits VALUES('legacy')");
+  db.exec(fs.readFileSync("cloudflare/production/site-visit-inspection.sql","utf8"));
+  assert.equal(db.prepare("SELECT inspection_data FROM site_visits").get().inspection_data,null);
+  assert.throws(()=>db.prepare("UPDATE site_visits SET inspection_data=?").run("invalid"));
+ }finally{db.close();}
+ const route=fs.readFileSync("app/api/site-visits/route.ts","utf8");
+ assert.match(route,/\["admin","manager","employee"\]\.includes\(roleOf\(user\)\)\?\{Inspection:readInspection\(row.inspection_data\)\}:\{\}/);
+ for(const file of ["lib/d1-site-visit-delivery.ts","lib/d1-site-visit-client-delivery.ts","lib/whatsapp-site-visits.ts"]){
+  assert.doesNotMatch(fs.readFileSync(file,"utf8"),/inspection_data|inspection\.findings|Inspection:/);
+ }
 });

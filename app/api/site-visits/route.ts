@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { normalizeInspection, readInspection } from "@/lib/site-visit-inspection.mjs";
 import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
 import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
@@ -117,7 +118,7 @@ async function accessibleProjects(user: Row) {
 }
 // Keep the existing full-list contract unless pagination is explicitly requested.
 async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: number; offset: number}) {
-  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,media_items,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count", order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
+  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,media_items,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count"+(process.env.VERCEL_ENV==="production"&&["admin","manager","employee"].includes(roleOf(user))?",inspection_data":""), order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
   const access = await accessibleProjects(user);
   const employeeId = roleOf(user) === "employee" ? access.employee?.id : null;
   if (roleOf(user) === "employee" && !employeeId) throw new Error("Employee record not found.");
@@ -203,6 +204,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       Action_Required: row.action_required || "",
       Status: row.status || "",
       Notes: row.notes || "",
+      ...(["admin","manager","employee"].includes(roleOf(user))?{Inspection:readInspection(row.inspection_data)}:{}),
       Visit_Photo_Available: Boolean(row.visit_photo_drive_file_id || row.visit_photo_path),
       Problem_Photo_Available: Boolean(row.problem_photo_drive_file_id || row.problem_photo_path),
       Location_Verification_Status: row.location_verification_status || "",
@@ -247,6 +249,7 @@ export async function GET(request: NextRequest) {
         Site_Latitude: project.site_latitude ?? "",
         Site_Longitude: project.site_longitude ?? "",
         Site_Geofence_Radius_M: project.site_geofence_radius_m ?? 150,
+        Inspection_Enabled: process.env.VERCEL_ENV==="production",
       })));
     }
 
@@ -317,6 +320,13 @@ export async function POST(request: NextRequest) {
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
     const notes = clean(form.get("notes"), 4000);
+    const inputInspection=form.get("inspection");
+    let inspection: ReturnType<typeof normalizeInspection>=null;
+    if(inputInspection!==null){
+      if(process.env.VERCEL_ENV!=="production")return deny("Structured inspection is not available in this environment.",409);
+      if(typeof inputInspection!=="string")return deny("Invalid inspection data.",400);
+      try{inspection=normalizeInspection(inputInspection);}catch(error){return deny(error instanceof Error?error.message:"Invalid inspection data.",400);}
+    }
     const visitFiles=form.getAll("visitPhoto"),problemFiles=form.getAll("problemPhoto");
     const allFiles=[...visitFiles,...problemFiles];
     if(allFiles.length>8||allFiles.some(f=>!validImage(f)))return deny("Choose up to eight valid photos.",400);
@@ -418,6 +428,7 @@ export async function POST(request: NextRequest) {
       whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
       media_items:mediaItems,
+      ...(inspection?{inspection_data:JSON.stringify(inspection)}:{}),
       employee_id: employees[0].id,
       visit_date: visitDate,
       purpose: purpose || null,

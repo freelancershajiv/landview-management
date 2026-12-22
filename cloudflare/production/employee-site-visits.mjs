@@ -1,10 +1,11 @@
+import {normalizeInspection} from "../../lib/site-visit-inspection.mjs";
 import {freshVisitGps,VISIT_GPS_WRITE_MAX_AGE_MS} from "../../lib/site-visit-gps.mjs";
 // Employee access is deliberately separate from the management table compiler.
 const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
 const check=value=>{if(!value)throw Error("Invalid employee site visit operation");};
 const projectColumns="id,project_code,project_name,client_name_snapshot,location,supervision_stage_status AS status,site_latitude,site_longitude,site_geofence_radius_m,supervision_stage_status";
-const insertFields=new Set("visit_code,project_id,employee_id,visit_date,purpose,visit_purpose,visited_by,observations,action_required,status,notes,visit_photo_path,problem_photo_path,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,location_source,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url,created_by,source_created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason,media_items".split(","));
+const insertFields=new Set("visit_code,project_id,employee_id,visit_date,purpose,visit_purpose,visited_by,observations,action_required,status,notes,visit_photo_path,problem_photo_path,location_latitude,location_longitude,location_accuracy_m,location_captured_at,location_verification_status,location_distance_m,location_source,visit_photo_drive_file_id,visit_photo_drive_url,problem_photo_drive_file_id,problem_photo_drive_url,created_by,source_created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason,media_items,inspection_data".split(","));
 export async function employeeSiteVisitQuery(db,q,actor){
   check(actor?.role==="employee"&&typeof actor.employee_code==="string"&&actor.employee_code.length>0);
   check(q&&["selectRows","insertRows"].includes(q.action));
@@ -45,8 +46,10 @@ export async function employeeSiteVisitQuery(db,q,actor){
   }
   const media=row.media_items??[];
   check(Array.isArray(media)&&media.length<=8&&new Set(media.map(m=>m?.fileId)).size===media.length&&media.every((m,i)=>m&&["visit","problem"].includes(m.kind)&&typeof m.fileId==="string"&&m.fileId.startsWith("r2:site-visits/"+project.project_code+"/"+row.visit_code+"/"+m.kind+"-")&&!m.fileId.includes("..")&&m.sortOrder===i));
+  const inspection=normalizeInspection(row.inspection_data);
   const stamp=new Date().toISOString(),day=new Date(Date.now()+21600000).toISOString().slice(0,10);
   const record={...row,id:crypto.randomUUID(),employee_id:employee.id,visited_by:employee.name,visit_date:day,created_by:null,location_distance_m:distance,created_at:stamp,updated_at:stamp,source_created_at:stamp,whatsapp_publish_status:row.whatsapp_publish_status==="queued"?"queued":"skipped",whatsapp_publish_reason:row.whatsapp_publish_status==="queued"?"D1 delivery queue v1":"Visit saved. Awaiting delivery.",media_items:JSON.stringify(media),whatsapp_media_count:0,whatsapp_attempt_count:0};
+  if(inspection)record.inspection_data=JSON.stringify(inspection);else delete record.inspection_data;
   const keys=Object.keys(record);
   const saved=await first(db,"INSERT INTO site_visits ("+keys.join(",")+") VALUES ("+keys.map(()=>"?").join(",")+") ON CONFLICT(visit_code) DO NOTHING RETURNING *",...keys.map(k=>record[k]));
   if(saved)return [saved];

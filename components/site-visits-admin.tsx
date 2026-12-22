@@ -1,5 +1,6 @@
 "use client";
 
+import { inspectionAreas,inspectionStates } from "@/lib/site-visit-inspection.mjs";
 import { recoverable } from "@/lib/site-visit-recovery";
 import LinkedWorkAction from "@/components/linked-work-action";
 
@@ -210,6 +211,11 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
           {open&&<div className="sva-details">
             <div className="sva-detail-grid"><div><span>Purpose</span><strong>{visit.Purpose||"—"}</strong></div><div><span>Employee</span><strong>{visit.Employee_Name||visit.Employee_ID||"—"}</strong></div><div><span>Problem / Observation</span><strong>{visit.Problem_Details||"—"}</strong></div><div><span>Action Required</span><strong>{visit.Action_Required||"—"}</strong></div><div><span>Notes</span><strong>{visit.Notes||"—"}</strong></div><div><span>Created</span><strong>{dateText(visit.Created_At)}</strong></div></div>
             {(visit.Visit_Photo_Available||visit.Problem_Photo_Available)&&<div className="sva-photos">{Array.from({length:Math.min(8,Number(visit.Visit_Photo_Count)||Number(Boolean(visit.Visit_Photo_Available)))},(_,index)=>{const url=visitUrl+"&index="+index;return <a className="sva-photo" key={"Visit-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Site visit "+(index+1)} /></a>;})}{Array.from({length:Math.min(8,Number(visit.Problem_Photo_Count)||Number(Boolean(visit.Problem_Photo_Available)))},(_,index)=>{const url=problemUrl+"&index="+index;return <a className="sva-photo" key={"Problem-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Problem evidence "+(index+1)} /></a>;})}</div>}
+            {visit.Inspection&&<section aria-label="Engineering inspection" style={{display:"grid",gap:8,padding:12,border:"1px solid var(--lv-control-border)",borderRadius:8}}>
+              <strong>Internal engineering observations</strong><small>Field observations, not a formal engineering sign-off.</small>
+              <div className="sva-detail-grid">{inspectionAreas.map(area=><div key={area.id}><span>{area.label}</span><strong>{inspectionStates.find(state=>state.id===visit.Inspection.checks?.[area.id])?.label||"Not observed"}</strong></div>)}</div>
+              <div className="sva-detail-grid"><div><span>Findings</span><strong>{visit.Inspection.findings||"—"}</strong></div><div><span>Follow-up required</span><strong>{visit.Inspection.followUp||"—"}</strong></div></div>
+            </section>}
             <LinkedWorkAction projectCode={visit.Project_ID} title={"Follow up site visit — "+visit.Visit_ID} source={"Site visit: "+visit.Visit_ID} label="Create follow-up"/>
             {canDelete&&<div className="sva-actions"><button className="sva-delete" type="button" disabled={deletingId===String(visit.Visit_ID)} onClick={()=>void deleteVisit(visit)}>{deletingId===String(visit.Visit_ID)?"DELETING…":"DELETE SITE VISIT"}</button></div>}
           </div>}

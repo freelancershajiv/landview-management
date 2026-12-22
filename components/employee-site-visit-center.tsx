@@ -4,11 +4,14 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { isSiteVisitPhoto, isSiteVisitOffline, prepareSiteVisitPhoto, siteVisitNetworkError } from "@/lib/site-visit-photo-preparation";
 
 import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
+import { inspectionAreas, inspectionStates, normalizeInspection } from "@/lib/site-visit-inspection.mjs";
 import { readVisitDraft, saveVisitDraft, deleteVisitDraft, newSubmissionId } from "@/lib/site-visit-draft";
 
 type Row = Record<string, any>;
 const MAX_PHOTOS=8;
 const PHOTO_BUDGET=450*1024;
+type InspectionDraft={version:1;checks:Record<string,string>;findings:string;followUp:string};
+const emptyInspection=():InspectionDraft=>({version:1,checks:{},findings:"",followUp:""});
 
 type LocationState = {
   projectId: string;
@@ -41,6 +44,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
   const [notice, setNotice] = useState("");
   const [projectId, setProjectId] = useState("");
   const [siteNotes, setSiteNotes] = useState("");
+  const [inspection,setInspection]=useState<InspectionDraft>(emptyInspection);
   const [visitPhoto, setVisitPhoto] = useState<File[]>([]);
   const [problemPhoto, setProblemPhoto] = useState<File[]>([]);
   const [submissionId,setSubmissionId]=useState("");
@@ -125,11 +129,11 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
   async function persistDraft(){
     if(!draftEnabled)return;
     const id=submissionId||newSubmissionId();setSubmissionId(id);
-    await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now()});
+    await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now(),inspection});
     setDraftAvailable(true);
   }
   async function restoreDraft(){
-    try{const d=await readVisitDraft(draftScope);if(!d)return;setProjectId(d.projectId);setSiteNotes(d.notes);setVisitPhoto(d.visit);setProblemPhoto(d.problem);setSubmissionId(d.submissionId);setLocation(null);setNotice("Draft restored. Verify your current GPS before submitting.");}
+    try{const d=await readVisitDraft(draftScope);if(!d)return;setProjectId(d.projectId);setSiteNotes(d.notes);setInspection(d.inspection?.version===1?d.inspection:emptyInspection());setVisitPhoto(d.visit);setProblemPhoto(d.problem);setSubmissionId(d.submissionId);setLocation(null);setNotice("Draft restored. Verify your current GPS before submitting.");}
     catch{setError("Could not restore the draft on this device.");}
   }
   async function discardDraft(){try{await deleteVisitDraft(draftScope);setDraftAvailable(false);setSubmissionId("");setNotice("Local draft removed.");}catch{setError("Could not remove local draft.");}}
@@ -254,8 +258,11 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
       if (isSiteVisitOffline()) throw new Error("You are offline. Reconnect before submitting; your notes and photos are preserved.");
 
       const id=submissionId||newSubmissionId();setSubmissionId(id);
-      if(draftEnabled)await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now()}).then(()=>setDraftAvailable(true)).catch(()=>{});
+      if(draftEnabled)await saveVisitDraft(draftScope,{projectId,notes:siteNotes,visit:visitPhoto,problem:problemPhoto,submissionId:id,savedAt:Date.now(),inspection}).then(()=>setDraftAvailable(true)).catch(()=>{});
+      const normalizedInspection=normalizeInspection(inspection);
+      if(normalizedInspection&&!selectedProject?.Inspection_Enabled)throw Error("Structured inspection is unavailable. Keep your draft and try again.");
       const body = new FormData();
+      if(normalizedInspection)body.append("inspection",JSON.stringify(normalizedInspection));
       body.append("submissionId",id);
       body.append("projectId", projectId);
       body.append("visitDate", new Date().toISOString().slice(0, 10));
@@ -291,6 +298,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
       }
       window.dispatchEvent(new Event("landview:site-visit-created"));
       setSiteNotes("");
+      setInspection(emptyInspection());
       setVisitPhoto([]);
       setProblemPhoto([]);
       setSubmissionId("");
@@ -335,6 +343,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
       .sv-upload-box small{overflow-wrap:anywhere;max-width:100%;font-size:11px}
       .sv-progress{font-size:12px;line-height:1.5}
       @media(max-width:600px){.sv-uploads{grid-template-columns:minmax(0,1fr)}.sv-step select,.sv-step textarea{font-size:16px;min-height:44px}.sv-msg{font-size:12px;line-height:1.45}.sv-hero p{font-size:12px}.sv-hero small{font-size:10px}.sv-step>span{font-size:11px}.sv-submit{font-size:12px}}
+      .sv-inspection{border:1px solid var(--lv-control-border,#36404a);border-radius:10px;padding:12px;min-width:0}.sv-inspection summary{cursor:pointer;font-size:14px;font-weight:700;padding:6px 0;min-height:36px}.sv-inspection p{font-size:12px;margin:0 0 10px;line-height:1.5}.sv-inspection-fields{display:grid;gap:9px}.sv-inspection-fields label{display:grid;gap:4px;font-size:13px}.sv-inspection-fields select,.sv-inspection-fields textarea{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}.sv-inspection-fields textarea{min-height:76px}
       .employee-site-visits,.employee-site-visits .sv-grid,.employee-site-visits .sv-card,.employee-site-visits .sv-step,.employee-site-visits .sv-row>div{min-width:0;max-width:100%}.employee-site-visits .sv-step select,.employee-site-visits .sv-step textarea{box-sizing:border-box;min-width:0;max-width:100%}.employee-site-visits .sv-row{grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}.employee-site-visits .sv-location-copy{min-width:0}.employee-site-visits .sv-msg{overflow-wrap:anywhere}.employee-site-visits .sv-refresh{min-height:44px;font-size:13px}.employee-site-visits .sv-card-head strong{font-size:15px}.employee-site-visits .sv-card-head small{font-size:12px}.employee-site-visits .sv-hero p,.employee-site-visits .sv-row p{font-size:13px}.employee-site-visits .sv-location-copy strong,.employee-site-visits .sv-row strong,.employee-site-visits .sv-upload-box strong{font-size:14px}.employee-site-visits .sv-location-copy small,.employee-site-visits .sv-row small,.employee-site-visits .sv-helper,.employee-site-visits .sv-empty{font-size:12px}.employee-site-visits .sv-location-btn,.employee-site-visits .sv-submit{min-height:44px;font-size:13px}.employee-site-visits .sv-status,.employee-site-visits .sv-wa{font-size:11px}.employee-site-visits .sv-wa-retry{min-height:44px;font-size:12px}
       @media(max-width:780px){.employee-site-visits .sv-grid{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-row{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-row-side{justify-items:start}.employee-site-visits .sv-wa-reason{max-width:100%;text-align:left}.employee-site-visits .sv-card-head{flex-wrap:wrap}.employee-site-visits .sv-uploads{grid-template-columns:minmax(0,1fr)}.employee-site-visits .sv-simple-form{padding:12px}.employee-site-visits .sv-step select,.employee-site-visits .sv-step textarea{font-size:16px;min-height:44px}.employee-site-visits .sv-msg{font-size:13px}.employee-site-visits .sv-helper button{min-height:44px;font-size:12px}}
     `}</style>
@@ -407,6 +416,16 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
             <textarea value={siteNotes} disabled={saving} onChange={(e) => setSiteNotes(e.target.value)} placeholder="What happened at the site? Add any problem or instruction here. (Optional)" />
           </label>
 
+          {selectedProject?.Inspection_Enabled&&<details className="sv-inspection">
+            <summary>Engineering inspection (optional)</summary>
+            <p>Internal field observations only, not design approval or a safety certificate. Unchecked areas remain not observed.</p>
+            <div className="sv-inspection-fields">
+              {inspectionAreas.map(area=><label key={area.id}>{area.label}<select disabled={saving} value={inspection.checks[area.id]||"not_observed"} onChange={e=>setInspection(current=>({...current,checks:{...current.checks,[area.id]:e.target.value}}))}>{inspectionStates.map(state=><option key={state.id} value={state.id}>{state.label}</option>)}</select></label>)}
+              <label>Internal findings<textarea maxLength={2000} disabled={saving} value={inspection.findings} onChange={e=>setInspection(current=>({...current,findings:e.target.value}))} placeholder="Describe the observation and location."/></label>
+              <label>Required follow-up<textarea maxLength={2000} disabled={saving} value={inspection.followUp} onChange={e=>setInspection(current=>({...current,followUp:e.target.value}))} placeholder="Describe the action or review needed."/></label>
+              {Object.values(inspection.checks).includes("issue_observed")&&<p>For an observed issue, enter both the finding and the required follow-up before saving.</p>}
+            </div>
+          </details>}
           {preparing&&<div role="status" className="sv-msg ok">Optimizing photos…</div>}
           {draftEnabled&&<div className="sv-helper"><button type="button" disabled={saving||preparing} onClick={()=>void persistDraft().then(()=>setNotice("Draft saved on this device for 24 hours.")).catch(()=>setError("Could not save draft."))}>Save draft</button>{draftAvailable&&<><button type="button" disabled={saving||preparing} onClick={()=>void restoreDraft()}>Restore draft</button><button type="button" disabled={saving||preparing} onClick={()=>void discardDraft()}>Discard saved draft</button></>}</div>}
           {uploadStage && <div className="sv-msg ok sv-progress" role="status" aria-live="polite">{uploadStage}</div>}
@@ -431,6 +450,7 @@ export default function EmployeeSiteVisitCenter({draftScope=""}:{draftScope?:str
                 <strong>{visit.Project_ID} · {visit.Purpose || "Site Visit"}</strong>
                 <small>{dateText(visit.Visit_Date)} · {visit.Employee_Name || visit.Visited_By || "Employee"}</small>
                 {visit.Problem_Details && <p>{visit.Problem_Details}</p>}
+                {visit.Inspection&&<details className="sv-inspection"><summary>Engineering observations</summary><div className="sv-inspection-fields">{inspectionAreas.map(area=><div key={area.id}>{area.label}: {inspectionStates.find(state=>state.id===visit.Inspection.checks?.[area.id])?.label||"Not observed"}</div>)}{visit.Inspection.findings&&<p>Findings: {visit.Inspection.findings}</p>}{visit.Inspection.followUp&&<p>Follow-up: {visit.Inspection.followUp}</p>}</div></details>}
                 {(visit.Visit_Photo_Available || visit.Problem_Photo_Available) && <div className="sv-photo-row">
                   {Array.from({length:Math.min(8, Number(visit.Visit_Photo_Count)||Number(Boolean(visit.Visit_Photo_Available)))},(_,index)=>{const url="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=visit&index="+index;return <a key={"visit-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Site visit "+(index+1)} /></a>;})}
                   {Array.from({length:Math.min(8, Number(visit.Problem_Photo_Count)||Number(Boolean(visit.Problem_Photo_Available)))},(_,index)=>{const url="/api/site-visits/media?visitId="+encodeURIComponent(visit.Visit_ID)+"&kind=problem&index="+index;return <a key={"problem-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Problem "+(index+1)} /></a>;})}

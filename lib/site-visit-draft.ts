@@ -1,5 +1,5 @@
 "use client";
-export type VisitDraft={projectId:string;notes:string;visit:File[];problem:File[];submissionId:string;savedAt:number};
+export type VisitDraft={projectId:string;notes:string;visit:File[];problem:File[];submissionId:string;savedAt:number;inspection?:{version:1;checks:Record<string,string>;findings:string;followUp:string}};
 const MAX_AGE=24*60*60*1000;
 async function db():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{const r=indexedDB.open("landview-site-visit-drafts",1);r.onupgradeneeded=()=>r.result.createObjectStore("drafts");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
