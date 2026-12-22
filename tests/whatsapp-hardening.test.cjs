@@ -71,7 +71,7 @@ test('Site Visits never substitute the Admin WhatsApp account for an offline emp
   const publisher = source('lib/whatsapp-site-visits.ts');
   assert.doesNotMatch(publisher, /queueAdminSiteVisitFallback|site-visit-fallback:/);
   assert.match(publisher, /Fail closed\. Never publish an employee Site Visit via the central Admin Bot/);
-  assert.match(publisher, /await sendFromEmployeeWhatsApp\(token, groupInviteCode, payload\)/);
+  assert.match(publisher, /await sendFromEmployeeWhatsApp\(token, groupInviteCode, payload, trustedIdentity, beforeSend\)/);
   assert.match(publisher, /status: "failed", reason: `Site Visit was not sent:/);
   const employeeRoute = source('app/api/site-visits/route.ts');
   assert.match(employeeRoute, /employee_id: employees\[0\]\.id/);

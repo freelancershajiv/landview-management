@@ -45,7 +45,7 @@ export async function deliverClientSiteVisit(visitId:string,options?:boolean|{cl
  catch{return {status:"failed",reason:"Client delivery could not be claimed. Refresh before retrying."};}
  if(claim?.status!=="claimed")return {status:claim?.status==="sent"?"sent":claim?.status==="review"?"review":claim?.status==="skipped"?"skipped":"failed",projectGroup:claim?.projectGroup,reason:claim?.reason};
  const {visit,project,lease,recipient,expectedPhone,group}=claim;
- let status:"sent"|"failed"|"review"="failed",reason="",messageId="",mediaCount=0,started=false;
+ let status:"sent"|"failed"|"review"="failed",reason="",messageId="",mediaCount=0,started=false,preSendTimeout=false;
  try{
    if(!base||!token)throw Error("Client WhatsApp configuration unavailable.");
    if(typeof visit.media_items==="string")visit.media_items=JSON.parse(visit.media_items);
@@ -53,9 +53,14 @@ export async function deliverClientSiteVisit(visitId:string,options?:boolean|{cl
    const message=formatClientSiteVisitMessage({visitId,senderEmployeeId:group?.employeeId,projectId:project.project_code,projectName:project.project_name||project.client_name_snapshot,visitDate:visit.visit_date,purpose:visit.visit_purpose||visit.purpose,problemDetails:visit.observations,actionRequired:visit.action_required});
    if(group){
      const ready=await waitForEmployeeWhatsApp(base,token,group.employeeId,expectedPhone);
-     if(!ready.ready)throw Error(ready.reason||"Engineer WhatsApp unavailable.");
-   }else await waitForClientSender(base,token);
-   const allowed=await call("siteVisitClientCheck",{visitId,lease});
+     if(!ready.ready){
+       if(ready.reason?.startsWith("Employee WhatsApp did not become ready in time")){preSendTimeout=true;throw Error(clientWait);}
+       throw Error(ready.reason||"Engineer WhatsApp unavailable.");
+     }
+   }else {
+     try{await waitForClientSender(base,token);}catch(e){if(e instanceof Error&&e.message===clientWait)preSendTimeout=true;throw e;}
+   }
+   const allowed=await call("siteVisitClientCheck",{visitId,lease,expectedPhone});
    if(!allowed?.allowed)throw Error("Client consent or verified recipient changed. Nothing sent.");
    started=true;
    const response=await fetch(base+(group?"/employee/project-visit":"/client/send-site-visit"),{method:"POST",headers:{"content-type":"application/json","x-land-view-bot-token":token},body:JSON.stringify(group?{group,expectedPhone,message,media:photos,idempotencyKey:"project-site-visit:"+visitId}:{recipient,expectedPhone,message,media:photos,idempotencyKey:"client-site-visit:"+visitId}),cache:"no-store",signal:AbortSignal.timeout(recovery?70000:150000)});
@@ -64,7 +69,7 @@ export async function deliverClientSiteVisit(visitId:string,options?:boolean|{cl
    else if(result?.deliveryUncertain===false&&[409,423].includes(response.status)){status="failed";reason=group?"Check engineer membership, group name and saved member count. No direct message sent.":"Client WhatsApp connection or registration unavailable.";}
    else{status="review";reason="Client delivery outcome uncertain. Verify before retrying.";}
  }catch(e){status=started?"review":"failed";reason=started?"Client delivery outcome uncertain. Verify before retrying.":e instanceof Error?e.message:"Could not prepare client notification.";}
- try{const result=await call("siteVisitClientFinish",{visitId,lease,status,reason,messageId,mediaCount});if(!result?.confirmed)throw Error("Not confirmed");}
+ try{const result=await call("siteVisitClientFinish",{visitId,lease,status,reason,messageId,mediaCount,preSendTimeout:preSendTimeout&&!started});if(!result?.confirmed)throw Error("Not confirmed");if(result.retryScheduled)return {status:"queued",reason:"Connection unavailable before sending. A retry is scheduled.",projectGroup:!!group};}
  catch{return {status:"review",reason:"Could not confirm stored client delivery status. Do not resend without review."};}
  return {status,reason,projectGroup:!!group};
 }

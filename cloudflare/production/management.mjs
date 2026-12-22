@@ -177,7 +177,7 @@ export default {async fetch(req,env){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
     if(["siteVisitClientClaim","siteVisitClientCheck","siteVisitClientFinish","siteVisitClientStatuses"].includes(query.action))return reply(200,await clientSiteVisitDelivery(env.DB,query,actor));
-    if(["siteVisitDeliveryClaim","siteVisitDeliveryFinish"].includes(query.action))return reply(200,await siteVisitDelivery(env.DB,query,actor));
+    if(["siteVisitDeliveryClaim","siteVisitDeliveryCheck","siteVisitDeliveryFinish"].includes(query.action))return reply(200,await siteVisitDelivery(env.DB,query,actor));
     if(actor.role==="employee")return reply(200,await employeeSiteVisitQuery(env.DB,query,actor));
     const identity={role:actor.role,userId:actor.user_key};
     // Explicit, signed domain commands; generic table gateway still cannot write financial tables.

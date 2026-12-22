@@ -17,7 +17,7 @@ export async function POST(request:NextRequest){
    const data=await queueCommand({action:"claim"});
    if(!data?.job)return reply({success:true,processed:data?.processed?1:0});
    const {job,claim}=data;
-   const service={claim,call:(action:string,input:Record<string,any>)=>queueCommand({...input,action:action==="siteVisitClientCheck"?"check":"finish",visitId:job.visit_code,destination:job.destination,jobLease:job.lease})};
+   const service={claim,call:(action:string,input:Record<string,any>)=>queueCommand({...input,action:["siteVisitClientCheck","siteVisitDeliveryCheck"].includes(action)?"check":"finish",visitId:job.visit_code,destination:job.destination,jobLease:job.lease})};
    const result=await (job.destination==="group"?deliverSavedSiteVisit:deliverClientSiteVisit)(job.visit_code,service);
    return reply({success:true,processed:1,status:result.status});
  }catch{return reply({success:false,error:"Queue drain unavailable; saved visits retained."},503);}

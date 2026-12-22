@@ -1,3 +1,4 @@
+import {siteVisitRetryAt,siteVisitRetryWindowOpen} from "./site-visit-retry.mjs";
 import {siteVisitDelivery} from "./site-visit-delivery.mjs";
 import {clientSiteVisitDelivery} from "./site-visit-client-delivery.mjs";
 const first=(db,sql,...a)=>db.prepare(sql).bind(...a).first();
@@ -17,10 +18,12 @@ export async function siteVisitQueue(db,q){
    ]);
    if(!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1"))return {idle:true};
    const lease=crypto.randomUUID();
-   const job=await first(db,"UPDATE site_visit_delivery_jobs SET status='running',lease=?,expires_at=unixepoch()+360,attempts=attempts+1,updated_at=unixepoch() WHERE rowid=(SELECT rowid FROM site_visit_delivery_jobs WHERE status='pending' AND next_try<=unixepoch() ORDER BY next_try,rowid LIMIT 1) AND status='pending' RETURNING visit_code,destination,lease",lease);
+   const job=await first(db,"UPDATE site_visit_delivery_jobs SET status='running',lease=?,expires_at=unixepoch()+360,attempts=attempts+1,updated_at=unixepoch() WHERE rowid=(SELECT rowid FROM site_visit_delivery_jobs WHERE status='pending' AND next_try<=unixepoch() ORDER BY next_try,rowid LIMIT 1) AND status='pending' RETURNING visit_code,destination,lease,attempts",lease);
    if(!job)return {idle:true};
    let claim;
-   try{claim=await (job.destination==="group"?siteVisitDelivery:clientSiteVisitDelivery)(db,{action:job.destination==="group"?"siteVisitDeliveryClaim":"siteVisitClientClaim",visitId:job.visit_code},service);}
+   const retryExpired=job.attempts>1&&!siteVisitRetryWindowOpen((await first(db,"SELECT created_at FROM site_visits WHERE visit_code=?",job.visit_code))?.created_at);
+   if(retryExpired)claim={status:"failed",reason:"Automatic retry window expired. Review before manually retrying."};
+   else try{claim=await (job.destination==="group"?siteVisitDelivery:clientSiteVisitDelivery)(db,{action:job.destination==="group"?"siteVisitDeliveryClaim":"siteVisitClientClaim",visitId:job.visit_code},service);}
    catch{claim={status:"review",reason:"Could not establish delivery claim; verify before retry."};}
    if(claim.status!=="claimed"){
      const status=["sent","failed","skipped","review"].includes(claim.status)?claim.status:"review";
@@ -34,10 +37,21 @@ export async function siteVisitQueue(db,q){
  const job=await first(db,"SELECT * FROM site_visit_delivery_jobs WHERE visit_code=? AND destination=? AND status='running' AND lease=? AND expires_at>=unixepoch()",q.visitId,q.destination,q.jobLease);
  if(!job)throw Error("Queue claim expired");
  if(q.action==="check"){
-   if(q.destination!=="client")throw Error("Invalid check");
-   return clientSiteVisitDelivery(db,{action:"siteVisitClientCheck",visitId:q.visitId,lease:q.lease},service);
+   if(q.destination==="group")return siteVisitDelivery(db,{action:"siteVisitDeliveryCheck",visitId:q.visitId,lease:q.lease,employeeId:q.employeeId,projectId:q.projectId,phoneNumber:q.phoneNumber},service);
+   return clientSiteVisitDelivery(db,{action:"siteVisitClientCheck",visitId:q.visitId,lease:q.lease,expectedPhone:q.expectedPhone},service);
  }
  const result=await (q.destination==="group"?siteVisitDelivery:clientSiteVisitDelivery)(db,{action:q.destination==="group"?"siteVisitDeliveryFinish":"siteVisitClientFinish",visitId:q.visitId,lease:q.lease,status:q.status,reason:q.reason,messageId:q.messageId,mediaCount:q.mediaCount},service);
+ if(result.confirmed&&q.status==="failed"&&q.preSendTimeout===true){
+   const visit=await first(db,"SELECT created_at FROM site_visits WHERE visit_code=?",q.visitId);
+   const nextTry=siteVisitRetryAt(job,q,visit?.created_at);
+   if(nextTry!==null){
+     const reason="Connection unavailable before sending. A retry is scheduled.";
+     const steps=[db.prepare("UPDATE site_visit_delivery_jobs SET status='pending',reason=?,next_try=?,lease=NULL,expires_at=NULL,updated_at=unixepoch() WHERE visit_code=? AND destination=? AND lease=? AND status='running'").bind(reason,nextTry,q.visitId,q.destination,q.jobLease)];
+     if(q.destination==="group")steps.push(db.prepare("UPDATE site_visits SET whatsapp_publish_status='queued',whatsapp_publish_reason=?,updated_at=? WHERE visit_code=? AND whatsapp_publish_status='failed' AND whatsapp_message_id IS NULL AND whatsapp_sent_at IS NULL AND EXISTS(SELECT 1 FROM site_visit_delivery_jobs j WHERE j.visit_code=site_visits.visit_code AND j.destination='group' AND j.status='pending' AND j.next_try=?)").bind(reason,new Date().toISOString(),q.visitId,nextTry));
+     const writes=await db.batch(steps);
+     return {confirmed:true,retryScheduled:Number(writes[0]?.meta?.changes||0)===1};
+   }
+ }
  const status=result.confirmed?q.status:"review";
  await run(db,"UPDATE site_visit_delivery_jobs SET status=?,reason=?,lease=NULL,expires_at=NULL,updated_at=unixepoch() WHERE visit_code=? AND destination=? AND lease=? AND status='running'",status,String(q.reason||"").slice(0,1000),q.visitId,q.destination,q.jobLease);
  return {confirmed:result.confirmed};

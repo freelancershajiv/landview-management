@@ -40,13 +40,13 @@ test('cold start waits for ownership then refreshes consent before one send',asy
 });
 test('unavailable sender remains retryable without posting',async()=>{
  const r=await simulate({readyAt:Infinity});
- assert.equal(r.sends,0);assert.equal(r.clock,75000);assert.equal(r.stored.reason,"client timeout");assert.equal(r.stored.status,'failed');
+ assert.equal(r.sends,0);assert.equal(r.clock,75000);assert.equal(r.stored.reason,"client timeout");assert.equal(r.stored.status,'failed');assert.equal(r.stored.preSendTimeout,true);
 });
 test('revoked consent blocks a warmed sender',async()=>{
- const r=await simulate({consent:false});assert.equal(r.sends,0);assert.equal(r.stored.status,'failed');
+ const r=await simulate({consent:false});assert.equal(r.sends,0);assert.equal(r.stored.status,'failed');assert.equal(r.stored.preSendTimeout,false);
 });
 test('ambiguous POST stops for review and is never repeated',async()=>{
- const r=await simulate({uncertain:true});assert.equal(r.sends,1);assert.equal(r.stored.status,'review');
+ const r=await simulate({uncertain:true});assert.equal(r.sends,1);assert.equal(r.stored.status,'review');assert.equal(r.stored.preSendTimeout,false);
 });
 test('sent or held client records bypass network calls',async()=>{
  for(const claim of ['sent','review']){

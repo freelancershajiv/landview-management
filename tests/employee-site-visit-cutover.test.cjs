@@ -130,3 +130,114 @@ test("GPS freshness rejects stale, invalid and implausibly future device reading
  assert.match(route,/freshVisitGps\(locationCapturedAt\)/);
  assert.match(worker,/freshVisitGps\(row.location_captured_at,Date.now\(\),VISIT_GPS_WRITE_MAX_AGE_MS\)/);
 });
+
+function deliveryFixture(){
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ db.exec(`
+ CREATE TABLE wa_controls(singleton INTEGER PRIMARY KEY,enabled INTEGER);
+ INSERT INTO wa_controls VALUES(1,1);
+ CREATE TABLE employees(id TEXT PRIMARY KEY,employee_code TEXT,name TEXT,phone_number TEXT,status TEXT);
+ INSERT INTO employees VALUES('e','EMP-0004','Engineer','01812345678','Active'),('a','EMP-0002','Admin','01912345678','Active');
+ CREATE TABLE projects(id TEXT PRIMARY KEY,project_code TEXT,project_name TEXT,client_name_snapshot TEXT,location TEXT,phone_number_snapshot TEXT,whatsapp_updates_enabled INTEGER,whatsapp_number_status TEXT,whatsapp_checked_phone TEXT,whatsapp_number_checked_at TEXT);
+ INSERT INTO projects VALUES('p','LV-001','Project','Client','Feni','01712345678',1,'active','8801712345678','2026-01-01T00:00:00.000Z');
+ CREATE TABLE site_visits(visit_code TEXT PRIMARY KEY,employee_id TEXT,project_id TEXT,created_at TEXT,updated_at TEXT,whatsapp_publish_status TEXT,whatsapp_publish_reason TEXT,whatsapp_lease_token TEXT,whatsapp_lease_expires_at TEXT,whatsapp_message_id TEXT,whatsapp_sent_at TEXT,whatsapp_media_count INTEGER,whatsapp_last_attempt_at TEXT,whatsapp_attempt_count INTEGER DEFAULT 0);
+ CREATE TABLE wa_site_visit_client(visit_code TEXT PRIMARY KEY,project_id TEXT,recipient TEXT,status TEXT,lease TEXT,attempts INTEGER,updated_at TEXT,reason TEXT,message_id TEXT,media_count INTEGER,sent_at TEXT);
+ `);
+ db.exec(fs.readFileSync("cloudflare/production/site-visit-queue.sql","utf8"));
+ const statement=(sql,args=[])=>({
+   bind(...a){return statement(sql,a);},
+   first:async()=>db.prepare(sql).get(...args),
+   all:async()=>({results:db.prepare(sql).all(...args)}),
+   run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}}),
+   syncRun:()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})
+ });
+ const d1={prepare:sql=>statement(sql),batch:async steps=>{
+   db.exec("BEGIN");try{const out=steps.map(s=>s.syncRun());db.exec("COMMIT");return out;}catch(e){db.exec("ROLLBACK");throw e;}
+ }};
+ const start=()=>db.prepare("INSERT INTO site_visits(visit_code,employee_id,project_id,created_at,updated_at,whatsapp_publish_status,whatsapp_publish_reason) VALUES('new','e','p',?,?,'queued','D1 delivery queue v1')").run(new Date().toISOString(),new Date().toISOString());
+ start();
+ return {db,d1};
+}
+const groupTimeout="Group connection timed out before sending. No message was posted.";
+const clientTimeout="Client connection timed out before sending. No message was posted.";
+function finishJob(queue,d1,claimed,result){
+ return queue(d1,{action:"finish",visitId:claimed.job.visit_code,destination:claimed.job.destination,jobLease:claimed.job.lease,lease:claimed.claim.lease,...result});
+}
+test("site-visit retries are destination-specific, explicitly pre-send, bounded and time limited",async()=>{
+ const {siteVisitRetryAt}=await import("../cloudflare/production/site-visit-retry.mjs");
+ const now=Date.now(),created=new Date(now-1000).toISOString();
+ const result={status:"failed",reason:groupTimeout,preSendTimeout:true};
+ assert.equal(siteVisitRetryAt({destination:"group",attempts:1},result,created,now),Math.floor(now/1000)+180);
+ assert.equal(siteVisitRetryAt({destination:"group",attempts:2},result,created,now),Math.floor(now/1000)+600);
+ for(const attempts of [0,3,4])assert.equal(siteVisitRetryAt({destination:"group",attempts},result,created,now),null);
+ for(const bad of [{...result,preSendTimeout:false},{...result,status:"review"},{...result,messageId:"receipt"},{...result,mediaCount:1},{...result,reason:clientTimeout}])assert.equal(siteVisitRetryAt({destination:"group",attempts:1},bad,created,now),null);
+ assert.equal(siteVisitRetryAt({destination:"client",attempts:1},{...result,reason:clientTimeout},new Date(now-6*3600*1000).toISOString(),now),null);
+});
+test("a failed group preflight schedules a durable retry and does not block or resend the client",async()=>{
+ const {siteVisitQueue}=await import("../cloudflare/production/site-visit-queue.mjs");
+ const {siteVisitDelivery}=await import("../cloudflare/production/site-visit-delivery.mjs");
+ const {db,d1}=deliveryFixture();
+ try{
+   const group=await siteVisitQueue(d1,{action:"claim"});
+   assert.equal(group.job.destination,"group");
+   assert.equal(group.claim.status,"claimed");
+   const check={action:"check",destination:"group",visitId:"new",jobLease:group.job.lease,lease:group.claim.lease,employeeId:"e",projectId:"p",phoneNumber:"01812345678"};
+   assert.equal((await siteVisitQueue(d1,check)).allowed,true);
+   db.exec("UPDATE employees SET phone_number='01812345679' WHERE id='e'");
+   assert.equal((await siteVisitQueue(d1,check)).allowed,false);
+   db.exec("UPDATE employees SET phone_number='01812345678' WHERE id='e'; UPDATE wa_controls SET enabled=0");
+   assert.equal((await siteVisitQueue(d1,check)).allowed,false);
+   db.exec("UPDATE wa_controls SET enabled=1");
+   const result=await finishJob(siteVisitQueue,d1,group,{status:"failed",reason:groupTimeout,preSendTimeout:true});
+   assert.equal(result.retryScheduled,true);
+   assert.equal(db.prepare("SELECT whatsapp_publish_status status FROM site_visits").get().status,"queued");
+   assert.equal((await siteVisitDelivery(d1,{action:"siteVisitDeliveryClaim",visitId:"new"},{role:"admin"})).status,"review");
+   const client=await siteVisitQueue(d1,{action:"claim"});
+   assert.equal(client.job.destination,"client");
+   assert.equal(client.claim.status,"claimed");
+   const ccheck={action:"check",destination:"client",visitId:"new",jobLease:client.job.lease,lease:client.claim.lease,expectedPhone:client.claim.expectedPhone};
+   assert.equal((await siteVisitQueue(d1,ccheck)).allowed,true);
+   db.exec("UPDATE employees SET phone_number='01912345679' WHERE id='a'");
+   assert.equal((await siteVisitQueue(d1,ccheck)).allowed,false);
+   db.exec("UPDATE employees SET phone_number='01912345678' WHERE id='a'");
+   assert.equal((await finishJob(siteVisitQueue,d1,client,{status:"sent",messageId:"provider-receipt",mediaCount:1})).confirmed,true);
+   assert.equal((await siteVisitQueue(d1,{action:"claim"})).idle,true);
+   for(let attempt=2;attempt<=3;attempt++){
+     db.exec("UPDATE site_visit_delivery_jobs SET next_try=unixepoch()-1 WHERE destination='group'");
+     const retry=await siteVisitQueue(d1,{action:"claim"});
+     assert.equal(retry.job.attempts,attempt);
+     const finished=await finishJob(siteVisitQueue,d1,retry,{status:"failed",reason:groupTimeout,preSendTimeout:true});
+     assert.equal(Boolean(finished.retryScheduled),attempt===2);
+   }
+   assert.equal(db.prepare("SELECT status FROM site_visit_delivery_jobs WHERE destination='group'").get().status,"failed");
+   assert.equal(db.prepare("SELECT status FROM wa_site_visit_client").get().status,"sent");
+   assert.equal((await siteVisitQueue(d1,{action:"claim"})).idle,true);
+ }finally{db.close();}
+});
+test("client retry stays queued in the dashboard; ambiguous results never retry",async()=>{
+ const {siteVisitQueue}=await import("../cloudflare/production/site-visit-queue.mjs");
+ const {clientSiteVisitDelivery}=await import("../cloudflare/production/site-visit-client-delivery.mjs");
+ const {db,d1}=deliveryFixture();
+ try{
+   const group=await siteVisitQueue(d1,{action:"claim"});
+   await finishJob(siteVisitQueue,d1,group,{status:"review",reason:groupTimeout,preSendTimeout:true});
+   const client=await siteVisitQueue(d1,{action:"claim"});
+   const result=await finishJob(siteVisitQueue,d1,client,{status:"failed",reason:clientTimeout,preSendTimeout:true});
+   assert.equal(result.retryScheduled,true);
+   const statuses=await clientSiteVisitDelivery(d1,{action:"siteVisitClientStatuses",visitIds:["new"]},{role:"admin"});
+   assert.equal(statuses[0].status,"pending");
+   assert.equal((await clientSiteVisitDelivery(d1,{action:"siteVisitClientClaim",visitId:"new"},{role:"admin"})).status,"review");
+   db.exec("UPDATE site_visit_delivery_jobs SET next_try=unixepoch()-1 WHERE destination='client'");
+   db.exec("UPDATE wa_controls SET enabled=0");
+   assert.equal((await siteVisitQueue(d1,{action:"claim"})).idle,true);
+   db.exec("UPDATE wa_controls SET enabled=1; UPDATE site_visits SET created_at='2026-12-16T00:00:00.000Z'");
+   const expired=await siteVisitQueue(d1,{action:"claim"});
+   assert.equal(expired.status,"failed");
+   const expiredStatuses=await clientSiteVisitDelivery(d1,{action:"siteVisitClientStatuses",visitIds:["new"]},{role:"admin"});
+   assert.match(expiredStatuses[0].last_error,/retry window expired/);
+   assert.equal(db.prepare("SELECT status FROM site_visit_delivery_jobs WHERE destination='group'").get().status,"review");
+   assert.equal(db.prepare("SELECT status FROM site_visit_delivery_jobs WHERE destination='client'").get().status,"failed");
+   assert.equal((await siteVisitQueue(d1,{action:"claim"})).idle,true);
+ }finally{db.close();}
+});
