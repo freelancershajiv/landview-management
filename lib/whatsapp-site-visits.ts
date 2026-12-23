@@ -43,6 +43,7 @@ export type SiteVisitWhatsAppResult = {
   mediaCount?: number;
   reason?: string;
   client?: ClientSiteVisitResult;
+  preSendTimeout?: true;
 };
 
 export type ClientSiteVisitResult = { projectGroup?: boolean; status: "sent" | "queued" | "skipped" | "failed" | "suppressed" | "review"; reason?: string };
@@ -358,6 +359,8 @@ async function sendFromEmployeeWhatsApp(
   token: string,
   groupInviteCode: string,
   payload: SiteVisitWhatsAppPayload,
+  trustedIdentity?: {active:boolean;phone:string},
+  beforeSend?:()=>Promise<boolean>,
 ): Promise<SiteVisitWhatsAppResult> {
   const base = String(process.env.WHATSAPP_BOT_URL || "").trim().replace(/\/+$/, "");
   const employeeId = text(payload.senderEmployeeId || payload.employeeId, 120).toUpperCase();
@@ -366,7 +369,7 @@ async function sendFromEmployeeWhatsApp(
 
   // Verify both employee identity and the linked WhatsApp mobile number.
   // A linked but different account must never publish another employee's visit.
-  const { active, phone: expectedPhone } = await employeeWhatsAppIdentity(employeeId);
+  const { active, phone: expectedPhone } = trustedIdentity || await employeeWhatsAppIdentity(employeeId);
   if (!active) {
     return { status: "failed", reason: `WhatsApp sender ${employeeId} is not an active registered employee. No message was sent.` };
   }
@@ -377,12 +380,16 @@ async function sendFromEmployeeWhatsApp(
   const readiness = await waitForEmployeeWhatsApp(base, token, employeeId, expectedPhone);
   if (!readiness.ready) {
     if (readiness.reason?.startsWith("Employee WhatsApp did not become ready in time"))
-      return {status:"failed",reason:groupWait};
+      return {status:"failed",reason:groupWait,preSendTimeout:true};
     return { status: "failed", reason: `Site Visit was not sent: ${employeeId} WhatsApp is unavailable or unverified. ${readiness.reason || ""} Reconnect ${employeeId} and use Retry WhatsApp; the Admin account will not substitute.` };
   }
 
   const message = formatSiteVisitWhatsAppMessage(payload);
   const media = directMedia(payload);
+  if(beforeSend){
+    try{if(!await beforeSend())return {status:"failed",reason:"Delivery paused or original employee/project changed. Nothing sent."};}
+    catch{return {status:"failed",reason:"Could not revalidate delivery authorization. Nothing sent."};}
+  }
   try {
     const response = await fetch(`${base}/employee/send-verified`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-land-view-bot-token": token },
@@ -402,7 +409,7 @@ async function sendFromEmployeeWhatsApp(
   }
 }
 
-export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPayload): Promise<SiteVisitWhatsAppResult> {
+export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPayload, trustedIdentity?: {active:boolean;phone:string},beforeSend?:()=>Promise<boolean>): Promise<SiteVisitWhatsAppResult> {
   const token = String(process.env.WHATSAPP_BOT_API_TOKEN || "").trim();
   const groupInviteCode = String(process.env.WHATSAPP_SITE_VISIT_GROUP_INVITE_CODE || "").trim();
   if (!token || !groupInviteCode) return { status: "failed", reason: "WhatsApp delivery configuration is incomplete." };
@@ -411,7 +418,7 @@ export async function attemptQueuedGroupDelivery(payload: SiteVisitWhatsAppPaylo
   if (!assignedEmployeeId || !requestedSenderId) return { status: "failed", reason: "Site Visit WhatsApp sender identity is missing." };
   if (assignedEmployeeId !== requestedSenderId) return { status: "failed", reason: "Site Visit sender identity mismatch." };
   // Fail closed. Never publish an employee Site Visit via the central Admin Bot.
-  const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload);
+  const result = await sendFromEmployeeWhatsApp(token, groupInviteCode, payload, trustedIdentity, beforeSend);
   return result;
 }
 

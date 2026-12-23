@@ -37,7 +37,7 @@ function closed(row: Row) {
 }
 
 async function loadTasks() {
-  const response = await fetch("/api/task-center", {
+  const response = await fetch("/api/site-visit-assignments?view=open", {
     credentials: "same-origin",
     cache: "no-store",
   });
@@ -52,26 +52,28 @@ export default function EmployeeSiteVisitAssignments({ showRecordButton = false 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false,generation=0;
     async function load() {
+      const requestId=++generation;
       setLoading(true);
       setError("");
       try {
         const next = await loadTasks();
-        if (!cancelled) setData(next);
+        if (!cancelled&&requestId===generation) setData(next);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load assigned Site Visits.");
+        if (!cancelled&&requestId===generation) setError(e instanceof Error ? e.message : "Could not load assigned Site Visits.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled&&requestId===generation) setLoading(false);
       }
     }
     void load();
-    return () => { cancelled = true; };
+    window.addEventListener("landview:site-visit-created",load);
+    return () => { cancelled = true;window.removeEventListener("landview:site-visit-created",load); };
   }, []);
 
   const today = localDhakaDate(0);
   const rows = useMemo(() => {
-    const tasks: Row[] = data?.tasks || [];
+    const tasks: Row[] = (Array.isArray(data?.assignments)?data.assignments:[]).map((row:Row)=>({task_type:"Site Visit",task_code:row.Task_Code,due_date:row.Visit_Date,status:row.Status,priority:row.Priority,project_code:row.Project_ID,project_name_snapshot:row.Project_Name,project_owner_name:row.Owner_Name,project_location:row.Location,description:row.Instructions,created_at:row.Assigned_At}));
     return tasks
       .filter((row) => String(row.task_type || "").trim().toLowerCase() === "site visit" && !closed(row) && String(row.due_date || "").trim())
       .sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")) || String(a.created_at || "").localeCompare(String(b.created_at || "")));
@@ -80,10 +82,8 @@ export default function EmployeeSiteVisitAssignments({ showRecordButton = false 
   const todayRows = useMemo(() => rows.filter((row) => String(row.due_date) === today), [rows, today]);
   const upcomingRows = useMemo(() => rows.filter((row) => String(row.due_date) > today), [rows, today]);
 
-  if (!showRecordButton && !loading && !error && !rows.length) return null;
-
   function openRecord() {
-    window.location.hash = "visits";
+    window.location.hash = document.getElementById("site-visits")?"site-visits":"visits";
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -108,8 +108,9 @@ export default function EmployeeSiteVisitAssignments({ showRecordButton = false 
       .esva-days{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr);gap:12px}.esva-day{border:1px solid var(--theme-line-_2d3740,var(--lv-border-default));border-radius:12px;background:var(--theme-bg-_10161b,var(--lv-surface-panel));overflow:hidden}.esva-day.attention{border-color:color-mix(in srgb,var(--lv-danger) 40%,var(--lv-border-default))}.esva-day-title{padding:12px 14px;border-bottom:1px solid var(--theme-line-_29333c,var(--lv-border-default));font-size:11px;font-weight:950;letter-spacing:.07em;text-transform:uppercase;color:var(--theme-ink-_aeb7bf,var(--lv-text-secondary))}.esva-list{display:grid}.esva-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:15px;border-top:1px solid var(--theme-line-_252e36,var(--lv-border-subtle))}.esva-card:first-child{border-top:0}.esva-card strong{display:block;font-size:13px;line-height:1.4;color:var(--theme-ink-_f3f5f6,var(--lv-text-strong))}.esva-card span{display:block;margin-top:5px;font-size:11px;line-height:1.5;color:var(--theme-ink-_818d98,var(--lv-text-secondary))}.esva-visit-date{margin:0 0 6px!important;color:var(--lv-brand-text)!important;font-size:10px!important;font-weight:950!important;letter-spacing:.05em;text-transform:uppercase}.esva-priority{align-self:start;padding:6px 8px;border-radius:999px;background:var(--theme-bg-_20272d,var(--lv-surface-muted));font-size:10px!important;font-weight:950!important;white-space:nowrap}.esva-priority.high{background:var(--lv-danger-soft);color:var(--lv-danger)!important}.esva-empty{padding:19px 14px;text-align:center;font-size:11px;color:var(--theme-ink-_77838d,var(--lv-text-muted))}.esva-loading{padding:16px;border:1px solid var(--theme-line-_303a44,var(--lv-border-default));border-radius:12px;font-size:12px;color:var(--theme-ink-_86929d,var(--lv-text-secondary))}.esva-overdue{border:1px solid color-mix(in srgb,var(--lv-danger) 35%,var(--lv-border-default));border-radius:12px;overflow:hidden;background:var(--lv-danger-soft)}.esva-overdue .esva-day-title{color:var(--lv-danger)}
       @media(max-width:760px){.esva-days{grid-template-columns:1fr}.esva-head{flex-direction:column;align-items:stretch;padding:16px}.esva-actions{width:100%}.esva-record{flex:1}.esva-count{min-width:46px;height:46px}.esva-card{padding:14px}.esva-head h3{font-size:20px}.esva-head p{font-size:12px}}
     `}</style>
-    <div className="esva-head"><div><small>Assigned field work</small><h3>My Site Visit Schedule</h3><p>Today&apos;s visits and every future visit already scheduled by management appear here, with Project Name and Owner Name kept separate.</p></div><div className="esva-actions">{showRecordButton && <button type="button" className="esva-record" onClick={openRecord}>Record Site Visit</button>}<div className="esva-count">{rows.length}</div></div></div>
+    <div className="esva-head"><div><small>Assigned field work</small><h3>My Site Visit Schedule</h3><p>Your overdue, today&apos;s and upcoming assigned visits.</p></div><div className="esva-actions">{showRecordButton && <button type="button" className="esva-record" onClick={openRecord}>Record Site Visit</button>}<div className="esva-count">{rows.length}</div></div></div>
     {error && <div className="esva-error">{error}</div>}
+    {data?.truncated&&<div className="esva-error">Showing the first 500 open assignments. Contact management if a visit is missing.</div>}
     {loading ? <div className="esva-loading">Loading Site Visit schedule…</div> : <>
       {overdueRows.length > 0 && <div className="esva-overdue"><div className="esva-day-title">Overdue · needs attention</div><div className="esva-list">{overdueRows.map((row) => visitCard(row, true))}</div></div>}
       <div className="esva-days">

@@ -45,7 +45,14 @@ export async function GET(request: NextRequest) {
     const visit = rows[0];
     if (!await canViewVisit(user, visit)) return deny("Access denied for this Site Visit.", 403);
 
-    const driveFileId = kind === "visit" ? clean(visit.visit_photo_drive_file_id, 500) : clean(visit.problem_photo_drive_file_id, 500);
+    const rawIndex=request.nextUrl.searchParams.get("index");
+    if(rawIndex!==null&&!/^[0-7]$/.test(rawIndex))return deny("Invalid photo index.",400);
+    const index=Number(rawIndex||0);
+    let items:Row[]=[];
+    try{const raw=typeof visit.media_items==="string"?JSON.parse(visit.media_items):visit.media_items;if(Array.isArray(raw))items=raw.filter(item=>item?.kind===kind).sort((a,b)=>Number(a.sortOrder??a.sort_order??0)-Number(b.sortOrder??b.sort_order??0));}catch{/* legacy */}
+    if(index>0&&!items[index])return deny("Photo not found.",404);
+    const item=items[index];
+    const driveFileId = item ? clean(item.fileId||item.file_id,500) : kind === "visit" ? clean(visit.visit_photo_drive_file_id, 500) : clean(visit.problem_photo_drive_file_id, 500);
     if (driveFileId) {
       if (isR2FileId(driveFileId)) {
         const media = await readSiteVisitMediaFromR2(driveFileId);
@@ -88,7 +95,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Backward compatibility for legacy Supabase Storage photos.
-    const path = kind === "visit" ? clean(visit.visit_photo_path, 500) : clean(visit.problem_photo_path, 500);
+    const path = item ? clean(item.path,500) : kind === "visit" ? clean(visit.visit_photo_path, 500) : clean(visit.problem_photo_path, 500);
     if (!path) return deny("No photo is attached to this Site Visit.", 404);
     const signed = await getSiteVisitMediaUrl(path, 900);
     return NextResponse.redirect(signed.url, 302);

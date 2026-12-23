@@ -24,7 +24,7 @@ export async function clientSiteVisitDelivery(db,q,actor){
  if(!["admin","manager","employee"].includes(actor?.role))throw Error("Access denied");
  if(q.action==="siteVisitClientStatuses"){
    if(actor.role==="employee"||!Array.isArray(q.visitIds)||q.visitIds.length>5000||q.visitIds.some(x=>typeof x!=="string"||x.length>120))throw Error("Invalid status query");
-   return all(db,"SELECT visit_code,recipient LIKE 'group:%' AS project_group,status,reason AS last_error,sent_at,message_id AS provider_message_id,attempts AS attempt_count FROM wa_site_visit_client WHERE visit_code IN (SELECT value FROM json_each(?))",JSON.stringify(q.visitIds));
+   return all(db,"SELECT c.visit_code,c.recipient LIKE 'group:%' AS project_group,CASE WHEN c.status='failed' AND j.updated_at>=unixepoch(c.updated_at) AND j.status IN ('pending','running','review','skipped') THEN CASE j.status WHEN 'running' THEN 'sending' WHEN 'skipped' THEN 'suppressed' ELSE j.status END ELSE c.status END AS status,CASE WHEN c.status='failed' AND j.updated_at>=unixepoch(c.updated_at) AND j.status IN ('pending','running','review','skipped','failed') THEN coalesce(j.reason,c.reason) ELSE c.reason END AS last_error,c.sent_at,c.message_id AS provider_message_id,c.attempts AS attempt_count FROM wa_site_visit_client c LEFT JOIN site_visit_delivery_jobs j ON j.visit_code=c.visit_code AND j.destination='client' WHERE c.visit_code IN (SELECT value FROM json_each(?)) UNION ALL SELECT j.visit_code,0 AS project_group,CASE j.status WHEN 'running' THEN 'sending' WHEN 'skipped' THEN 'suppressed' ELSE j.status END,j.reason,NULL,NULL,j.attempts FROM site_visit_delivery_jobs j WHERE j.destination='client' AND j.visit_code IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM wa_site_visit_client c WHERE c.visit_code=j.visit_code)",JSON.stringify(q.visitIds),JSON.stringify(q.visitIds));
  }
  if(typeof q.visitId!=="string"||!q.visitId||q.visitId.length>120)throw Error("Invalid visit");
  const own=actor.role==="employee"?await first(db,"SELECT id FROM employees WHERE employee_code=? AND lower(trim(status))='active'",actor.employee_code):null;
@@ -32,6 +32,7 @@ export async function clientSiteVisitDelivery(db,q,actor){
  const visit=await first(db,"SELECT * FROM site_visits WHERE visit_code=?"+(own?" AND employee_id=?":""),q.visitId,...(own?[own.id]:[]));
  if(!visit)return {status:"failed",reason:"Visit not available."};
  if(q.action==="siteVisitClientClaim"){
+   if(!actor.queueService&&await first(db,"SELECT 1 FROM site_visit_delivery_jobs WHERE visit_code=? AND destination='client' AND status IN ('pending','running','review')",q.visitId))return {status:"review",reason:"Client delivery already queued or requires review."};
    const prior=await first(db,"SELECT * FROM wa_site_visit_client WHERE visit_code=?",q.visitId);
    if(prior?.status==="sent")return {status:"sent",projectGroup:prior.recipient.startsWith("group:")};
    if(prior&&prior.status!=="failed")return {status:"review",reason:"Delivery in progress or uncertain. Do not resend."};
@@ -47,15 +48,19 @@ export async function clientSiteVisitDelivery(db,q,actor){
    const expectedPhone=group?.expectedPhone||phone(sender?.phone_number);
    if(!/^8801[3-9]\d{8}$/.test(expectedPhone))return {status:"failed",reason:"Admin client notification account is unverified."};
    const stamp=new Date().toISOString(),lease=crypto.randomUUID();
-   const claim=await first(db,"INSERT INTO wa_site_visit_client(visit_code,project_id,recipient,status,lease,attempts,updated_at) VALUES(?,?,?,'sending',?,1,?) ON CONFLICT(visit_code) DO UPDATE SET status='sending',lease=excluded.lease,attempts=wa_site_visit_client.attempts+1,reason=NULL,updated_at=excluded.updated_at WHERE wa_site_visit_client.status='failed' AND wa_site_visit_client.recipient=excluded.recipient AND wa_site_visit_client.project_id=excluded.project_id AND wa_site_visit_client.message_id IS NULL RETURNING lease",q.visitId,project.id,recipient,lease,stamp);
+   const claim=await first(db,"INSERT INTO wa_site_visit_client(visit_code,project_id,recipient,status,lease,attempts,updated_at) VALUES(?,?,?,'sending',?,1,?) ON CONFLICT(visit_code) DO UPDATE SET status='sending',lease=excluded.lease,attempts=wa_site_visit_client.attempts+1,reason=NULL,updated_at=excluded.updated_at WHERE wa_site_visit_client.status='failed' AND wa_site_visit_client.recipient=excluded.recipient AND wa_site_visit_client.project_id=excluded.project_id AND wa_site_visit_client.message_id IS NULL AND (?=1 OR NOT EXISTS(SELECT 1 FROM site_visit_delivery_jobs j WHERE j.visit_code=wa_site_visit_client.visit_code AND j.destination='client' AND j.status IN ('pending','running','review'))) RETURNING lease",q.visitId,project.id,recipient,lease,stamp,actor.queueService?1:0);
    if(!claim)return {status:"review",reason:"Delivery already claimed. Refresh."};
    return {status:"claimed",lease,visit,...(group?{group:{jid:group.jid,title:group.title,members:group.members,employeeId:group.employeeId}}:{}),project:{project_code:project.project_code,project_name:project.project_name,client_name_snapshot:project.client_name_snapshot},recipient,expectedPhone};
  }
  if(q.action==="siteVisitClientCheck"){
    const claim=await first(db,"SELECT recipient,project_id FROM wa_site_visit_client WHERE visit_code=? AND lease=? AND status='sending'",q.visitId,q.lease);
    const group=await routeFor(db,visit);
-   if(group)return {allowed:!!claim&&!group.blocked&&claim.project_id===visit.project_id&&claim.recipient===group.recipient&&!!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1")};
+   if(group)return {allowed:!!claim&&!group.blocked&&claim.project_id===visit.project_id&&claim.recipient===group.recipient&&((!actor.queueService&&q.expectedPhone===undefined)||q.expectedPhone===group.expectedPhone)&&!!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1")};
    const p=await first(db,"SELECT phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,whatsapp_number_checked_at FROM projects WHERE id=?",visit.project_id);
+   if(actor.queueService||q.expectedPhone!==undefined){
+     const sender=await first(db,"SELECT phone_number FROM employees WHERE employee_code='EMP-0002' AND lower(trim(status))='active'");
+     if(!q.expectedPhone||phone(sender?.phone_number)!==q.expectedPhone)return {allowed:false};
+   }
    return {allowed:!!claim&&claim.project_id===visit.project_id&&recipientFor(p,visit)===claim.recipient&&!!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1")};
  }
  if(q.action!=="siteVisitClientFinish"||typeof q.lease!=="string"||!["sent","failed","review"].includes(q.status))throw Error("Invalid result");

@@ -71,11 +71,11 @@ test('Site Visits never substitute the Admin WhatsApp account for an offline emp
   const publisher = source('lib/whatsapp-site-visits.ts');
   assert.doesNotMatch(publisher, /queueAdminSiteVisitFallback|site-visit-fallback:/);
   assert.match(publisher, /Fail closed\. Never publish an employee Site Visit via the central Admin Bot/);
-  assert.match(publisher, /const result = await sendFromEmployeeWhatsApp\(token, groupInviteCode, payload\)/);
+  assert.match(publisher, /await sendFromEmployeeWhatsApp\(token, groupInviteCode, payload, trustedIdentity, beforeSend\)/);
   assert.match(publisher, /status: "failed", reason: `Site Visit was not sent:/);
   const employeeRoute = source('app/api/site-visits/route.ts');
   assert.match(employeeRoute, /employee_id: employees\[0\]\.id/);
-  assert.match(employeeRoute, /deliverSavedSiteVisit\(visitCode\)/);
+  assert.match(employeeRoute, /after\(wakeSiteVisitQueue\)/);
   const claim = source('cloudflare/production/site-visit-delivery.mjs');
   assert.match(claim, /WHERE id=\? AND lower\(trim\(status\)\)='active'",visit\.employee_id/);
   assert.match(claim, /AND employee_id=\?/);
@@ -184,10 +184,16 @@ test('temporary version lookup failures preserve the last known usable version i
 
  test('employee queue is claimed atomically, paused before claims, and interrupted leases require review',()=> {
  const worker=source('app/api/internal/site-visit-whatsapp-drain/route.ts');
- assert.match(worker,/if\(!await sendingEnabled\(\)\)/);
- assert.match(worker,/whatsapp_publish_status:"queued",whatsapp_sent_at:null,whatsapp_message_id:null/);
- assert.match(worker,/whatsapp_publish_status:"sending",whatsapp_lease_token:lease/);
- assert.match(worker,/whatsapp_publish_status:"review"/);
+ assert.match(worker,/if\(!authorized\(request\)\)/);
+ assert.match(worker,/queueCommand\(\{action:"claim"\}\)/);
+ const queue=source('cloudflare/production/site-visit-queue.mjs');
+ assert.match(queue,/wa_controls WHERE singleton=1 AND enabled=1/);
+ assert.match(queue,/AND status='pending' RETURNING/);
+ assert.match(queue,/status='review'.*expires_at<unixepoch\(\)/);
+ assert.match(queue,/status='running' AND lease=\?/);
+ const claim=source('cloudflare/production/site-visit-delivery.mjs');
+ assert.match(claim,/whatsapp_message_id IS NULL AND whatsapp_sent_at IS NULL/);
+ assert.match(claim,/whatsapp_lease_token=\?/);
  const gateway=source('whatsapp-service/gateway.mjs');
  assert.match(gateway,/if \(sendingPaused\(\) \|\| shuttingDown\) return/);
  assert.match(gateway,/if \(employeeDrainRunning\) \{ if \(!fallback\) employeeDrainWakePending = true; return \}/);

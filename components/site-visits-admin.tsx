@@ -1,6 +1,8 @@
 "use client";
 
+import { inspectionAreas,inspectionStates } from "@/lib/site-visit-inspection.mjs";
 import { recoverable } from "@/lib/site-visit-recovery";
+import SiteVisitAnalytics from "@/components/site-visit-analytics";
 import LinkedWorkAction from "@/components/linked-work-action";
 
 
@@ -177,6 +179,7 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
     <div className="sva-hero"><small>SITE SUPERVISION</small><h1>Site Visits</h1><p>Review field reports submitted by Employees. Each record is linked to its project and can be viewed by Admin, Manager and the relevant Client.</p></div>
     {error&&<div className="sva-details" style={{border:"1px solid var(--theme-line-_6c292e, #6c292e)",borderRadius:9,color:"var(--theme-ink-_ffaaa5, #ffaaa5)"}}>{error}</div>}
     {notice&&<div className="sva-details" style={{border:"1px solid #28553a",borderRadius:9,color:"#a8dfbb"}}>{notice}</div>}
+    <SiteVisitAnalytics/>
     <div className="sva-toolbar" aria-label="Site visit view"><button type="button" disabled={loading||!view.full} onClick={recentView}>Recent / paged visits</button><button type="button" disabled={loading||view.full} onClick={()=>changeView(true)}>All visits &amp; global search</button><span aria-live="polite">{view.full?"All records · global search and delivery counts":"Page "+view.page+" · 50 visits per page. Select all visits for global search and counts."}</span></div>
     <div className="sva-wa-summary" aria-label="WhatsApp delivery filters">
       <button type="button" aria-pressed={deliveryFilter==="all"} onClick={()=>globalFilter("all")}>All visits{view.full?" · "+visits.length:""}</button>
@@ -209,7 +212,13 @@ export default function SiteVisitsAdmin({canDelete=false,canRetry=false}:{canDel
           {canRetry&&needsRetry(visit)&&<div className="sva-wa-retry-row">{groupNeedsRetry(visit)&&<button className="sva-wa-retry" data-lv-button="danger" type="button" disabled={Boolean(retryingId)||!visit.Employee_ID} onClick={()=>void retryWhatsApp(visit,"group")}>{retryingId===String(visit.Visit_ID)?"RETRYING…":"RETRY GROUP"}</button>}{clientNeedsRetry(visit)&&<button className="sva-wa-retry" data-lv-button="danger" type="button" disabled={Boolean(retryingId)} onClick={()=>void retryWhatsApp(visit,"client")}>{visit.WhatsApp_Project_Group?"RETRY PROJECT GROUP":"RETRY CLIENT ONLY"}</button>}</div>}
           {open&&<div className="sva-details">
             <div className="sva-detail-grid"><div><span>Purpose</span><strong>{visit.Purpose||"—"}</strong></div><div><span>Employee</span><strong>{visit.Employee_Name||visit.Employee_ID||"—"}</strong></div><div><span>Problem / Observation</span><strong>{visit.Problem_Details||"—"}</strong></div><div><span>Action Required</span><strong>{visit.Action_Required||"—"}</strong></div><div><span>Notes</span><strong>{visit.Notes||"—"}</strong></div><div><span>Created</span><strong>{dateText(visit.Created_At)}</strong></div></div>
-            {(visit.Visit_Photo_Available||visit.Problem_Photo_Available)&&<div className="sva-photos">{visit.Visit_Photo_Available&&<a className="sva-photo" href={visitUrl} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={visitUrl} alt="Site visit"/></a>}{visit.Problem_Photo_Available&&<a className="sva-photo" href={problemUrl} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={problemUrl} alt="Problem evidence"/></a>}</div>}
+            {(visit.Visit_Photo_Available||visit.Problem_Photo_Available)&&<div className="sva-photos">{Array.from({length:Math.min(8,Number(visit.Visit_Photo_Count)||Number(Boolean(visit.Visit_Photo_Available)))},(_,index)=>{const url=visitUrl+"&index="+index;return <a className="sva-photo" key={"Visit-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Site visit "+(index+1)} /></a>;})}{Array.from({length:Math.min(8,Number(visit.Problem_Photo_Count)||Number(Boolean(visit.Problem_Photo_Available)))},(_,index)=>{const url=problemUrl+"&index="+index;return <a className="sva-photo" key={"Problem-"+index} href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={"Problem evidence "+(index+1)} /></a>;})}</div>}
+            {visit.Inspection&&<section aria-label="Engineering inspection" style={{display:"grid",gap:8,padding:12,border:"1px solid var(--lv-control-border)",borderRadius:8}}>
+              <strong>Internal engineering observations</strong><small>Field observations, not a formal engineering sign-off.</small>
+              <div className="sva-detail-grid">{inspectionAreas.map(area=><div key={area.id}><span>{area.label}</span><strong>{inspectionStates.find(state=>state.id===visit.Inspection.checks?.[area.id])?.label||"Not observed"}</strong></div>)}</div>
+              <div className="sva-detail-grid"><div><span>Findings</span><strong>{visit.Inspection.findings||"—"}</strong></div><div><span>Follow-up required</span><strong>{visit.Inspection.followUp||"—"}</strong></div></div>
+            </section>}
+            <div className="sva-actions" aria-label="Visit reports"><a data-lv-button="primary" href={"/api/site-visits?mode=report&copy=internal&visitId="+encodeURIComponent(visit.Visit_ID)} target="_blank" rel="noopener noreferrer">Open internal report</a><a data-lv-button="secondary" href={"/api/site-visits?mode=report&copy=client&visitId="+encodeURIComponent(visit.Visit_ID)} target="_blank" rel="noopener noreferrer">Open client copy</a></div>
             <LinkedWorkAction projectCode={visit.Project_ID} title={"Follow up site visit — "+visit.Visit_ID} source={"Site visit: "+visit.Visit_ID} label="Create follow-up"/>
             {canDelete&&<div className="sva-actions"><button className="sva-delete" type="button" disabled={deletingId===String(visit.Visit_ID)} onClick={()=>void deleteVisit(visit)}>{deletingId===String(visit.Visit_ID)?"DELETING…":"DELETE SITE VISIT"}</button></div>}
           </div>}

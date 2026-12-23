@@ -1,8 +1,11 @@
-import { after } from "next/server";
-import { groupWait, clientWait } from "@/lib/site-visit-recovery";
 import { NextRequest, NextResponse } from "next/server";
-import { deliverSavedSiteVisit } from "@/lib/d1-site-visit-delivery";
-import { deliverClientSiteVisit } from "@/lib/d1-site-visit-client-delivery";
+import { createHash, randomBytes } from "node:crypto";
+import { managementData } from "@/lib/d1-management";
+import { renderSiteVisitReport } from "@/lib/site-visit-report.mjs";
+import { after } from "next/server";
+import { normalizeInspection, readInspection } from "@/lib/site-visit-inspection.mjs";
+import { freshVisitGps, validVisitCoordinates } from "@/lib/site-visit-gps.mjs";
+import { wakeSiteVisitQueue } from "@/lib/site-visit-queue-service";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { insertRows, normalizeProjectCode, selectRows, supabaseGateway } from "@/lib/supabase-data";
 import { clientSiteVisitDeliveryStatus } from "@/lib/whatsapp-site-visits";
@@ -117,7 +120,7 @@ async function accessibleProjects(user: Row) {
 }
 // Keep the existing full-list contract unless pagination is explicitly requested.
 async function loadVisits(user: Row, projectCode?: string, pagination?: {limit: number; offset: number}) {
-  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count", order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
+  const visitOptions = { select: "visit_code,project_id,employee_id,visited_by,visit_date,visit_purpose,purpose,observations,action_required,status,notes,media_items,visit_photo_drive_file_id,visit_photo_path,problem_photo_drive_file_id,problem_photo_path,location_verification_status,location_accuracy_m,location_distance_m,created_at,updated_at,whatsapp_sent_at,whatsapp_message_id,whatsapp_publish_status,whatsapp_publish_reason,whatsapp_client_queue_error,whatsapp_last_attempt_at,whatsapp_attempt_count"+(process.env.VERCEL_ENV==="production"&&["admin","manager","employee"].includes(roleOf(user))?",inspection_data":""), order: pagination ? "visit_date:desc,created_at:desc,id:desc" : "visit_date:desc", limit: pagination?.limit ?? 5000, offset: pagination?.offset ?? 0 };
   const access = await accessibleProjects(user);
   const employeeId = roleOf(user) === "employee" ? access.employee?.id : null;
   if (roleOf(user) === "employee" && !employeeId) throw new Error("Employee record not found.");
@@ -183,7 +186,11 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
     const project = projectMap.get(String(row.project_id));
     const employee = employeeMap.get(String(row.employee_id));
     const clientDelivery = clientOutbox.get(`client-site-visit:${row.visit_code}`);
+    let items:Row[]=[];
+    try{const raw=typeof row.media_items==="string"?JSON.parse(row.media_items):row.media_items;if(Array.isArray(raw))items=raw.slice(0,8);}catch{/* legacy */}
     return {
+      Visit_Photo_Count: items.filter(item=>item?.kind==="visit").length||Number(Boolean(row.visit_photo_drive_file_id||row.visit_photo_path)),
+      Problem_Photo_Count: items.filter(item=>item?.kind==="problem").length||Number(Boolean(row.problem_photo_drive_file_id||row.problem_photo_path)),
       Visit_ID: row.visit_code,
       Project_ID: project?.project_code || "",
       Project_Name: project?.project_name || "",
@@ -199,6 +206,7 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
       Action_Required: row.action_required || "",
       Status: row.status || "",
       Notes: row.notes || "",
+      ...(["admin","manager","employee"].includes(roleOf(user))?{Inspection:readInspection(row.inspection_data)}:{}),
       Visit_Photo_Available: Boolean(row.visit_photo_drive_file_id || row.visit_photo_path),
       Problem_Photo_Available: Boolean(row.problem_photo_drive_file_id || row.problem_photo_path),
       Location_Verification_Status: row.location_verification_status || "",
@@ -226,11 +234,43 @@ function mapVisits(user:Row, rows:Row[], projects:Row[], employees:Row[], client
   });
 }
 
+async function reportFor(user:Row,request:NextRequest){
+  const role=roleOf(user);
+  if(!["admin","manager","employee"].includes(role))return deny("Staff access is required.",403);
+  const visitId=request.nextUrl.searchParams.get("visitId")||"";
+  const mode=request.nextUrl.searchParams.get("copy")||"internal";
+  if(!visitId||visitId.length>120||!["internal","client"].includes(mode))return deny("Invalid report request.",400);
+  const own=role==="employee"?(await selectRows("employees",{filters:{employee_code:employeeCodeOf(user)},limit:1}))[0]:null;
+  if(role==="employee"&&!own)return deny("Employee record not found.",403);
+  const rows=await selectRows("site_visits",{filters:{visit_code:visitId,...(own?{employee_id:own.id}:{})},limit:1});
+  const visit=rows[0];
+  if(!visit||(own&&visit.employee_id!==own.id))return deny("Site Visit not found.",404);
+  const [projects,employees]=await Promise.all([
+    selectRows("projects",{filters:{id:visit.project_id},select:"id,project_code,project_name,client_name_snapshot,location",limit:1}),
+    own?Promise.resolve([own]):selectRows("employees",{filters:{id:visit.employee_id},select:"id,employee_code,name",limit:1})
+  ]);
+  const [mapped]=mapVisits(user,[visit],projects,employees,new Map());
+  const nonce=randomBytes(16).toString("hex");
+  return new NextResponse(renderSiteVisitReport(mapped,mode,nonce),{headers:{
+    "Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store, max-age=0",
+    "Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
+    "Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }});
+}
 export async function GET(request: NextRequest) {
   try {
     const user = await requireLocalSession(request) as Row | null;
     if (!user) return deny("Session expired.", 401);
 
+    if(request.nextUrl.searchParams.get("mode")==="report")return await reportFor(user,request);
+    if(request.nextUrl.searchParams.get("mode")==="analytics"){
+      if(!["admin","manager"].includes(roleOf(user)))return deny("Management access is required.",403);
+      const days=Number(request.nextUrl.searchParams.get("days")||30);
+      if(![7,30,90].includes(days))return deny("Choose 7, 30 or 90 days.",400);
+      const result=await managementData("siteVisitAnalytics",{days});
+      if(!result?.ok)return deny("Analytics could not be confirmed.",503);
+      return ok(result.data);
+    }
     if (clean(request.nextUrl.searchParams.get("mode"), 40).toLowerCase() === "projects") {
       if (roleOf(user) !== "employee") return deny("Employee access is required.", 403);
       const projects = (await selectRows("projects", { order: "project_code:asc", limit: 5000 })).filter(supervisionActive);
@@ -243,6 +283,7 @@ export async function GET(request: NextRequest) {
         Site_Latitude: project.site_latitude ?? "",
         Site_Longitude: project.site_longitude ?? "",
         Site_Geofence_Radius_M: project.site_geofence_radius_m ?? 150,
+        Inspection_Enabled: process.env.VERCEL_ENV==="production",
       })));
     }
 
@@ -290,7 +331,6 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request)) return deny("Invalid request origin.", 403);
   try {
-    const startedAt=Date.now();
     const user = await requireLocalSession(request) as Row | null;
     if (!user) return deny("Session expired.", 401);
     if (roleOf(user) !== "employee") return deny("Only Employees can create Site Visits.", 403);
@@ -314,8 +354,18 @@ export async function POST(request: NextRequest) {
     const problemDetails = clean(form.get("problemDetails"), 4000);
     const actionRequired = clean(form.get("actionRequired"), 4000);
     const notes = clean(form.get("notes"), 4000);
-    const visitFile = validImage(form.get("visitPhoto")) ? form.get("visitPhoto") as File : null;
-    const problemFile = validImage(form.get("problemPhoto")) ? form.get("problemPhoto") as File : null;
+    const inputInspection=form.get("inspection");
+    let inspection: ReturnType<typeof normalizeInspection>=null;
+    if(inputInspection!==null){
+      if(process.env.VERCEL_ENV!=="production")return deny("Structured inspection is not available in this environment.",409);
+      if(typeof inputInspection!=="string")return deny("Invalid inspection data.",400);
+      try{inspection=normalizeInspection(inputInspection);}catch(error){return deny(error instanceof Error?error.message:"Invalid inspection data.",400);}
+    }
+    const visitFiles=form.getAll("visitPhoto"),problemFiles=form.getAll("problemPhoto");
+    const allFiles=[...visitFiles,...problemFiles];
+    if(allFiles.length>8||allFiles.some(f=>!validImage(f)))return deny("Choose up to eight valid photos.",400);
+    if((allFiles as File[]).reduce((n,f)=>n+f.size,0)>3600*1024)return deny("Total photos exceed the upload budget.",400);
+    const visitFile=visitFiles[0] as File|undefined,problemFile=problemFiles[0] as File|undefined;
 
     const locationLatitude = numberValue(form.get("locationLatitude"));
     const locationLongitude = numberValue(form.get("locationLongitude"));
@@ -325,17 +375,18 @@ export async function POST(request: NextRequest) {
     if (locationLatitude === null || locationLongitude === null || locationAccuracyM === null) {
       return deny("Device location is required for every Site Visit.", 400);
     }
-    if (Math.abs(locationLatitude) > 90 || Math.abs(locationLongitude) > 180) {
+    if (!validVisitCoordinates(locationLatitude,locationLongitude)) {
       return deny("The captured device location is invalid.", 400);
     }
     if (locationAccuracyM < 0 || locationAccuracyM > 100) {
       return deny("GPS accuracy is too low. Please move to an open area and verify your location again.", 400);
     }
 
+    if(!freshVisitGps(locationCapturedAt))return deny("GPS reading has expired or is invalid. Verify your current location again.",409);
     const projectLatitude = numberValue(project.site_latitude);
     const projectLongitude = numberValue(project.site_longitude);
     const geofenceRadiusM = Math.max(25, Math.min(1000, Number(project.site_geofence_radius_m || 150)));
-    const hasProjectCoordinates = projectLatitude !== null && projectLongitude !== null;
+    const hasProjectCoordinates = validVisitCoordinates(projectLatitude,projectLongitude) && Number.isFinite(geofenceRadiusM);
     const locationDistanceM = hasProjectCoordinates
       ? distanceMeters(locationLatitude, locationLongitude, projectLatitude!, projectLongitude!)
       : null;
@@ -350,7 +401,11 @@ export async function POST(request: NextRequest) {
       return deny("This project does not have a verified site location yet. An Admin or Manager must set the project's Site Latitude and Longitude before photos can be uploaded.", 409);
     }
 
-    const visitCode = `SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const requestId=clean(form.get("submissionId"),80);
+    if(requestId&&!/^\d{8}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId))return deny("Invalid submission ID.",400);
+    const visitCode=requestId?`SV-${requestId.slice(0,8)}-${createHash("sha256").update(String(employees[0].id)+":"+requestId).digest("hex").slice(0,32).toUpperCase()}`:`SV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const existing=requestId?(await selectRows("site_visits",{filters:{visit_code:visitCode},limit:1}))[0]:null;
+    if(existing){if(existing.project_id!==project.id||existing.employee_id!==employees[0].id)return deny("Submission already belongs to a different visit.",409);return ok({Visit_ID:visitCode,Project_ID:projectCode,WhatsApp_Publish_Status:existing.whatsapp_publish_status,WhatsApp_Publish_Reason:existing.whatsapp_publish_reason});}
     let visitPhotoPath = "";
     let problemPhotoPath = "";
     let visitPhotoDrive: any = null;
@@ -358,6 +413,7 @@ export async function POST(request: NextRequest) {
     let visitPhotoStorage = "none";
     let problemPhotoStorage = "none";
     const storageWarnings: string[] = [];
+    const mediaItems:Row[]=[];
 
     if (visitFile) {
       const file = await fileToBase64(visitFile);
@@ -371,6 +427,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"visit",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       visitPhotoDrive = stored.drive;
       visitPhotoPath = stored.path;
       visitPhotoStorage = stored.storage;
@@ -389,6 +446,7 @@ export async function POST(request: NextRequest) {
         longitude: locationLongitude,
         accuracyM: locationAccuracyM,
       });
+      mediaItems.push({kind:"problem",fileId:stored.drive.fileId,sortOrder:mediaItems.length});
       problemPhotoDrive = stored.drive;
       problemPhotoPath = stored.path;
       problemPhotoStorage = stored.storage;
@@ -396,12 +454,15 @@ export async function POST(request: NextRequest) {
       if (stored.storageError) storageWarnings.push(`Problem photo fallback: ${stored.storageError}`);
     }
 
+    for(const [kind,files] of [["visit",visitFiles],["problem",problemFiles]] as const){for(const extra of files.slice(1)){const stored=await storeSiteVisitPhoto({projectCode,projectName:String(project.project_name||projectCode),visitCode,kind,file:await fileToBase64(extra as File),latitude:locationLatitude,longitude:locationLongitude,accuracyM:locationAccuracyM});mediaItems.push({kind,fileId:stored.drive.fileId,sortOrder:mediaItems.length});}}
     const createdBy = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user?.id || "")) ? String(user.id) : null;
     const saved = await insertRows("site_visits", {
       visit_code: visitCode,
-      whatsapp_publish_status: "skipped",
-      whatsapp_publish_reason: "Visit saved. Automatic WhatsApp delivery requires the migrated employee delivery service.",
+      whatsapp_publish_status: "queued",
+      whatsapp_publish_reason: "D1 delivery queue v1",
       project_id: project.id,
+      media_items:mediaItems,
+      ...(inspection?{inspection_data:JSON.stringify(inspection)}:{}),
       employee_id: employees[0].id,
       visit_date: visitDate,
       purpose: purpose || null,
@@ -416,7 +477,7 @@ export async function POST(request: NextRequest) {
       location_latitude: locationLatitude,
       location_longitude: locationLongitude,
       location_accuracy_m: locationAccuracyM,
-      location_captured_at: locationCapturedAt ? new Date(locationCapturedAt).toISOString() : new Date().toISOString(),
+      location_captured_at: locationCapturedAt,
       location_verification_status: locationVerificationStatus,
       location_distance_m: locationDistanceM,
       location_source: "device_gps",
@@ -430,21 +491,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (!saved?.[0] || saved[0].visit_code !== visitCode) return deny("Visit could not be confirmed. Check Recent Site Visits before retrying.", 409);
-    const [groupResult,client] = await Promise.all([deliverSavedSiteVisit(visitCode),deliverClientSiteVisit(visitCode)]);
-    const whatsAppPublish = {...groupResult,client};
-    // Reclaim through D1 after the response. Never retain a session in storage.
-    const retryGroup=groupResult.status==="failed" && groupResult.reason===groupWait;
-    const retryClient=client.status==="failed" && client.reason===clientWait;
-    if(process.env.VERCEL_ENV==="production" && (retryGroup || retryClient)){
-      after(async()=>{
-        if(Date.now()-startedAt>100_000)return;
-        await new Promise(resolve=>setTimeout(resolve,5000));
-        await Promise.all([
-          retryGroup ? deliverSavedSiteVisit(visitCode,true) : undefined,
-          retryClient ? deliverClientSiteVisit(visitCode,true) : undefined
-        ]);
-      });
-    }
+    if(saved[0].whatsapp_publish_status!=="queued")return ok({Visit_ID:visitCode,Project_ID:projectCode,WhatsApp_Publish_Status:saved[0].whatsapp_publish_status,WhatsApp_Publish_Reason:saved[0].whatsapp_publish_reason});
+    after(wakeSiteVisitQueue);
+    const client={status:"queued",reason:"Saved; client notification will be processed separately."};
+    const whatsAppPublish={status:"queued",reason:"Saved; group notification will be processed separately.",mediaCount:0,client};
 
     return ok({
       Visit_ID: visitCode,
