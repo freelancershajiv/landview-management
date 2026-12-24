@@ -194,3 +194,9 @@ test("official Feni address is identical across website, structured data and A4 
  assert.ok(html.includes(expected));
  assert.ok(html.includes("Sample project location"));
 });
+
+test("Open invoice uses the row ID while category print stays grouped",()=>{
+ const ui=read("components/billing-invoice-center.tsx");
+ assert.ok(ui.includes('href={preview.live?"/api/d1/document?kind=invoice&id="+encodeURIComponent(row.invoiceId):'));
+ assert.ok(ui.includes('"/api/d1/statement?kind="+key+"&project="+encodeURIComponent(code)'));
+});
