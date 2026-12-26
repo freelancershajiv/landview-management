@@ -4,11 +4,10 @@ import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { track } from "@vercel/analytics";
-import { publicServices } from "@/lib/public-services";
-import { safePath, type AnalyticsEvent } from "@/lib/visitor-analytics-shared";
+import { deliverVisitorEvent } from "@/lib/visitor-analytics-delivery";
+import styles from "./public-visitor-analytics.module.css";
+import { publicHosts, safePath, type AnalyticsEvent } from "@/lib/visitor-analytics-shared";
 
-const hosts = new Set(["landview.com.bd", "www.landview.com.bd"]);
-const paths = new Set(["/", "/services", "/projects", "/projects/map", "/team", "/contact", "/accreditations", "/feni", "/case-studies", "/guides/building-design-feni", ...publicServices.map(s => "/services/" + s.slug)]);
 const preferenceKey = "landview-analytics-detailed-consent-v3";
 const previousPreferenceKey = "landview-analytics-preference-v2";
 const preferenceEvent = "landview-analytics-preference-change";
@@ -16,10 +15,9 @@ const preferenceEvent = "landview-analytics-preference-change";
 function publicUrl(value: string) {
   try {
     const u = new URL(value, window.location.origin);
-    if (u.protocol !== "https:" || !hosts.has(u.hostname)) return null;
-    const path = u.pathname.replace(/\/$/, "") || "/";
-    const base = path === "/bn" ? "/" : path.startsWith("/bn/") ? path.slice(3) : path;
-    if (!paths.has(base)) return null;
+    if (u.protocol !== "https:" || !publicHosts.has(u.hostname)) return null;
+    const path = safePath(u.pathname);
+    if (!path) return null;
     return u.origin + path;
   } catch { return null; }
 }
@@ -53,7 +51,7 @@ function permitted() {
   try {
     if (document.referrer) {
       const ref = new URL(document.referrer);
-      if ((hosts.has(ref.hostname) && !publicUrl(ref.href)) || ref.hostname === "app.landview.com.bd") return false;
+      if ((publicHosts.has(ref.hostname) && !publicUrl(ref.href)) || ref.hostname === "app.landview.com.bd") return false;
     }
     return true;
   } catch { return false; }
@@ -62,7 +60,7 @@ function trafficSource() {
   try {
     if (!document.referrer) return "direct";
     const h = new URL(document.referrer).hostname.toLowerCase();
-    if (hosts.has(h)) return "internal";
+    if (publicHosts.has(h)) return "internal";
     if (/(^|\.)google\.(com|com\.bd|co\.uk)$/.test(h)) return "google";
     if (/(^|\.)facebook\.com$/.test(h)) return "facebook";
     if (/(^|\.)instagram\.com$/.test(h)) return "instagram";
@@ -79,16 +77,15 @@ async function modelHint():Promise<string> {
     return (await Promise.race([nav.userAgentData.getHighEntropyValues(["model"]),new Promise<{model?:string}>(resolve=>window.setTimeout(()=>resolve({}),750))])).model?.slice(0,60)||"";
   } catch { return ""; }
 }
-async function record(event: AnalyticsEvent,pageId:string,path:string,model="") {
-  if (!permitted()||safePath(location.pathname)!==path) return;
-  try {
-    const response=await fetch("/api/public/visitor-analytics", {
-      method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({event,path,source:trafficSource(),pageId,consent:2,...(event==="page_view"?{model}:{})}),
-      credentials: "omit", keepalive: true, cache: "no-store", referrerPolicy: "same-origin"
-    });
-    if(!response.ok)console.warn("[visitor-analytics] Event delivery failed",response.status);
-  }catch{console.warn("[visitor-analytics] Event delivery unavailable");}
+async function record(event: AnalyticsEvent,pageId:string,path:string,model="",active=()=>true) {
+  const canSend=()=>active()&&permitted()&&safePath(location.pathname)===path;
+  const body=JSON.stringify({event,path,source:trafficSource(),pageId,consent:2,...(event==="page_view"?{model}:{})});
+  const ok=await deliverVisitorEvent(()=>fetch("/api/public/visitor-analytics", {
+    method:"POST",headers:{"content-type":"application/json"},
+    body,credentials: "omit", keepalive: true, cache: "no-store", referrerPolicy: "same-origin"
+  }),canSend,ms=>new Promise(resolve=>window.setTimeout(resolve,ms)));
+  if(!ok&&canSend())console.warn("[visitor-analytics] Event delivery unavailable");
+  return ok;
 }
 export default function PublicVisitorAnalytics() {
   const pathname = usePathname();
@@ -97,15 +94,43 @@ export default function PublicVisitorAnalytics() {
     if (selection !== "allow" || !permitted()) return;
     const path=safePath(location.pathname)||"";
     if(!path)return;
+    // One in-memory ID per page/consent lifetime. Replays are idempotent in D1.
     const pageId=crypto.randomUUID();
     let stopped=false;
+    let connected=false;
+    let starting:Promise<boolean>|null=null;
+    const active=()=>!stopped;
     const sent = new Set<string>();
-    const start=modelHint().then(model=>{if(!stopped)return record("page_view",pageId,path,model);});
+    const pending = new Set<AnalyticsEvent>();
+    let flushing=false;
+    function startPage(){
+      if(connected)return Promise.resolve(true);
+      if(starting)return starting;
+      starting=modelHint().then(model=>record("page_view",pageId,path,model,active)).then(ok=>{
+        connected=ok;
+        return ok;
+      }).finally(()=>{starting=null;});
+      return starting;
+    }
+    async function flush(){
+      if(flushing||stopped||!permitted())return;
+      flushing=true;
+      try{
+        if(!await startPage()||stopped)return;
+        for(const event of pending){
+          if(stopped||!permitted())return;
+          if(await record(event,pageId,path,"",active))pending.delete(event);
+        }
+      }finally{flushing=false;}
+    }
+    // Start immediately after consent; an online event can recover a lost connection.
+    void flush();
+    const recover=()=>{void flush();};
     function emit(name: string) {
       if (sent.has(name) || !permitted()) return;
       sent.add(name);
       const events: Record<string, AnalyticsEvent> = {"Contact phone click":"phone","Contact email click":"email","WhatsApp inquiry click":"whatsapp","Scrolled 50 percent":"scroll50","Scrolled 90 percent":"scroll90","Page open 30 seconds":"engaged30"};
-      if (events[name]) void start.then(()=>{if(!stopped)return record(events[name],pageId,path);});
+      if(events[name]){pending.add(events[name]);void flush();}
       try { track(name); } catch { /* independent Vercel analytics must not block first-party recording */ }
     }
     function click(e: MouseEvent) {
@@ -136,10 +161,13 @@ export default function PublicVisitorAnalytics() {
       lastTick=now;
       if(visibleMs>=30000){emit("Page open 30 seconds");window.clearInterval(engagement);}
     },1000);
+    window.addEventListener("online",recover);
     document.addEventListener("click", click);
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
       stopped=true;
+      pending.clear();
+      window.removeEventListener("online",recover);
       document.removeEventListener("click", click);
       window.removeEventListener("scroll", scroll);
       window.clearInterval(engagement);
@@ -155,10 +183,17 @@ export default function PublicVisitorAnalytics() {
       return url ? { ...event, url } : null;
     }} />}
     {selection === "ask" ? (
-      <aside aria-label={bn ? "ওয়েবসাইট বিশ্লেষণ" : "Website analytics preferences"} style={{ padding: "1rem", borderTop: "1px solid currentColor", textAlign: "center", fontSize: "0.875rem" }}>
-        <p>{bn ? "আপনার অনুমতিতে LAND VIEW ও Vercel ওয়েবসাইটের পৃষ্ঠা, ভিজিটের সময়, আনুমানিক দেশ/অঞ্চল/শহর, আংশিক আইপি, ডিভাইসের ধরন ও মডেল (যদি পাওয়া যায়), ব্রাউজার, অপারেটিং সিস্টেম, ট্রাফিক উৎস ও স্ক্রল/যোগাযোগ ক্লিকের তথ্য বিশ্লেষণ করে। বিস্তারিত রেকর্ড ৩০ দিন রাখা হয়। সম্পূর্ণ আইপি, GPS, MAC, ব্যক্তিগত পোর্টাল বা ফর্মের তথ্য সংগ্রহ করা হয় না। অনুমতি ঐচ্ছিক এবং পরিবর্তনযোগ্য।" : "With your permission, LAND VIEW and Vercel measure public page visits. LAND VIEW stores visit time, approximate country/region/city, masked IP, device category/model (when exposed), browser, operating system, source, scroll and contact clicks. Detailed records are deleted after 30 days; aggregate counts after 90. No full IP, GPS, MAC, persistent visitor ID, form contents or private portal activity is stored. Analytics is optional and you can change your choice."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
-        <button type="button" onClick={() => choose("allow")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি দিন" : "Allow analytics"}</button>
-        <button type="button" onClick={() => choose("deny")} style={{ margin: "0.5rem", padding: "0.5rem 1rem" }}>{bn ? "অনুমতি নয়" : "Decline"}</button>
+      <aside aria-label={bn ? "ওয়েবসাইট বিশ্লেষণ" : "Website analytics preferences"} className={styles.notice}>
+        <h2 className={styles.title}>{bn ? "ওয়েবসাইট বিশ্লেষণ" : "Website analytics"}</h2>
+        <p>{bn ? "আপনার অনুমতিতে আমরা ওয়েবসাইটের ব্যবহার ও ভিজিটের তথ্য বিশ্লেষণ করি। অনুমতি ঐচ্ছিক এবং যেকোনো সময় পরিবর্তনযোগ্য।" : "Allow optional analytics to help us understand how our public website is used. Your choice does not affect access to the website."}</p>
+        <details className={styles.details}>
+          <summary>{bn ? "কী তথ্য সংগ্রহ করা হয়?" : "What is collected?"}</summary>
+          <p>{bn ? "LAND VIEW ও Vercel পৃষ্ঠা, ভিজিটের সময়, আনুমানিক দেশ/অঞ্চল/শহর, আংশিক আইপি, ডিভাইসের ধরন ও মডেল (যদি পাওয়া যায়), ব্রাউজার, অপারেটিং সিস্টেম, ট্রাফিক উৎস, স্ক্রল ও যোগাযোগ ক্লিক বিশ্লেষণ করে। বিস্তারিত রেকর্ড ৩০ দিন এবং সমষ্টিগত হিসাব ৯০ দিন রাখা হয়। সম্পূর্ণ আইপি, GPS, MAC, স্থায়ী পরিচয়, ব্যক্তিগত পোর্টাল বা ফর্মের তথ্য সংগ্রহ করা হয় না।" : "LAND VIEW and Vercel measure public page visits, visit time, approximate country/region/city, masked IP, device category/model (where exposed), browser, operating system, source, scroll and contact clicks. LAND VIEW keeps detailed records for 30 days and aggregates for 90. No full IP, GPS, MAC, persistent visitor ID, private portal activity or form values are stored."} <a href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer noopener">{bn ? "গোপনীয়তা" : "Analytics privacy"}</a></p>
+        </details>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => choose("deny")}>{bn ? "অনুমতি নয়" : "Decline"}</button>
+          <button type="button" onClick={() => choose("allow")}>{bn ? "অনুমতি দিন" : "Allow analytics"}</button>
+        </div>
       </aside>
     ) : <div style={{ textAlign: "center", padding: "0.5rem", fontSize: "0.75rem" }}><button type="button" onClick={() => choose("ask")}>{bn ? "বিশ্লেষণ পছন্দ পরিবর্তন" : "Change analytics preference"}</button></div>}
   </>;
