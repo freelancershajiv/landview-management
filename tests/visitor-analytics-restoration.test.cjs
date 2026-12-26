@@ -82,7 +82,7 @@ test("visitor analytics resolves Vercel production credentials and handles deliv
  assert.match(route,/request.headers.get\("host"\)/);
  assert.match(route,/origin!=="https:\/\/"\+host/);
  assert.match(browser,/referrerPolicy: "same-origin"/);
- assert.ok(browser.indexOf("if (events[name]) void start.then") < browser.indexOf("try { track(name);"));
+ assert.ok(browser.indexOf("if(events[name]){pending.add(events[name]);void flush();}") < browser.indexOf("try { track(name);"));
 });
 
 test("analytics runtime recovers safely without duplicating legacy writes or exposing tokens", async () => {

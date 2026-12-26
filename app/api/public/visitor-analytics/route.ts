@@ -8,16 +8,20 @@ export async function POST(request:NextRequest){
  const origin=request.headers.get("origin");
  // Vercel/Next may normalize nextUrl to the function host; validate the actual public Host.
  const host=(request.headers.get("host")||request.nextUrl.hostname).toLowerCase();
- if(!publicHosts.has(host)||origin!=="https://"+host||request.headers.get("sec-fetch-site")!=="same-origin")return reply(403);
+ const fetchSite=request.headers.get("sec-fetch-site");
+ if(!publicHosts.has(host)||origin!=="https://"+host||(fetchSite!==null&&fetchSite!=="same-origin"))return reply(403);
  if(request.headers.get("sec-gpc")==="1"||request.headers.get("dnt")==="1")return reply(204);
  if(!request.headers.get("content-type")?.startsWith("application/json"))return reply(415);
  try{
  const raw=await request.text();if(raw.length>1024)return reply(413);
- const b=JSON.parse(raw);const path=safePath(b.path);
+ let b;try{b=JSON.parse(raw);}catch{return reply(400);}
+ if(!b||typeof b!=="object"||Array.isArray(b))return reply(400);
+ const path=safePath(b.path);
  if(!path||!eventNames.some(e=>e===b.event)||!sourceNames.some(s=>s===b.source))return reply(400);
  const referer=request.headers.get("referer");
  if(!referer)return reply(403);
- const ref=new URL(referer);if(ref.origin!==origin||safePath(ref.pathname)!==path)return reply(403);
+ let ref:URL;try{ref=new URL(referer);}catch{return reply(403);}
+ if(ref.origin!==origin||safePath(ref.pathname)!==path)return reply(403);
  const ua=request.headers.get("user-agent")||"";
  if(/bot|crawler|spider|headless/i.test(ua))return reply(204);
  const details=deviceInfo(ua,b.model);
