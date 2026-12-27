@@ -79,3 +79,44 @@ test("both packages have consistent included-material terms with no duplicate ch
  assert.match(ownerPackage("complete").terms,/No separate charge/);
  assert.match(ownerPackage("complete").terms,/written variation/);
 });
+test("English remains the default and Bangla is an explicit validated document language",async()=>{
+ const {parseAgreement}=await load();
+ assert.equal(parseAgreement(form({})).language,"en");
+ const bn=parseAgreement(form({language:"bn",scope:"রড বাঁধাই, ঢালাই ও কিউরিং",unit:"দ্বিতীয় তলার ছাদ"}));
+ assert.equal(bn.language,"bn");assert.equal(bn.scope,"রড বাঁধাই, ঢালাই ও কিউরিং");
+ assert.throws(()=>parseAgreement(form({language:"invalid"})),/English or বাংলা/);
+ assert.throws(()=>parseAgreement(form({language:"bn",source:"unbilled",print:"deed",proposedAmount:"100"})),/registered/);
+});
+test("Bangla owner agreements preserve source value and reference for both packages and billing bases",async()=>{
+ const {parseAgreement,resolveAgreement}=await load();
+ const {buildBanglaAgreement}=await import("../lib/construction-agreements-bangla.mjs");
+ const project={code:"LV-157",name:"Registered Project",client:"Registered Client",location:"Feni"};
+ const source={id:"B1",party:"owner",amount:200000,reference:"B1 / INV-1",label:"Exact Registered Bill"};
+ for(const packageType of ["construction","complete"])for(const kind of ["slab","finishing"]){
+   const period=kind==="finishing"?{kind,unit:"2026-12",start:"2026-12-01",end:"2026-12-31"}:{kind,unit:"দ্বিতীয় তলার ছাদ"};
+   const input=parseAgreement(form({...period,language:"bn",packageType,materials:packageType==="complete"?"executing":"engaging",scope:"রড বাঁধাই ও ঢালাই",materialDetails:packageType==="complete"?"স্বাক্ষরিত BOQ-01":""}));
+   const value=resolveAgreement(input,[source]);
+   const copy=buildBanglaAgreement(input,project,value,source,new Date("2026-12-28T00:00:00Z"));
+   assert.equal(copy.billingReference,value.reference);
+   assert.equal(copy.amount,"৳ ২,০০,০০০.০০");assert.equal(value.amount,200000);
+   assert.match(JSON.stringify(copy),/Exact Registered Bill/);assert.match(JSON.stringify(copy),/রড বাঁধাই ও ঢালাই/);
+   assert.match(copy.packageTitle,/প্রকৌশল তত্ত্বাবধান/);
+   if(packageType==="construction"){assert.match(copy.deedAfterTable[0][1],/ব্যয় সম্মত প্যাকেজমূল্যের অন্তর্ভুক্ত নয়/);}
+   else {assert.match(copy.deedAfterTable[0][1],/ব্যয় প্যাকেজমূল্যে অন্তর্ভুক্ত/);assert.match(copy.deedAfterTable[0][1],/BOQ-01/);}
+   if(kind==="finishing")assert.match(JSON.stringify(copy.fields),/ডিসেম্বর/);
+   assert.equal(copy.deed2Sections.length,5);
+ }
+});
+test("Bangla contractor and unbilled proposals retain existing safeguards and pricing basis",async()=>{
+ const {parseAgreement,resolveAgreement}=await load();
+ const {buildBanglaAgreement}=await import("../lib/construction-agreements-bangla.mjs");
+ const project={code:"LV-157",name:"P",client:"C",location:"Feni"};
+ const source={id:"C1",party:"contractor",rate:25000,quantity:10,unit:"MONTH",counterparty:"Exact Contractor",reference:"Contract C1",label:"Finishing"};
+ const input=parseAgreement(form({party:"contractor",language:"bn",source:"C1",quantity:"2.5"}));
+ const val=resolveAgreement(input,[source]);const copy=buildBanglaAgreement(input,project,val,source);
+ assert.equal(val.amount,62500);assert.equal(copy.billingReference,"চুক্তি C1");assert.match(copy.commercialRows[1][1],/২.৫ MONTH × ৳ ২৫,০০০.০০/);
+ const draft=parseAgreement(form({language:"bn",source:"unbilled",print:"proposal",proposedAmount:"50000"}));
+ const unbilled=buildBanglaAgreement(draft,project,resolveAgreement(draft,[]),undefined);
+ assert.match(unbilled.billingReference,/কোনো বিল ইস্যু হয়নি/);
+ assert.equal(unbilled.titleProposal,"নির্মাণকাজের প্রস্তাবপত্র");
+});

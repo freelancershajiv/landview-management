@@ -17,6 +17,7 @@ export default function ConstructionAgreements(){
   const [project,setProject]=useState("");
   const [party,setParty]=useState<Party>("owner");
   const [kind,setKind]=useState<Kind>("slab");
+  const [documentLanguage,setDocumentLanguage]=useState<"en"|"bn">("en");
   const [packageType,setPackageType]=useState<PackageType|"">("");
   const [data,setData]=useState<Data|null>(null);
   const [source,setSource]=useState("");
@@ -82,6 +83,12 @@ export default function ConstructionAgreements(){
       <form key={data.project.code+party} className="lv-ca-card lv-ca-form" action={api} method="post" target="_blank" rel="noopener" onChange={()=>setConfirmed(false)}>
         <input type="hidden" name="project" value={data.project.code}/><input type="hidden" name="party" value={party}/>
         <h2>1. Contract package & billing basis</h2>
+        <div className="lv-ca-language">
+          <label>Document language / নথির ভাষা<select name="language" value={documentLanguage} onChange={event=>setDocumentLanguage(event.target.value as "en"|"bn")}>
+            <option value="en">English</option><option value="bn">বাংলা (Bangla)</option>
+          </select></label>
+          <p>{documentLanguage==="bn"?"প্রস্তাবপত্র ও চুক্তিপত্র বাংলায় তৈরি হবে। কাজের বিবরণ, ঠিকানা ও স্পেসিফিকেশন বাংলায় লিখুন; নিবন্ধিত নাম ও বিলের রেফারেন্স অপরিবর্তিত থাকবে।":"Both proposal and deed will use English. Registered billing references and entered details are preserved."}</p>
+        </div>
         {party==="owner"?<div className="lv-ca-package-picker">
           <p>Choose the contractual scope. Either package can be billed roof-slab-wise or monthly.</p>
           <div className="lv-ca-packages" role="group" aria-label="Client contract package">
@@ -93,29 +100,29 @@ export default function ConstructionAgreements(){
         </div>:<p className="lv-ca-note">Labour subcontract — separate from the two owner contract packages.</p>}
         <div className="lv-ca-grid">
           <label>Billing basis<select name="kind" value={kind} onChange={event=>changeKind(event.target.value as Kind)}><option value="slab">Roof Slab Agreement (Slab-wise)</option><option value="finishing">Finishing Agreement (Monthly)</option></select></label>
-          <label>{kind==="slab"?"Roof / floor identification":"Billing month"}{kind==="slab"?<input name="unit" required maxLength={80} value={unit} onChange={e=>setUnit(e.target.value)} placeholder="e.g. Second Floor Roof Slab"/>:<input name="unit" required type="month" value={unit} onChange={e=>changeMonth(e.target.value)}/>}</label>
+          <label>{kind==="slab"?"Roof / floor identification":"Billing month"}{kind==="slab"?<input name="unit" required maxLength={80} value={unit} onChange={e=>setUnit(e.target.value)} placeholder={documentLanguage==="bn"?"যেমন: দ্বিতীয় তলার ছাদ":"e.g. Second Floor Roof Slab"}/>:<input name="unit" required type="month" value={unit} onChange={e=>changeMonth(e.target.value)}/>}</label>
           <label className="lv-ca-wide">{party==="owner"?"Select the bill covering the complete package for this slab / month":"Select the configured labour contract"}<select name="source" value={source} required onChange={event=>{setSource(event.target.value);setQuantity("1");setConfirmed(false);}}><option value="">Choose a billing reference</option>{data.sources.map(s=><option key={s.id} value={s.id}>{s.label} — {party==="owner"?money(s.amount)+" · "+s.reference:money(s.rate)+"/"+s.unit+" · "+s.quantity+" "+s.unit}</option>)}{party==="owner"&&<option value="unbilled">New proposal only (not yet billed)</option>}</select></label>
           {party==="owner"&&<p className="lv-ca-note lv-ca-wide">Select only the bill that covers the entire selected package for the named slab or month. A separate design fee, supervision-only fee, material-only invoice or part payment is not the package value.</p>}
           {unbilled&&<label>Proposed fixed amount (BDT)<input name="proposedAmount" type="number" value={proposedAmount} onChange={e=>setProposedAmount(e.target.value)} min=".01" max="1000000000" step=".01" required /></label>}
           {party==="contractor"&&<label>Quantity for this slab / month {selected?"("+selected.unit+")":""}<input name="quantity" type="number" min=".001" max={selected?.quantity||100000000} step=".001" required value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>}
           <div className="lv-ca-amount"><span>{unbilled?"Proposed value":"Agreement value"}</span><strong>{validSource?money(amount):"—"}</strong><small>{party==="contractor"?"Selected contract rate × this work quantity.":"Selected bill's effective net value for the whole package, not the outstanding balance."}</small></div>
           <label>Document reference<input name="reference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={50} required placeholder="Unique reference"/></label>
-          <label>Counterparty address<input name="counterpartyAddress" maxLength={180} required placeholder="Full address"/></label>
+          <label>Counterparty address<input name="counterpartyAddress" maxLength={180} required placeholder={documentLanguage==="bn"?"পূর্ণ ঠিকানা":"Full address"}/></label>
           <label>Commencement date<input name="start" type="date" value={start} onChange={e=>setStart(e.target.value)} required/></label>
           <label>Completion date<input name="end" type="date" value={end} onChange={e=>setEnd(e.target.value)} min={start} required/></label>
         </div>
         {!data.sources.length&&<p className="lv-ca-note">{party==="owner"?"No positive service bills are available. You may print an unbilled proposal; a deed requires a linked billing record.":"No configured labour contractor is available. Add the contractor with its quantity, unit and agreed rate in the contractor register first."}</p>}
         <h2>2. Scope & payment terms</h2>
         <div className="lv-ca-grid">
-          <label className="lv-ca-wide">Included work<textarea name="scope" maxLength={550} required rows={3} placeholder={kind==="slab"?"Specify shuttering, reinforcement, casting, curing and the exact agreed works.":"Specify masonry, plaster, tiles, paint or other agreed finishing works."}/></label>
+          <label className="lv-ca-wide">Included work<textarea name="scope" maxLength={550} required rows={3} placeholder={documentLanguage==="bn"?(kind==="slab"?"শাটারিং, রড বাঁধাই, ঢালাই, কিউরিং ও সম্মত কাজের বিবরণ লিখুন।":"গাঁথুনি, প্লাস্টার, টাইলস, রং ও অন্যান্য সম্মত ফিনিশিং কাজ লিখুন।"):(kind==="slab"?"Specify shuttering, reinforcement, casting, curing and the exact agreed works.":"Specify masonry, plaster, tiles, paint or other agreed finishing works.")}/></label>
           <label className="lv-ca-wide">Excluded work (if any)<textarea name="exclusions" maxLength={240} rows={2}/></label>
           {party==="owner"?<>
             <input type="hidden" name="materials" value={pkg?.materials||""}/>
             <div className="lv-ca-amount"><span>Material supply responsibility</span><strong>{pkg?pkg.materialSupplier:"Choose a package"}</strong><small>{pkg?packageType==="complete"?"Included in the package price.":"Excluded from the package price.":"The selected package determines the material supplier."}</small></div>
-            <label>{packageType==="complete"?"Material specification / BOQ reference":"Material specification / details (optional)"}<input name="materialDetails" maxLength={220} required={packageType==="complete"} placeholder="Agreed grades, brands or signed BOQ reference"/></label>
+            <label>{packageType==="complete"?"Material specification / BOQ reference":"Material specification / details (optional)"}<input name="materialDetails" maxLength={220} required={packageType==="complete"} placeholder={documentLanguage==="bn"?"সম্মত গ্রেড, ব্র্যান্ড অথবা স্বাক্ষরিত BOQ রেফারেন্স":"Agreed grades, brands or signed BOQ reference"}/></label>
           </>:<>
             <label>Material supply<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}><option value="engaging">Engaging party supplies materials</option><option value="executing">Executing party supplies materials</option><option value="split">Shared / specified allocation</option></select></label>
-            <label>Material details<input name="materialDetails" maxLength={220} required={materials==="split"} placeholder="Specify who supplies which items"/></label>
+            <label>Material details<input name="materialDetails" maxLength={220} required={materials==="split"} placeholder={documentLanguage==="bn"?"কে কোন নির্মাণসামগ্রী সরবরাহ করবে":"Specify who supplies which items"}/></label>
           </>}
           <label>Payment due after acceptance (days)<input name="dueDays" type="number" min="0" max="365" step="1" required placeholder="Agree days"/></label>
           <label>Retention (%)<input name="retention" type="number" min="0" max="100" step=".001" required placeholder="0 if none"/></label>
@@ -125,9 +132,9 @@ export default function ConstructionAgreements(){
         <p className="lv-ca-note">Printing uses the current billing source and never issues a new bill or changes an existing one. Confirm all terms and retain the signed copies separately. A new proposal can be printed before billing, but its deed must use a registered source.</p>
         <label className="lv-ca-check"><input name="confirmed" type="checkbox" value="yes" checked={confirmed} required onChange={event=>{event.stopPropagation();setConfirmed(event.target.checked);}}/> I confirm the selected record, full package value, named slab/month and terms match this specific work; the document reference is unique for this agreement.</label>
         <div className="lv-ca-actions">
-          <button type="submit" name="print" value="proposal" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed}>Print proposal letter</button>
-          <button type="submit" name="print" value="deed" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed||unbilled}>Print deed</button>
-          <button type="submit" name="print" value="both" data-lv-button="primary" disabled={!validPackage||!validSource||!confirmed||unbilled}>Print proposal + deed</button>
+          <button type="submit" name="print" value="proposal" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed}>{documentLanguage==="bn"?"প্রস্তাবপত্র প্রিন্ট":"Print proposal letter"}</button>
+          <button type="submit" name="print" value="deed" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed||unbilled}>{documentLanguage==="bn"?"চুক্তিপত্র প্রিন্ট":"Print deed"}</button>
+          <button type="submit" name="print" value="both" data-lv-button="primary" disabled={!validPackage||!validSource||!confirmed||unbilled}>{documentLanguage==="bn"?"প্রস্তাবপত্র + চুক্তিপত্র প্রিন্ট":"Print proposal + deed"}</button>
         </div>
       </form>
     </>}
