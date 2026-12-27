@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers, printable, requireReader, money } from "@/lib/d1-documents";
+import { headers, printable, printableBangla, requireReader, money } from "@/lib/d1-documents";
 import { documentPage, documentTable, escapeDocumentText as e } from "@/lib/document-a4";
 import { buildProjectStatementV43 } from "@/lib/project-statement-v43";
 import { selectRows } from "@/lib/supabase-data";
@@ -64,7 +64,7 @@ function banglaDocument(input:ReturnType<typeof parseAgreement>,data:{project:Pr
     sections(copy.deedIntro)+documentTable("আর্থিক বিবরণ",columns,copy.commercialRows)+sections(copy.deedAfterTable)});
   const deed2=documentPage({...common,title:copy.titleDeed,page:"চুক্তিপত্র · ২ / ২",fields:copy.deed2Fields as [string,string][],bodyHtml:
     sections(copy.deed2Sections)+banglaSignatures(copy.deedSignatures[0],copy.deedSignatures[1],true)});
-  return printable(copy.printTitle,input.print==="proposal"?proposal:input.print==="deed"?deed1+deed2:proposal+deed1+deed2,"bn");
+  return printableBangla(copy.printTitle,input.print==="proposal"?proposal:input.print==="deed"?deed1+deed2:proposal+deed1+deed2);
 }
 export async function POST(request:NextRequest) {
   try {
