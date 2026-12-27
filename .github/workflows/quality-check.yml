@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Construction agreement print and billing-link regression gate
+        run: node --test tests/construction-agreements.test.cjs
+
       - name: Invoice integrity regression gate
         run: |
           node --test \

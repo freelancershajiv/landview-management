@@ -7,6 +7,7 @@ const sections = [
   { path: "", label: "Overview" },
   { path: "/invoice-center", label: "Invoice Center" },
   { path: "/project", label: "Project Billing" },
+  { path: "/construction-agreements", label: "Construction Agreements" },
   { path: "/due-bills", label: "Outstanding Dues" },
   { path: "/reports", label: "Reports" },
 ];
