@@ -3,7 +3,7 @@ import { headers, printable, requireReader, money } from "@/lib/d1-documents";
 import { documentPage, documentTable, escapeDocumentText as e } from "@/lib/document-a4";
 import { buildProjectStatementV43 } from "@/lib/project-statement-v43";
 import { selectRows } from "@/lib/supabase-data";
-import { agreementTypes, AgreementInputError, fileCode, parseAgreement, resolveAgreement, validateSelection } from "@/lib/construction-agreements.mjs";
+import { agreementTypes, AgreementInputError, fileCode, ownerPackage, parseAgreement, resolveAgreement, validateSelection } from "@/lib/construction-agreements.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +64,7 @@ export async function POST(request:NextRequest) {
     const value=resolveAgreement(input,data.sources);
     const p=data.project;
     const owner=input.party==="owner";
+    const pkg=owner?ownerPackage(input.packageType):null;
     const counterparty=owner?p.client:value.counterparty;
     if(!counterparty) throw new AgreementInputError("Register the counterparty's name in the project or contract first.");
     const first=owner?counterparty:firm, second=owner?firm:counterparty;
@@ -72,9 +73,11 @@ export async function POST(request:NextRequest) {
     const work=agreementTypes[input.kind as keyof typeof agreementTypes];
     const period=input.kind==="slab"?input.unit:new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",month:"long",year:"numeric"}).format(new Date(input.unit+"-01T00:00:00Z"));
     const material=input.materials==="engaging"?first+" supplies agreed materials.":input.materials==="executing"?second+" supplies agreed materials.":"Materials are divided as follows:";
-    const terms=material+(input.materialDetails?" "+input.materialDetails:"");
+    const packageTitle=pkg?.title||"Labour Subcontract";
+    const terms=(pkg?pkg.terms:material)+(input.materialDetails?" "+(input.packageType==="complete"?"Specification / BOQ: ":"Details: ")+input.materialDetails:"");
+    const workScope=(pkg?pkg.scope+"\n":"")+input.scope+(input.exclusions?"\nExcluded: "+input.exclusions:"");
     const payment=input.kind==="slab"?"Payment is assessed for this named roof slab after agreed completion, measurement and acceptance.":"Payment is assessed only for the named calendar month after review of completed work and agreed monthly performance.";
-    const fields=[["File ID",p.code],["Project",p.name||p.code],["Location",p.location||"As identified by the parties"],["Work unit / period",period],["Document reference",input.reference],["Generated",date]] as const;
+    const fields=[["File ID",p.code],["Project",p.name||p.code],["Location",p.location||"As identified by the parties"],["Work unit / period",period],["Billing basis",work],["Generated",date]] as const;
     const amount=money(value.amount);
     const commercial= documentTable("Commercial particulars",[{label:"Particulars",width:41},{label:"Agreed basis",width:59}],[
       [input.print==="proposal"?"Proposed work value (BDT)":"Work value (BDT)",amount],["Pricing basis",value.rateText],["Billing / contract reference",value.reference],
@@ -87,20 +90,20 @@ export async function POST(request:NextRequest) {
       ["Work value (BDT)",amount],["Pricing",value.rateText],["Billing reference",value.reference],
       ["Work dates",input.start+" to "+input.end],["Payment / retention",input.dueDays+" days from acceptance and valid bill; "+input.retention+"% retention; "+input.defects+" days defect period"]
     ]);
-    const proposal=documentPage({title:"CONSTRUCTION PROPOSAL",subtitle:work,ref:input.reference,page:"Proposal letter",fields,invoiceLayout:true,bodyHtml:
+    const proposal=documentPage({title:"CONSTRUCTION PROPOSAL",subtitle:packageTitle,ref:input.reference,page:"Proposal letter",fields,invoiceLayout:true,bodyHtml:
       section("To: "+counterparty,input.counterpartyAddress)+section("Subject: Proposal for "+work+" — "+period,"Dear Sir / Madam,\nLAND VIEW proposes the following project-specific arrangement, subject to mutual agreement and execution of the separate deed.")+
-      section("Scope of work",input.scope+(input.exclusions?"\nExcluded: "+input.exclusions:""))+offerTable+
+      section("Scope of work",workScope)+offerTable+
       section("Material responsibility",terms)+section("Acceptance","This proposal is not an invoice, payment receipt, work certification or binding instruction to commence. Proceed only after the parties execute the deed and agree any required formalities.")+
       signatures("For LAND VIEW","Received / acknowledged by "+counterparty)
     });
-    const deed1=documentPage({title:"CONSTRUCTION AGREEMENT",subtitle:work,ref:input.reference,page:"Deed · 1 of 2",fields,invoiceLayout:true,bodyHtml:
+    const deed1=documentPage({title:"CONSTRUCTION AGREEMENT",subtitle:packageTitle,ref:input.reference,page:"Deed · 1 of 2",fields,invoiceLayout:true,bodyHtml:
       section("1. Parties",first+" ("+firstRole+")\nAddress: "+(owner?input.counterpartyAddress:office)+"\n\n"+second+" ("+secondRole+")\nAddress: "+(owner?office:input.counterpartyAddress))+
-      section("2. Work and scope",input.scope+(input.exclusions?"\nExclusions: "+input.exclusions:"\nNo additional work is included unless agreed in writing."))+
+      section("2. Work and scope",workScope)+
       commercial+section("3. Materials and resources",terms)+
       section("4. Payment and measurement",payment+" Only the value of this work unit or period is covered; previous payments and advances shall be reconciled through the existing billing/ledger. The reference identifies the source, not an additional charge. No duplicate bill may be issued.")
     });
-    const deed2=documentPage({title:"CONSTRUCTION AGREEMENT",subtitle:work,ref:input.reference,page:"Deed · 2 of 2",fields:[["File ID",p.code],["Work unit / period",period],["Agreed amount",amount],["Billing reference",value.reference]],invoiceLayout:true,bodyHtml:
-      section("5. Workmanship and site control","The executing party shall follow approved drawings, specifications and the site engineer's lawful instructions; protect completed work and correct attributable defects within the agreed period. No concealed work shall proceed before required inspection.")+
+    const deed2=documentPage({title:"CONSTRUCTION AGREEMENT",subtitle:packageTitle,ref:input.reference,page:"Deed · 2 of 2",fields:[["File ID",p.code],["Work unit / period",period],["Agreed amount",amount],["Billing reference",value.reference]],invoiceLayout:true,bodyHtml:
+      section(owner?"5. Engineering supervision and workmanship":"5. Workmanship and site control",(owner?"LAND VIEW shall oversee the agreed construction works, verify conformity with approved drawings and specifications, coordinate inspections, and record material or workmanship deviations. ":"The executing party shall follow approved drawings, specifications and the site engineer's lawful instructions. ")+"Protect completed work and correct attributable defects within the agreed period. No concealed work shall proceed before required inspection.")+
       section("6. Safety and labour","Each party shall meet its legal obligations for site safety, workers, wages and statutory compliance. The executing party shall provide competent supervision, safe working methods and appropriate protective equipment. Unsafe work shall be stopped and promptly reported.")+
       section("7. Variation, time and completion","Any change to scope, price or programme requires written approval by both parties before execution. Delays caused by late access, materials, approvals or events beyond reasonable control shall be recorded and fairly assessed. Completion requires documented inspection and acceptance.")+
       section("8. Suspension, termination and dispute","Either party may give written notice of a material breach and reasonable opportunity to remedy it, subject to immediate suspension for unsafe conditions. Settlement shall cover properly accepted work and documented amounts due, without duplication. Parties shall first seek an amicable settlement; unresolved disputes shall be determined by the competent forum under Bangladesh law.")+

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = () => import("../lib/construction-agreements.mjs");
-const form = overrides => new URLSearchParams({ project:"157",party:"owner",kind:"slab",print:"both",source:"B1",unit:"Second floor slab",start:"2026-12-01",end:"2026-12-22",scope:"Concrete work\r\nCuring",exclusions:"None",materials:"engaging",counterpartyAddress:"Feni",reference:"LV-157/CW/01",retention:"5",dueDays:"7",defects:"30",confirmed:"yes",quantity:"1",...overrides});
+const form = overrides => new URLSearchParams({ project:"157",party:"owner",packageType:"construction",kind:"slab",print:"both",source:"B1",unit:"Second floor slab",start:"2026-12-01",end:"2026-12-22",scope:"Concrete work\r\nCuring",exclusions:"None",materials:"engaging",counterpartyAddress:"Feni",reference:"LV-157/CW/01",retention:"5",dueDays:"7",defects:"30",confirmed:"yes",quantity:"1",...overrides});
 test("owner deed uses the effective selected bill, not an outstanding balance or supplied amount",async()=>{
  const {parseAgreement,resolveAgreement}=await load();
  const input=parseAgreement(form({proposedAmount:"999999"}));
@@ -37,7 +37,7 @@ test("bad input and unconfirmed work is rejected",async()=>{
  const {parseAgreement}=await load();
  assert.throws(()=>parseAgreement(form({confirmed:"no"})),/Confirm/);
  assert.throws(()=>parseAgreement(form({retention:"101"})),/retention/);
- assert.throws(()=>parseAgreement(form({materials:"split"})),/material/);
+ assert.throws(()=>parseAgreement(form({materials:"split"})),/material/i);
  assert.throws(()=>parseAgreement(form({party:"client"})),/parties/);
 });
 test("print endpoint is available only through management routing",async()=>{
@@ -48,4 +48,34 @@ test("print endpoint is available only through management routing",async()=>{
  assert.equal(managementRoute(path,"DELETE",true),"");
  assert.equal(managementRoute(path,"GET",false),"");
  assert.equal(managementRoute(path,"POST",false),"");
+});
+
+test("the two client packages are distinct from the slab-wise and monthly billing basis",async()=>{
+ const {parseAgreement,ownerPackage}=await load();
+ for (const kind of ["slab","finishing"]) {
+   const period=kind==="finishing"?{kind,unit:"2026-12",start:"2026-12-01",end:"2026-12-31"}:{kind};
+   const labour=parseAgreement(form({...period,packageType:"construction",materials:"engaging"}));
+   const complete=parseAgreement(form({...period,packageType:"complete",materials:"executing",materialDetails:"Approved BOQ 01"}));
+   assert.equal(ownerPackage(labour.packageType).materialSupplier,"Owner");
+   assert.equal(ownerPackage(complete.packageType).materialSupplier,"LAND VIEW");
+   assert.match(ownerPackage(labour.packageType).title,/Engineering Supervision/);
+   assert.match(ownerPackage(complete.packageType).title,/Material Supply/);
+   assert.equal(labour.kind,kind);assert.equal(complete.kind,kind);
+ }
+});
+test("owner package material responsibility is enforced server side",async()=>{
+ const {parseAgreement}=await load();
+ assert.throws(()=>parseAgreement(form({packageType:""})),/two owner contract packages/);
+ assert.throws(()=>parseAgreement(form({packageType:"other"})),/two owner contract packages/);
+ assert.throws(()=>parseAgreement(form({packageType:"construction",materials:"executing"})),/material supplier/);
+ assert.throws(()=>parseAgreement(form({packageType:"complete",materials:"engaging",materialDetails:"Signed BOQ"})),/material supplier/);
+ assert.throws(()=>parseAgreement(form({packageType:"complete",materials:"executing",materialDetails:""})),/specification/);
+ assert.equal(parseAgreement(form({party:"contractor",packageType:"complete",materials:"split",materialDetails:"Agreed allocation"})).packageType,"subcontract");
+});
+test("both packages have consistent included-material terms with no duplicate charge",async()=>{
+ const {ownerPackage}=await load();
+ assert.match(ownerPackage("construction").terms,/procurement is excluded/);
+ assert.match(ownerPackage("complete").terms,/cost is included/);
+ assert.match(ownerPackage("complete").terms,/No separate charge/);
+ assert.match(ownerPackage("complete").terms,/written variation/);
 });
