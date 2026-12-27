@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers, printable, requireReader, money } from "@/lib/d1-documents";
+import { headers, printable, printableBangla, requireReader, money } from "@/lib/d1-documents";
 import { documentPage, documentTable, escapeDocumentText as e } from "@/lib/document-a4";
 import { buildProjectStatementV43 } from "@/lib/project-statement-v43";
 import { selectRows } from "@/lib/supabase-data";
+import { buildBanglaAgreement } from "@/lib/construction-agreements-bangla.mjs";
 import { agreementTypes, AgreementInputError, fileCode, ownerPackage, parseAgreement, resolveAgreement, validateSelection } from "@/lib/construction-agreements.mjs";
 
 export const runtime = "nodejs";
@@ -50,6 +51,21 @@ export async function GET(request:NextRequest) {
 }
 const section=(heading:string,body:string)=>'<section class="lv-doc-section" style="margin:0"><h2 style="margin:0 0 1.3mm">'+e(heading)+'</h2><div style="font-size:9.5pt;line-height:1.35;white-space:pre-wrap">'+e(body)+'</div></section>';
 const signatures=(a:string,b:string,witnesses=false)=>'<section style="break-inside:avoid;margin-top:5mm"><div class="lv-doc-signatures" style="margin-top:12mm"><div><strong>'+e(a)+'</strong><br>Name / designation: __________________<br>Date: __________________</div><div><strong>'+e(b)+'</strong><br>Name / designation: __________________<br>Date: __________________</div></div>'+(witnesses?'<div class="lv-doc-signatures" style="margin-top:12mm"><div>Witness 1 · Signature<br>Name: __________________<br>Address: __________________</div><div>Witness 2 · Signature<br>Name: __________________<br>Address: __________________</div></div>':"")+'</section>';
+const banglaSignatures=(a:string,b:string,witnesses=false)=>'<section style="break-inside:avoid;margin-top:5mm"><div class="lv-doc-signatures" style="margin-top:12mm"><div><strong>'+e(a)+'</strong><br>নাম / পদবি: __________________<br>তারিখ: __________________</div><div><strong>'+e(b)+'</strong><br>নাম / পদবি: __________________<br>তারিখ: __________________</div></div>'+(witnesses?'<div class="lv-doc-signatures" style="margin-top:12mm"><div>সাক্ষী ১ · স্বাক্ষর<br>নাম: __________________<br>ঠিকানা: __________________</div><div>সাক্ষী ২ · স্বাক্ষর<br>নাম: __________________<br>ঠিকানা: __________________</div></div>':"")+'</section>';
+function banglaDocument(input:ReturnType<typeof parseAgreement>,data:{project:Project;sources:Source[]},value:ReturnType<typeof resolveAgreement>){
+  const copy=buildBanglaAgreement(input,data.project,value,data.sources.find(s=>s.id===input.source));
+  const sections=(rows:string[][])=>rows.map(([heading,body])=>section(heading,body)).join("");
+  const columns=[{label:"বিবরণ",width:41},{label:"সম্মত ভিত্তি",width:59}];
+  const fields=copy.fields as [string,string][];
+  const common={subtitle:copy.packageTitle,ref:input.reference,invoiceLayout:true};
+  const proposal=documentPage({...common,title:copy.titleProposal,page:"প্রস্তাবপত্র",fields,bodyHtml:
+    sections(copy.proposalIntro)+documentTable("আর্থিক প্রস্তাব",[{label:"বিবরণ",width:41},{label:"প্রস্তাবিত ভিত্তি",width:59}],copy.offerRows)+sections(copy.proposalAfterTable)+banglaSignatures(copy.proposalSignatures[0],copy.proposalSignatures[1])});
+  const deed1=documentPage({...common,title:copy.titleDeed,page:"চুক্তিপত্র · ১ / ২",fields,bodyHtml:
+    sections(copy.deedIntro)+documentTable("আর্থিক বিবরণ",columns,copy.commercialRows)+sections(copy.deedAfterTable)});
+  const deed2=documentPage({...common,title:copy.titleDeed,page:"চুক্তিপত্র · ২ / ২",fields:copy.deed2Fields as [string,string][],bodyHtml:
+    sections(copy.deed2Sections)+banglaSignatures(copy.deedSignatures[0],copy.deedSignatures[1],true)});
+  return printableBangla(copy.printTitle,input.print==="proposal"?proposal:input.print==="deed"?deed1+deed2:proposal+deed1+deed2);
+}
 export async function POST(request:NextRequest) {
   try {
     // The management proxy enforces the production origin; verify locally too.
@@ -67,6 +83,7 @@ export async function POST(request:NextRequest) {
     const pkg=owner?ownerPackage(input.packageType):null;
     const counterparty=owner?p.client:value.counterparty;
     if(!counterparty) throw new AgreementInputError("Register the counterparty's name in the project or contract first.");
+    if(input.language==="bn") return banglaDocument(input,data,value);
     const first=owner?counterparty:firm, second=owner?firm:counterparty;
     const firstRole=owner?"Owner / Client":"Engaging party · LAND VIEW", secondRole=owner?"LAND VIEW · Executing party":"Labour contractor";
     const date=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",day:"2-digit",month:"long",year:"numeric"}).format(new Date());

@@ -20,3 +20,6 @@
 .lv-ca .lv-ca-package.selected{border:2px solid var(--lv-brand-primary);padding:14px}.lv-ca-package input[type=radio]{width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:2px 0 0;padding:0;accent-color:var(--lv-brand-primary)}
 .lv-ca-package strong{display:block;font-size:14px;line-height:1.45}.lv-ca-package small{display:block;color:var(--lv-text-secondary);font-size:12px;line-height:1.55;margin-top:5px;font-weight:400}
 @media(max-width:680px){.lv-ca-packages{grid-template-columns:1fr}.lv-ca .lv-ca-package{min-height:0}}
+.lv-ca-language{display:grid;grid-template-columns:minmax(200px,280px) 1fr;align-items:center;gap:16px;margin-bottom:16px;padding:12px;border:1px solid var(--lv-border-default);border-radius:8px}
+.lv-ca-language p{margin:0;font-size:13px;line-height:1.55}
+@media(max-width:680px){.lv-ca-language{grid-template-columns:1fr;gap:8px}}
