@@ -285,6 +285,7 @@ export default function ContractorBillsPage(){
           <div className="cb-header-actions">
             <button className="cb-btn cb-btn-secondary" onClick={()=>window.location.assign("/projectmanagement?projectId="+encodeURIComponent(data?.selectedProject?.projectCode||project))}>← Overview</button>
             <button className="cb-btn cb-btn-secondary" onClick={()=>void load(data?.selectedProject?.projectCode||project)}>↻ Refresh</button>
+            {admin && <button className="cb-btn cb-btn-secondary" onClick={()=>window.location.assign("/admin/billing/construction-agreements?party=contractor&fileId="+encodeURIComponent(data?.selectedProject?.projectCode||project))}>Proposals & deeds</button>}
             {admin && <button className="cb-btn cb-btn-primary" onClick={openNewContract}>＋ Add Contractor / Supplier</button>}
             {admin && contractors.length>0 && <button className="cb-btn cb-btn-dark" onClick={()=>openNewBill()}>＋ New Bill</button>}
           </div>
