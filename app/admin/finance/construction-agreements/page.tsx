@@ -2,9 +2,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./construction-agreements.css";
+import { ownerPackages } from "@/lib/construction-agreements.mjs";
 
 type Party="owner"|"contractor";
 type Kind="slab"|"finishing";
+type PackageType=keyof typeof ownerPackages;
 type Source={id:string;party:Party;reference:string;label:string;amount:number;rate:number;quantity:number;unit:string;counterparty:string};
 type Data={project:{code:string;name:string;client:string;location:string};sources:Source[]};
 const api="/api/billing/construction-agreements";
@@ -15,6 +17,7 @@ export default function ConstructionAgreements(){
   const [project,setProject]=useState("");
   const [party,setParty]=useState<Party>("owner");
   const [kind,setKind]=useState<Kind>("slab");
+  const [packageType,setPackageType]=useState<PackageType|"">("");
   const [data,setData]=useState<Data|null>(null);
   const [source,setSource]=useState("");
   const [quantity,setQuantity]=useState("1");
@@ -30,7 +33,7 @@ export default function ConstructionAgreements(){
   const controller=useRef<AbortController|null>(null);
   const open=useCallback(async(raw:string,nextParty:Party,preferred="")=>{
     const code=normalize(raw);
-    controller.current?.abort();setData(null);setSource("");setConfirmed(false);setError("");
+    controller.current?.abort();setData(null);setSource("");setConfirmed(false);setPackageType("");setError("");
     if(!code){setLoading(false);setError("Enter a valid File ID.");return;}
     const abort=new AbortController();controller.current=abort;
     setProject(code);setParty(nextParty);setLoading(true);
@@ -41,7 +44,7 @@ export default function ConstructionAgreements(){
       if(abort.signal.aborted)return;
       const loaded=result.data as Data;setData(loaded);
       setSource(loaded.sources.some(s=>s.id===preferred)?preferred:loaded.sources.length===1?loaded.sources[0].id:"");
-      setReference(code+"/CW/"+today().replace(/-/g,"")+"/");
+      setReference(code+"/CW/"+today().replace(/-/g,"")+"/"+crypto.randomUUID().slice(0,8).toUpperCase());
       setStart(today());setEnd(today());setUnit("");
     }catch(err){if(!abort.signal.aborted)setError(err instanceof Error?err.message:"Could not load billing records.");}
     finally{if(!abort.signal.aborted)setLoading(false);}
@@ -57,6 +60,8 @@ export default function ConstructionAgreements(){
   const current=!!data&&normalize(project)===data.project.code;
   const unbilled=source==="unbilled";
   const amount=unbilled?Number(proposedAmount):selected?party==="owner"?selected.amount:Number(quantity)*selected.rate:0;
+  const pkg=party==="owner"&&packageType?ownerPackages[packageType]:null;
+  const validPackage=party==="contractor"||!!pkg;
   const validSource=unbilled?amount>0&&amount<=1000000000:!!selected&&amount>0&&(party==="owner"||Number(quantity)>0&&Number(quantity)<=selected.quantity);
   const changeKind=(value:Kind)=>{setKind(value);setUnit("");setConfirmed(false);};
   const changeMonth=(value:string)=>{
@@ -76,14 +81,24 @@ export default function ConstructionAgreements(){
       <section className="lv-ca-card lv-ca-identity"><div><strong>{data.project.code} · {data.project.client||data.project.name}</strong><p>{[data.project.name,data.project.location].filter(Boolean).join(" · ")}</p></div><Link href={party==="owner"?"/admin/billing/project?fileId="+encodeURIComponent(data.project.code):"/projectmanagement/contractors?projectId="+encodeURIComponent(data.project.code)}>{party==="owner"?"Open project bills":"Open contractor register"}</Link></section>
       <form key={data.project.code+party} className="lv-ca-card lv-ca-form" action={api} method="post" target="_blank" rel="noopener" onChange={()=>setConfirmed(false)}>
         <input type="hidden" name="project" value={data.project.code}/><input type="hidden" name="party" value={party}/>
-        <h2>1. Work & billing source</h2>
+        <h2>1. Contract package & billing basis</h2>
+        {party==="owner"?<div className="lv-ca-package-picker">
+          <p>Choose the contractual scope. Either package can be billed roof-slab-wise or monthly.</p>
+          <div className="lv-ca-packages" role="group" aria-label="Client contract package">
+            {(Object.entries(ownerPackages) as [PackageType,(typeof ownerPackages)[PackageType]][]).map(([key,item])=><label key={key} className={"lv-ca-package"+(packageType===key?" selected":"")}>
+              <input type="radio" name="packageType" value={key} checked={packageType===key} required onChange={()=>{setPackageType(key);setSource("");setConfirmed(false);}}/>
+              <span><strong>{item.title}</strong><small>{key==="construction"?"Owner supplies all construction materials. LAND VIEW executes and supervises the work.":"LAND VIEW supplies all materials for the agreed scope, executes and supervises the work."}</small></span>
+            </label>)}
+          </div>
+        </div>:<p className="lv-ca-note">Labour subcontract — separate from the two owner contract packages.</p>}
         <div className="lv-ca-grid">
-          <label>Agreement type<select name="kind" value={kind} onChange={event=>changeKind(event.target.value as Kind)}><option value="slab">Roof Slab Agreement (Slab-wise)</option><option value="finishing">Finishing Agreement (Monthly)</option></select></label>
+          <label>Billing basis<select name="kind" value={kind} onChange={event=>changeKind(event.target.value as Kind)}><option value="slab">Roof Slab Agreement (Slab-wise)</option><option value="finishing">Finishing Agreement (Monthly)</option></select></label>
           <label>{kind==="slab"?"Roof / floor identification":"Billing month"}{kind==="slab"?<input name="unit" required maxLength={80} value={unit} onChange={e=>setUnit(e.target.value)} placeholder="e.g. Second Floor Roof Slab"/>:<input name="unit" required type="month" value={unit} onChange={e=>changeMonth(e.target.value)}/>}</label>
-          <label className="lv-ca-wide">{party==="owner"?"Select the bill for this exact work unit / month":"Select the configured labour contract"}<select name="source" value={source} required onChange={event=>{setSource(event.target.value);setQuantity("1");setConfirmed(false);}}><option value="">Choose a billing reference</option>{data.sources.map(s=><option key={s.id} value={s.id}>{s.label} — {party==="owner"?money(s.amount)+" · "+s.reference:money(s.rate)+"/"+s.unit+" · "+s.quantity+" "+s.unit}</option>)}{party==="owner"&&<option value="unbilled">New proposal only (not yet billed)</option>}</select></label>
+          <label className="lv-ca-wide">{party==="owner"?"Select the bill covering the complete package for this slab / month":"Select the configured labour contract"}<select name="source" value={source} required onChange={event=>{setSource(event.target.value);setQuantity("1");setConfirmed(false);}}><option value="">Choose a billing reference</option>{data.sources.map(s=><option key={s.id} value={s.id}>{s.label} — {party==="owner"?money(s.amount)+" · "+s.reference:money(s.rate)+"/"+s.unit+" · "+s.quantity+" "+s.unit}</option>)}{party==="owner"&&<option value="unbilled">New proposal only (not yet billed)</option>}</select></label>
+          {party==="owner"&&<p className="lv-ca-note lv-ca-wide">Select only the bill that covers the entire selected package for the named slab or month. A separate design fee, supervision-only fee, material-only invoice or part payment is not the package value.</p>}
           {unbilled&&<label>Proposed fixed amount (BDT)<input name="proposedAmount" type="number" value={proposedAmount} onChange={e=>setProposedAmount(e.target.value)} min=".01" max="1000000000" step=".01" required /></label>}
           {party==="contractor"&&<label>Quantity for this slab / month {selected?"("+selected.unit+")":""}<input name="quantity" type="number" min=".001" max={selected?.quantity||100000000} step=".001" required value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>}
-          <div className="lv-ca-amount"><span>{unbilled?"Proposed value":"Agreement value"}</span><strong>{validSource?money(amount):"—"}</strong><small>{party==="contractor"?"Selected contract rate × this work quantity.":"Selected bill's effective net value, not the outstanding balance."}</small></div>
+          <div className="lv-ca-amount"><span>{unbilled?"Proposed value":"Agreement value"}</span><strong>{validSource?money(amount):"—"}</strong><small>{party==="contractor"?"Selected contract rate × this work quantity.":"Selected bill's effective net value for the whole package, not the outstanding balance."}</small></div>
           <label>Document reference<input name="reference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={50} required placeholder="Unique reference"/></label>
           <label>Counterparty address<input name="counterpartyAddress" maxLength={180} required placeholder="Full address"/></label>
           <label>Commencement date<input name="start" type="date" value={start} onChange={e=>setStart(e.target.value)} required/></label>
@@ -94,19 +109,25 @@ export default function ConstructionAgreements(){
         <div className="lv-ca-grid">
           <label className="lv-ca-wide">Included work<textarea name="scope" maxLength={550} required rows={3} placeholder={kind==="slab"?"Specify shuttering, reinforcement, casting, curing and the exact agreed works.":"Specify masonry, plaster, tiles, paint or other agreed finishing works."}/></label>
           <label className="lv-ca-wide">Excluded work (if any)<textarea name="exclusions" maxLength={240} rows={2}/></label>
-          <label>Material supply<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}><option value="engaging">Engaging party supplies materials</option><option value="executing">Executing party supplies materials</option><option value="split">Shared / specified allocation</option></select></label>
-          <label>Material details<input name="materialDetails" maxLength={220} required={materials==="split"} placeholder="Specify who supplies which items"/></label>
+          {party==="owner"?<>
+            <input type="hidden" name="materials" value={pkg?.materials||""}/>
+            <div className="lv-ca-amount"><span>Material supply responsibility</span><strong>{pkg?pkg.materialSupplier:"Choose a package"}</strong><small>{pkg?packageType==="complete"?"Included in the package price.":"Excluded from the package price.":"The selected package determines the material supplier."}</small></div>
+            <label>{packageType==="complete"?"Material specification / BOQ reference":"Material specification / details (optional)"}<input name="materialDetails" maxLength={220} required={packageType==="complete"} placeholder="Agreed grades, brands or signed BOQ reference"/></label>
+          </>:<>
+            <label>Material supply<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}><option value="engaging">Engaging party supplies materials</option><option value="executing">Executing party supplies materials</option><option value="split">Shared / specified allocation</option></select></label>
+            <label>Material details<input name="materialDetails" maxLength={220} required={materials==="split"} placeholder="Specify who supplies which items"/></label>
+          </>}
           <label>Payment due after acceptance (days)<input name="dueDays" type="number" min="0" max="365" step="1" required placeholder="Agree days"/></label>
           <label>Retention (%)<input name="retention" type="number" min="0" max="100" step=".001" required placeholder="0 if none"/></label>
           <label>Defect correction period (days)<input name="defects" type="number" min="0" max="3650" step="1" required placeholder="Agree days"/></label>
         </div>
         <h2>3. Print documents</h2>
         <p className="lv-ca-note">Printing uses the current billing source and never issues a new bill or changes an existing one. Confirm all terms and retain the signed copies separately. A new proposal can be printed before billing, but its deed must use a registered source.</p>
-        <label className="lv-ca-check"><input name="confirmed" type="checkbox" value="yes" checked={confirmed} required onChange={event=>{event.stopPropagation();setConfirmed(event.target.checked);}}/> I confirm the selected record, agreed amount, named slab/month and terms match this specific work; the document reference is unique for this agreement.</label>
+        <label className="lv-ca-check"><input name="confirmed" type="checkbox" value="yes" checked={confirmed} required onChange={event=>{event.stopPropagation();setConfirmed(event.target.checked);}}/> I confirm the selected record, full package value, named slab/month and terms match this specific work; the document reference is unique for this agreement.</label>
         <div className="lv-ca-actions">
-          <button type="submit" name="print" value="proposal" data-lv-button="secondary" disabled={!validSource||!confirmed}>Print proposal letter</button>
-          <button type="submit" name="print" value="deed" data-lv-button="secondary" disabled={!validSource||!confirmed||unbilled}>Print deed</button>
-          <button type="submit" name="print" value="both" data-lv-button="primary" disabled={!validSource||!confirmed||unbilled}>Print proposal + deed</button>
+          <button type="submit" name="print" value="proposal" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed}>Print proposal letter</button>
+          <button type="submit" name="print" value="deed" data-lv-button="secondary" disabled={!validPackage||!validSource||!confirmed||unbilled}>Print deed</button>
+          <button type="submit" name="print" value="both" data-lv-button="primary" disabled={!validPackage||!validSource||!confirmed||unbilled}>Print proposal + deed</button>
         </div>
       </form>
     </>}
