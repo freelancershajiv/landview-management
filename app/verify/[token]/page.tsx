@@ -139,9 +139,10 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
                 <header><h2>{category.name}</h2><strong>{money(category.due)}</strong></header>
                 <div><span>{t("Bill","বিল")}</span><b>{money(category.gross)}</b></div>
                 {category.discount>0 && <div><span>{t("Discount","ছাড়")}</span><b>{money(category.discount)}</b></div>}
-                <details className={styles.expand}><summary>{t("Services & payments","সেবা ও জমা")}</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>
                 <div><span>{t("Deposited","জমা")}</span><b>{money(category.paid)}</b></div>
                 <div className={styles.categoryDue}><span>{t("Due","বকেয়া")}</span><b>{money(category.due)}</b></div>
+                <details className={styles.expand}><summary>{t("Services","সেবা")}</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}</details>
+                {category.payments.length>0 && <details open className={styles.expand+" "+styles.paymentPanel}><summary>{t("Payment Details","জমার বিবরণ")} ({category.payments.length})</summary>{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>}
               </article>
             ))}
         </section>

@@ -21,8 +21,8 @@ test("read-only project metadata populates exactly six pairs for individual and 
  await assert.rejects(docs.readInvoiceProjectHeader("LV-OTHER"),/unavailable/);
  const route=moduleFor("app/api/d1/document/route.ts",{"@/lib/public-billing-verification":{loadPublicBillVerification:async()=>({invoiceId:"INV-123",fileId:"LV-123",totals:{paid:25},categories:[{payments:[{date:"2026-12-03",method:"Cash",amount:25}]}]})},"@/lib/receipt-pages":{receiptPages:()=>""},"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:120,discount:20,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/service-master.mjs":{masterRank:()=>0},"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
  const individual=await route.GET({nextUrl:{searchParams:new URLSearchParams("kind=invoice&id=11111111-1111-1111-1111-111111111111")}});
- assert.match(individual,/Total bill.*Total discount.*Payment details.*2026-12-03.*Cash.*25\.00.*Paid amount.*Total due/s);
- assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","120.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);assert.deepEqual(summaryRows(individual),[["Total bill","BDT 120.00"],["Total discount","−BDT 20.00"],["Paid amount","BDT 25.00"],["Total due (before project credits)","BDT 75.00"]]);
+ assert.match(individual,/Total bill.*Total discount.*Total paid.*Total due.*Payment Details.*1 payment received.*2026-12-03.*Cash.*25\.00/s);
+ assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","120.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);assert.deepEqual(summaryRows(individual),[["Total bill","BDT 120.00"],["Total discount","−BDT 20.00"],["Total paid","BDT 25.00"],["Total due (before project credits)","BDT 75.00"]]);
  const {categoryPages}=moduleFor("lib/engineering-invoice-a4.ts",{"@/lib/bill-categories":categories,"@/lib/document-a4":core,"@/lib/d1-documents":docs,"@/lib/service-master.mjs":{orderSelected:(_category,rows)=>rows}});
  const detail={category:{key:"engineering",name:"Engineering",label:"Engineering Bill"},owner:"Sample Owner",charges:[{service:"Design",amount:100,discount:0}],payments:[],due:75};
  const ref={invoiceCode:"INV-123",issueDate:"2026-12-01",category:"engineering"};
@@ -57,14 +57,14 @@ test("invoice service columns are centered, category-specific and have numeric-o
  for(const key of ["engineering","other","supervision"]){
   const detail={category:{key,label:key+" Bill",name:key},owner:"Sample",charges:[discounted,{...charge,service:"Other",amount:1000,discount:100}],payments:[{date:"2026-12-17",details:"Receipt",amount:10000}],due:16000};
   const html=categoryPages(detail,"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",{},[]);
-  assert.match(html,/Total bill.*Total discount.*Payment details.*Receipt.*Paid amount.*Total due/s);
+  assert.match(html,/Total bill.*Total discount.*Total paid.*Total due.*Payment Details.*Receipt/s);
   assert.match(html,/Design &lt;special&gt;<\/td>/);
   assert.doesNotMatch(html,/lv-doc-service-discount|<special>/);
   assert.match(html,/<td class="num">25,500\.00<\/td>/);
   assert.match(html,/<td class="num">1,100\.00<\/td>/);
-  assert.deepEqual(summaryRows(html),[["Total bill","BDT 26600.00"],["Total discount","−BDT 600.00"],["Paid amount","BDT 10000.00"],["Total due","BDT 16000.00"]]);
+  assert.deepEqual(summaryRows(html),[["Total bill","BDT 26600.00"],["Total discount","−BDT 600.00"],["Total paid","BDT 10000.00"],["Total due","BDT 16000.00"]]);
   const without=categoryPages({...detail,charges:[charge],payments:[],due:25000},"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",{},[]);
-  assert.deepEqual(summaryRows(without),[["Total bill","BDT 25000.00"],["Paid amount","BDT 0.00"],["Total due","BDT 25000.00"]]);
+  assert.deepEqual(summaryRows(without),[["Total bill","BDT 25000.00"],["Total paid","BDT 0.00"],["Total due","BDT 25000.00"]]);
  }
  assert.equal(core.invoiceNumber(null),"—");
  assert.equal(core.invoiceNumber(0),"0.00");
@@ -120,7 +120,7 @@ test("Due Bill uses master references and source quantity/rate without charging 
  const html=duePages(d,{});
  assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Soil Test - 60 Feet<\/td>/);assert.deepEqual(summaryRows(html),[["Due Bill amount at issue","BDT 2000.00"],["Total service discount (already applied)","BDT 500"],["Paid against this Due Bill","BDT 500.00"],["Remaining on this Due Bill","BDT 1500.00"]]);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
  const paidCopy=duePages({...d,payments:[{date:"2026-12-18",receiptCode:"RC-123",amount:"500.00"}]},{});
- assert.match(paidCopy,/Total service discount.*RC-123.*Paid against this Due Bill.*Remaining on this Due Bill/s);
+ assert.match(paidCopy,/Total service discount.*Paid against this Due Bill.*Remaining on this Due Bill.*Payment Details.*RC-123/s);
  const legacy=duePages({...d,lines:[{...line,legacyDetails:true}]},{});
  assert.deepEqual(summaryRows(legacy),[["Due Bill amount at issue","BDT 2000.00"],["Paid against this Due Bill","BDT 500.00"],["Remaining on this Due Bill","BDT 1500.00"]]);
  for(const output of [html,legacy]){assert.doesNotMatch(output,/lv-doc-note/);assert.doesNotMatch(output,/Only payments specifically allocated|Quantity, rate and discount describe|For earlier Due Bills/);}
@@ -205,12 +205,18 @@ test("Open invoice uses the row ID while category print stays grouped",()=>{
  assert.ok(ui.includes('"/api/d1/statement?kind="+key+"&project="+encodeURIComponent(code)'));
 });
 
-test("payment history ends on the same page as paid and due, without a duplicate total",()=>{
+test("full summary precedes multi-page payment details without duplicate totals",()=>{
  const payments=Array.from({length:11},(_,i)=>[String(i+1),"2026-12-17","Entry "+(i+1),"10.00"]);
  const pages=core.invoicePaymentPages([["1","Design","110.00"]],"Service charges",true,
   [{label:"Total bill",value:"110.00"}],payments,
-  [{label:"Paid amount",value:"110.00"},{label:"Total due",value:"0.00"}],"");
+  [{label:"Total paid",value:"110.00"},{label:"Total due",value:"0.00"}],"");
  assert.equal(pages.length,3);
- assert.doesNotMatch(pages.slice(0,-1).join(""),/Paid amount|Total due|Total discount/);
- assert.match(pages[2],/Entry 11.*Paid amount.*110\.00.*Total due.*0\.00/s);
+ assert.doesNotMatch(pages.slice(1).join(""),/Total paid|Total due|Total discount/);
+ assert.match(pages[0],/Total paid.*110\.00.*Total due.*0\.00/s);
+ assert.match(pages[1],/Payment Details.*1–10 of 11 payments received.*Entry 10/s);
+ assert.match(pages[2],/Payment Details.*Entry 11/s);
+ const fallback=[""];
+ core.appendPaymentDetails(fallback,[["—","—","Unavailable","10.00"]],1,"Payment method");
+ assert.match(fallback[0],/Recorded total/);
+ assert.doesNotMatch(fallback[0],/1 payment received/);
 });

@@ -74,7 +74,7 @@ test("Invoice Center generation uses the same A4 renderer as export and keeps pa
   const pdf = read("lib/billing-pdf-v4.ts");
   const print = read("components/project-billing-document.tsx");
   assert.match(invoice, /return printable\(d.invoiceCode,pages\.map\(\(bodyHtml,i\)=>documentPage\(/);
-  assert.match(invoice, /label:"Paid amount",value:money\(d.paid\)/);
+  assert.match(invoice, /label:"Total paid",value:money\(d.paid\)/);
   assert.match(invoice, /label:"Total due \(before project credits\)",value:money\(d.due\)/);
   assert.match(pdf, /await bounded\(waitForImages\(clone\)/);
   assert.match(pdf, /await paginate\(original, sheet, pages\)/);
