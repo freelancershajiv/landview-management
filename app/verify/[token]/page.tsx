@@ -109,7 +109,7 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
 
         <section className={styles.totals}>
           <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>
+          {record.totals.discount>0 && <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>}
           <div><span>{t("Total Paid","মোট জমা")}</span><strong>{money(record.totals.paid)}</strong></div>
           <div className={styles.totalDue}><span>{t("Current Due","বর্তমান বকেয়া")}</span><strong>{money(record.totals.due)}</strong></div>
         </section>
@@ -138,9 +138,10 @@ export default async function VerifyBillingPage({ params, searchParams }: { para
               <article key={category.name}>
                 <header><h2>{category.name}</h2><strong>{money(category.due)}</strong></header>
                 <div><span>{t("Bill","বিল")}</span><b>{money(category.gross)}</b></div>
-                <div><span>{t("Discount","ছাড়")}</span><b>{money(category.discount)}</b></div>
+                {category.discount>0 && <div><span>{t("Discount","ছাড়")}</span><b>{money(category.discount)}</b></div>}
+                <details className={styles.expand}><summary>{t("Services & payments","সেবা ও জমা")}</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>
                 <div><span>{t("Deposited","জমা")}</span><b>{money(category.paid)}</b></div>
-                <div className={styles.categoryDue}><span>{t("Due","বকেয়া")}</span><b>{money(category.due)}</b></div><details className={styles.expand}><summary>{t("Services & payments","সেবা ও জমা")}</summary>{category.items.map((item,index)=><div key={`${item.billId}-${index}`}><span>{item.description}</span><strong>{money(item.net)}</strong></div>)}{category.payments.map((payment,index)=><div key={`${payment.paymentId}-${index}`}><span>{displayDate(payment.date)} · {payment.method}</span><strong>{money(payment.amount)}</strong></div>)}</details>
+                <div className={styles.categoryDue}><span>{t("Due","বকেয়া")}</span><b>{money(category.due)}</b></div>
               </article>
             ))}
         </section>
