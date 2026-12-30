@@ -143,9 +143,11 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
             <div className={styles.invoiceCategoryTotals}>
               <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(category.gross)}</strong></div>
               {category.discount>0 && <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>−{money(category.discount)}</strong></div>}
+              <div><span>{t("Total Paid","জমা")}</span><strong>{money(category.paid)}</strong></div>
+              <div><span>{t("Total Due","বকেয়া")}</span><strong>{money(category.due)}</strong></div>
             </div>
-            <h3>{t("Payment History","জমার ইতিহাস")}</h3>
-            {category.payments.length ? (
+            {category.payments.length>0 && <section className={styles.paymentPanel}>
+              <h3>{t("Payment Details","জমার বিবরণ")}<span>{category.payments.length} {t(category.payments.length===1?"payment received":"payments received","টি জমা")}</span></h3>
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
                   <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Payment Ref.","জমার রেফারেন্স")}</th><th>{t("Method","পদ্ধতি")}</th><th>{t("Status","অবস্থা")}</th><th>{t("Amount","পরিমাণ")}</th></tr></thead>
@@ -162,12 +164,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
                   </tbody>
                 </table>
               </div>
-            ) : <p className={styles.invoiceEmpty}>{t("No deposits are recorded in this category.","এই বিভাগে কোনো জমা নেই।")}</p>}
-
-            <div className={styles.invoiceCategoryTotals}>
-              <div><span>{t("Deposited","জমা")}</span><strong>{money(category.paid)}</strong></div>
-              <div><span>{t("Due","বকেয়া")}</span><strong>{money(category.due)}</strong></div>
-            </div>
+            </section>}
           </section>
         ))}
 

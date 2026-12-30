@@ -23,7 +23,7 @@ export function categoryPages(d:Detail,code:string,date:string,qrSrc:string,proj
     ...(discount>0?[{label:"Total discount",value:"−"+money(discount)}]:[]),
   ];
   const settlement:DocumentTotal[]=[
-    {label:"Paid amount",value:money(received)},
+    {label:"Total paid",value:money(received)},
     {label:"Total due",value:money(d.due),emphasis:"balance"}
   ];
 

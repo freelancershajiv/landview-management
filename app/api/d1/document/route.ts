@@ -27,7 +27,7 @@ export async function GET(request:NextRequest){
     ...(discount>0?[{label:"Total discount",value:"−"+money(discount)}]:[]),
    ];
    const settlement:DocumentTotal[]=[
-    {label:"Paid amount",value:money(d.paid)},
+    {label:"Total paid",value:money(d.paid)},
     {label:"Total due (before project credits)",value:money(d.due),emphasis:"balance"}
    ];
    let payments:string[][]=[];
