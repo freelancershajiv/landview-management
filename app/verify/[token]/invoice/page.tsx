@@ -122,7 +122,7 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
             {category.items.length ? (
               <div className={styles.invoiceTableWrap}>
                 <table className={styles.invoiceTable}>
-                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Description","বিবরণ")}</th>{verified.version!==6&&<th>{t("Bill Ref.","বিল রেফারেন্স")}</th>}{category.name !== "Engineering Bill" && <><th>{t("Rate","দর")}</th><th>{t("Qty","পরিমাণ")}</th></>}<th>{t("Bill","বিল")}</th><th>{t("Discount","ছাড়")}</th><th>{t("Net","নিট")}</th></tr></thead>
+                  <thead><tr><th>{t("Date","তারিখ")}</th><th>{t("Description","বিবরণ")}</th>{verified.version!==6&&<th>{t("Bill Ref.","বিল রেফারেন্স")}</th>}{category.name !== "Engineering Bill" && <><th>{t("Rate","দর")}</th><th>{t("Qty","পরিমাণ")}</th></>}<th>{t("Bill","বিল")}</th>{category.discount>0 && <><th>{t("Discount","ছাড়")}</th><th>{t("Net","নিট")}</th></>}</tr></thead>
                   <tbody>
                     {category.items.map((item, index) => (
                       <tr key={`${item.billId}-${index}`}>
@@ -131,8 +131,8 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
                         {verified.version!==6&&<td>{item.billId || "—"}</td>}
                         {category.name !== "Engineering Bill" && <><td>{item.rate ? money(item.rate) : "—"}</td><td>{item.quantity || "—"}</td></>}
                         <td>{money(item.amount)}</td>
-                        <td>{money(item.discount)}</td>
-                        <td><strong>{money(item.net)}</strong></td>
+                        {category.discount>0 && <><td>{money(item.discount)}</td>
+                        <td><strong>{money(item.net)}</strong></td></>}
                       </tr>
                     ))}
                   </tbody>
@@ -140,6 +140,10 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
               </div>
             ) : <p className={styles.invoiceEmpty}>{t("No individual bill items are recorded in this category.","এই বিভাগে কোনো বিলের বিবরণ নেই।")}</p>}
 
+            <div className={styles.invoiceCategoryTotals}>
+              <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(category.gross)}</strong></div>
+              {category.discount>0 && <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>−{money(category.discount)}</strong></div>}
+            </div>
             <h3>{t("Payment History","জমার ইতিহাস")}</h3>
             {category.payments.length ? (
               <div className={styles.invoiceTableWrap}>
@@ -161,20 +165,18 @@ export default async function PublicInvoicePage({ params, searchParams }: { para
             ) : <p className={styles.invoiceEmpty}>{t("No deposits are recorded in this category.","এই বিভাগে কোনো জমা নেই।")}</p>}
 
             <div className={styles.invoiceCategoryTotals}>
-              <div><span>{t("Bill","বিল")}</span><strong>{money(category.gross)}</strong></div>
-              <div><span>{t("Discount","ছাড়")}</span><strong>{money(category.discount)}</strong></div>
               <div><span>{t("Deposited","জমা")}</span><strong>{money(category.paid)}</strong></div>
               <div><span>{t("Due","বকেয়া")}</span><strong>{money(category.due)}</strong></div>
             </div>
           </section>
         ))}
 
-        <section className={styles.invoiceGrandTotals}>
+        {verified.version!==5 && verified.version!==6 && <section className={styles.invoiceGrandTotals}>
           <div><span>{t("Total Bill","মোট বিল")}</span><strong>{money(record.totals.gross)}</strong></div>
-          <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>
+          {record.totals.discount>0 && <div><span>{t("Total Discount","মোট ছাড়")}</span><strong>{money(record.totals.discount)}</strong></div>}
           <div><span>{t("Total Paid","মোট জমা")}</span><strong>{money(record.totals.paid)}</strong></div>
           <div className={styles.invoiceGrandDue}><span>{t("Current Due","বর্তমান বকেয়া")}</span><strong>{money(record.totals.due)}</strong></div>
-        </section>
+        </section>}
 
         <p className={styles.notice}>{verified.version === 5
           ? "Invoice-specific live verification. Only payments allocated to this invoice are included. The original issue date is preserved; this shows the current bill revision and approved allocations, not an archived copy of a printed invoice."

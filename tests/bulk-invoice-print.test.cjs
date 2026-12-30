@@ -19,9 +19,10 @@ test("read-only project metadata populates exactly six pairs for individual and 
  assert.equal(query.action,"read");assert.equal(query.input.read.table,"projects");assert.equal(query.input.read.filters.project_code,"LV-123");assert.equal(query.input.read.limit,2);
  assert.equal(project.phone,fixture.phone_number_snapshot);assert.equal(project.floors,"G+5");assert.equal(project.refContact,"01800000000");assert.equal(project.area,"5 Decimal");
  await assert.rejects(docs.readInvoiceProjectHeader("LV-OTHER"),/unavailable/);
- const route=moduleFor("app/api/d1/document/route.ts",{"@/lib/receipt-pages":{receiptPages:()=>""},"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:120,discount:20,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/service-master.mjs":{masterRank:()=>0},"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
+ const route=moduleFor("app/api/d1/document/route.ts",{"@/lib/public-billing-verification":{loadPublicBillVerification:async()=>({invoiceId:"INV-123",fileId:"LV-123",totals:{paid:25},categories:[{payments:[{date:"2026-12-03",method:"Cash",amount:25}]}]})},"@/lib/receipt-pages":{receiptPages:()=>""},"next/server":{},"@/lib/d1-server":{d1:async()=>({invoiceCode:"INV-123",projectCode:"LV-123",billCode:"BILL-ABCDE",issueDate:"2026-12-01",status:"Issued",category:"Engineering Bill",amount:100,paid:25,due:75,items:[{service:"Design",gross:120,discount:20,net:100}]})},"@/lib/d1-documents":{...docs,requireReader:async()=>"fixture",verification:()=>"data:image/svg+xml;base64,AA==",printable:(title,html)=>html},"@/lib/document-a4":core,"@/lib/service-master.mjs":{masterRank:()=>0},"@/lib/billing-verification":{signBillVerification:()=>"fixture",signProjectVerification:()=>"fixture"}});
  const individual=await route.GET({nextUrl:{searchParams:new URLSearchParams("kind=invoice&id=11111111-1111-1111-1111-111111111111")}});
- assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","120.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);assert.deepEqual(summaryRows(individual),[["Total amount","BDT 120.00"],["Total discount","−BDT 20.00"],["Paid amount","BDT 25.00"],["Due amount (before project credits)","BDT 75.00"]]);
+ assert.match(individual,/Total bill.*Total discount.*Payment details.*2026-12-03.*Cash.*25\.00.*Paid amount.*Total due/s);
+ assert.deepEqual(getLabels(individual),[labels]);assert.deepEqual(tableCells(individual,"th"),[["center","SL"],["center","DESCRIPTION"],["center","Amount (BDT)"]]);assert.deepEqual(tableCells(individual,"td"),[["center","1"],["","Design"],["num","120.00"]]);assert.match(individual,/INV-123/);assert.match(individual,/Sample Referrer/);assert.match(individual,/G\+5/);assert.deepEqual(summaryRows(individual),[["Total bill","BDT 120.00"],["Total discount","−BDT 20.00"],["Paid amount","BDT 25.00"],["Total due (before project credits)","BDT 75.00"]]);
  const {categoryPages}=moduleFor("lib/engineering-invoice-a4.ts",{"@/lib/bill-categories":categories,"@/lib/document-a4":core,"@/lib/d1-documents":docs,"@/lib/service-master.mjs":{orderSelected:(_category,rows)=>rows}});
  const detail={category:{key:"engineering",name:"Engineering",label:"Engineering Bill"},owner:"Sample Owner",charges:[{service:"Design",amount:100,discount:0}],payments:[],due:75};
  const ref={invoiceCode:"INV-123",issueDate:"2026-12-01",category:"engineering"};
@@ -31,7 +32,7 @@ test("read-only project metadata populates exactly six pairs for individual and 
  assert.match(combined,/INV-LV-123-ENG/);assert.doesNotMatch(combined,/INV-124/);assert.match(combined,/2026-12-17 \(generated\)/);
 });
 
-function summaryRows(html){const section=html.match(/<section class="lv-doc-totals">([\s\S]*?)<\/section>/)?.[1]||"";return Array.from(section.matchAll(/<span>(.*?)<\/span><strong>(.*?)<\/strong>/g),m=>[m[1],m[2]]);}
+function summaryRows(html){const section=Array.from(html.matchAll(/<section class="lv-doc-totals">([\s\S]*?)<\/section>/g),m=>m[1]).join("");return Array.from(section.matchAll(/<span>(.*?)<\/span><strong>(.*?)<\/strong>/g),m=>[m[1],m[2]]);}
 function tableCells(html,tag){
  const table=html.match(/<table class="lv-doc-table">([\s\S]*?)<\/table>/)?.[1]||"";
  const section=tag==="th"?table.match(/<thead>([\s\S]*?)<\/thead>/)?.[1]:table.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1];
@@ -56,13 +57,14 @@ test("invoice service columns are centered, category-specific and have numeric-o
  for(const key of ["engineering","other","supervision"]){
   const detail={category:{key,label:key+" Bill",name:key},owner:"Sample",charges:[discounted,{...charge,service:"Other",amount:1000,discount:100}],payments:[{date:"2026-12-17",details:"Receipt",amount:10000}],due:16000};
   const html=categoryPages(detail,"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",{},[]);
+  assert.match(html,/Total bill.*Total discount.*Payment details.*Receipt.*Paid amount.*Total due/s);
   assert.match(html,/Design &lt;special&gt;<\/td>/);
   assert.doesNotMatch(html,/lv-doc-service-discount|<special>/);
   assert.match(html,/<td class="num">25,500\.00<\/td>/);
   assert.match(html,/<td class="num">1,100\.00<\/td>/);
-  assert.deepEqual(summaryRows(html),[["Total amount","BDT 26600.00"],["Total discount","−BDT 600.00"],["Paid amount","BDT 10000.00"],["Due amount","BDT 16000.00"]]);
+  assert.deepEqual(summaryRows(html),[["Total bill","BDT 26600.00"],["Total discount","−BDT 600.00"],["Paid amount","BDT 10000.00"],["Total due","BDT 16000.00"]]);
   const without=categoryPages({...detail,charges:[charge],payments:[],due:25000},"LV-123","2026-12-17","data:image/svg+xml;base64,AA==",{},[]);
-  assert.deepEqual(summaryRows(without),[["Total amount","BDT 25000.00"],["Paid amount","BDT 0.00"],["Due amount","BDT 25000.00"]]);
+  assert.deepEqual(summaryRows(without),[["Total bill","BDT 25000.00"],["Paid amount","BDT 0.00"],["Total due","BDT 25000.00"]]);
  }
  assert.equal(core.invoiceNumber(null),"—");
  assert.equal(core.invoiceNumber(0),"0.00");
@@ -117,6 +119,8 @@ test("Due Bill uses master references and source quantity/rate without charging 
  const d={id:"59d4a050-1153-4600-8605-55ded55cfc32",reference:"INV-LV-178-DUE",projectCode:"LV-178",issuedAt:"2026-12-17T00:00:00Z",current:true,superseded:false,amount:"2000.00",paid:"500.00",remaining:"1500.00",lines:[line],payments:[]};
  const html=duePages(d,{});
  assert.match(html,/INV-LV-178-DUE/);assert.doesNotMatch(html,/59d4a050-1153-4600-8605-55ded55cfc32/);assert.match(html,/INV-LV-178-OTH/);assert.match(html,/Soil Test - 60 Feet/);assert.match(html,/Quantity/);assert.match(html,/Rate/);assert.match(html,/3,000.00/);assert.match(html,/Soil Test - 60 Feet<\/td>/);assert.deepEqual(summaryRows(html),[["Due Bill amount at issue","BDT 2000.00"],["Total service discount (already applied)","BDT 500"],["Paid against this Due Bill","BDT 500.00"],["Remaining on this Due Bill","BDT 1500.00"]]);assert.match(html,/2,000.00/);assert.doesNotMatch(html,/INV-PRIVATE-ITEM/);assert.match(html,/Paid against this Due Bill/);
+ const paidCopy=duePages({...d,payments:[{date:"2026-12-18",receiptCode:"RC-123",amount:"500.00"}]},{});
+ assert.match(paidCopy,/Total service discount.*RC-123.*Paid against this Due Bill.*Remaining on this Due Bill/s);
  const legacy=duePages({...d,lines:[{...line,legacyDetails:true}]},{});
  assert.deepEqual(summaryRows(legacy),[["Due Bill amount at issue","BDT 2000.00"],["Paid against this Due Bill","BDT 500.00"],["Remaining on this Due Bill","BDT 1500.00"]]);
  for(const output of [html,legacy]){assert.doesNotMatch(output,/lv-doc-note/);assert.doesNotMatch(output,/Only payments specifically allocated|Quantity, rate and discount describe|For earlier Due Bills/);}
@@ -199,4 +203,14 @@ test("Open invoice uses the row ID while category print stays grouped",()=>{
  const ui=read("components/billing-invoice-center.tsx");
  assert.ok(ui.includes('href={preview.live?"/api/d1/document?kind=invoice&id="+encodeURIComponent(row.invoiceId):'));
  assert.ok(ui.includes('"/api/d1/statement?kind="+key+"&project="+encodeURIComponent(code)'));
+});
+
+test("payment history ends on the same page as paid and due, without a duplicate total",()=>{
+ const payments=Array.from({length:11},(_,i)=>[String(i+1),"2026-12-17","Entry "+(i+1),"10.00"]);
+ const pages=core.invoicePaymentPages([["1","Design","110.00"]],"Service charges",true,
+  [{label:"Total bill",value:"110.00"}],payments,
+  [{label:"Paid amount",value:"110.00"},{label:"Total due",value:"0.00"}],"");
+ assert.equal(pages.length,3);
+ assert.doesNotMatch(pages.slice(0,-1).join(""),/Paid amount|Total due|Total discount/);
+ assert.match(pages[2],/Entry 11.*Paid amount.*110\.00.*Total due.*0\.00/s);
 });

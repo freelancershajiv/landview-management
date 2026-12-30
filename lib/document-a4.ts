@@ -83,3 +83,28 @@ export function documentPage(input: { title:string; subtitle:string; ref:string;
   if(input.qrSrc && !/^data:image\/(?:png|svg\+xml);(?:base64,|charset=utf-8,)/.test(input.qrSrc)) throw new Error("Unsupported verification image");
   return '<article class="lv-doc'+(input.invoiceLayout?' lv-invoice-doc':'')+'"><header class="lv-doc-header'+(hasQr?"":" no-qr")+'"><div class="lv-doc-brand"><img src="/land-view-logo.svg" alt="LAND VIEW logo"><div><strong>LAND <b>VIEW</b></strong><small>'+(input.invoiceLayout?'ARCHITECTS &amp; ENGINEERS':'ENGINEERS AND ARCHITECTS')+'</small><em>Building a safer tomorrow</em></div></div><div class="lv-doc-title"><small>'+e(input.page)+'</small><h1>'+e(input.title)+'</h1><b>'+e(input.subtitle)+'</b><span>'+e(input.ref)+'</span></div>'+(hasQr?'<div class="lv-doc-qr">'+(input.qrSrc?'<img src="'+e(input.qrSrc)+'" alt="Verification QR">':'<div class="lv-doc-qr-placeholder">QR<br>PREVIEW ONLY</div>')+(input.qrSrc?"Scan to verify":"Not a valid QR")+'</div>':'')+'</header>'+(input.sample?'<div class="lv-doc-sample">DESIGN PREVIEW · SAMPLE DATA · NOT AN ISSUED DOCUMENT</div>':'')+(input.fields?documentMeta(input.fields):"")+input.bodyHtml+'<footer class="lv-doc-footer"><div><strong>LAND VIEW — Architects &amp; Engineers</strong><span>'+e(officeAddress)+'</span><span>www.landview.com.bd</span></div><div><span>+88 01902 500 400</span><span>landviewcivil@gmail.com</span><span>'+DEVELOPER_CREDIT_HTML+'</span></div></footer></article>';
 }
+
+// Keep the closing balance with the last payment, even across A4 page breaks.
+export function invoicePaymentPages(charges: string[][], title: string, engineering: boolean,
+  bill: DocumentTotal[], payments: string[][], settlement: DocumentTotal[], note: string) {
+  const pages: string[] = [];
+  for (let i=0; i<charges.length; i+=10) {
+    pages.push(documentTable(title,invoiceChargeColumns(engineering),charges.slice(i,i+10)));
+  }
+  if (!pages.length) throw Error("Missing invoice charges");
+  pages[pages.length-1]+=documentTotals(bill);
+  const columns: DocumentColumn[]=[
+    {label:"SL",width:7,align:"center",headerAlign:"center"},
+    {label:"Date",width:19,headerAlign:"center"},
+    {label:"Payment details",width:48,headerAlign:"center"},
+    {label:"Amount (BDT)",width:26,align:"num",headerAlign:"center"}
+  ];
+  const remaining=10-((charges.length-1)%10+1);
+  for (let i=0; i<payments.length; i+=10) {
+    const table=documentTable("Payments",columns,payments.slice(i,i+10));
+    if (i===0 && payments.length<=remaining) pages[pages.length-1]+=table;
+    else pages.push(table);
+  }
+  pages[pages.length-1]+=documentTotals(settlement)+note;
+  return pages;
+}
