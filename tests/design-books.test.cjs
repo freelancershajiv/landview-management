@@ -1,0 +1,34 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const ts=require("typescript");
+const React=require("react");
+const {renderToStaticMarkup}=require("react-dom/server");
+
+function load(path,imports={}){
+  const source=fs.readFileSync(path,"utf8");
+  const {outputText}=ts.transpileModule(source,{fileName:path,compilerOptions:{
+    target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,
+  }});
+  const exports={};
+  new Function("exports","require",outputText)(exports,key=>imports[key]??require(key));
+  return exports;
+}
+const dir="app/admin/projects/[projectId]/";
+const {Cover,disciplines}=load(dir+"design-books.tsx",{"@/lib/billing-qr":load("lib/billing-qr.ts")});
+
+test("all six covers render project fields safely, with a local website QR and no signing area",()=>{
+  assert.equal(new Set(disciplines.map(([name])=>name)).size,6);
+  assert.equal(new Set(disciplines.map(([,color])=>color)).size,6);
+  const details={client:"<script>Example</script>",project:"Office",address:"Feni",mobile:"0123456789",date:"2026-12-31",revision:"02",copy:"Site"};
+  for(const discipline of disciplines){
+    const html=renderToStaticMarkup(React.createElement(Cover,{code:"LV-999",details,discipline}));
+    for(const value of ["LV-999","&lt;script&gt;","Office","Feni","0123456789","31/12/2026","Site",discipline[0].toUpperCase().replace("&","&amp;"),discipline[1],"https://www.landview.com.bd/","data:image/svg+xml","Chief Consultant"])assert.ok(html.includes(value),value);
+    assert.doesNotMatch(html,/signature|<script>/i);
+  }
+});
+test("the project document permission guards both tab and direct navigation",()=>{
+  const page=fs.readFileSync(dir+"page.tsx","utf8");
+  assert.match(page,/rights\?\.documents\?\[\["design-books"/);
+  assert.match(page,/tab==="design-books"&&rights.documents&&p.project_code===code/);
+});
