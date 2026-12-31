@@ -44,14 +44,10 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     <path d="M180 0H842V97L270 146Z" fill={green}/>
     <path d="M249 0H842V94L337 137Z" fill={navy}/>
     <path d="M180 0H213L292 141L270 144Z" fill={color}/>
-    <g strokeWidth=".5" fill="none">{Array.from({length:31},(_,i)=>{
-      const x=526+i*10,y=143-(x-269)*49/573;
-      return <path key={i} stroke="#478e88" d={`M${415+i*13} 0L${x} ${y}L${664+i*10} 0`}/>;
+    <g strokeWidth=".5" fill="none">{Array.from({length:43},(_,i)=>{
+      const x=362+i*11.4,y=143-(x-269)*49/573;
+      return <path key={i} stroke="#478e88" d={`M${255+i*13} 0L${x} ${y}L${536+i*10} 0`}/>;
     })}</g>
-    <g fontWeight="bold">
-      <text x="344" y="48" fill={lime} fontSize="9" letterSpacing="3">FILE ID</text>
-      <g fill="white"><Value x={341} y={90} width={204} size={36} value={code}/></g>
-    </g>
     <g transform="translate(0 15)">
       <g fontWeight="bold">
       <path stroke={color} strokeWidth="3" d="M48 180h31M48 267h130"/>
@@ -59,10 +55,15 @@ export function Cover({code,details:d,discipline:[title,color]}:{
       <text x="46" y="242" fontFamily="Georgia, 'Times New Roman', serif" fontSize="43"
         textLength={Math.min(title.length*27,555)} lengthAdjust="spacingAndGlyphs">{title.toUpperCase()}</text>
     </g>
-    <path d="M623 166v82M459 291v158M48 379h381M48 412h381M48 445h381" stroke="#c6d1d7" strokeWidth=".6"/>
+    <path d="M623 148v102M459 291v158M48 379h381M48 412h381M48 445h381" stroke="#c6d1d7" strokeWidth=".6"/>
     <path d="M178 267H795" stroke={navy} strokeWidth=".7"/>
+    <g aria-label="File number">
+      <text x="645" y="169" fontSize="10" fontWeight="bold" letterSpacing="1.4" fill={green}>FILE NO.</text>
+      <Value x={715} y={169} width={80} size={21} value={code}/>
+      <path d="M645 179H795" stroke={color} strokeWidth="1.5"/>
+    </g>
     {[[ "Copy",d.copy],["Issue date",d.date.split("-").reverse().join("/")],["Revision",d.revision]].map(([key,value],i)=>
-      <g key={key} transform={`translate(645 ${184+i*27})`}><text fontSize="10">{key}</text>
+      <g key={key} transform={`translate(645 ${198+i*23})`}><text fontSize="10">{key}</text>
         {value?<Value x={70} y={0} width={82} value={value} size={11}/>:<path d="M70 1h80" stroke="#819198" strokeWidth=".6"/>}</g>)}
     <g fill={green} fontSize="10" fontWeight="bold" letterSpacing="2.4">
       <text x="48" y="298">PROJECT DETAILS</text><text x="490" y="298">CONSULTANT</text>
