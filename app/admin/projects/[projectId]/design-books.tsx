@@ -8,16 +8,16 @@ import type {Project} from "@/lib/project-register";
 const website = "https://www.landview.com.bd/";
 const qr = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(billingQrSvg(website));
 export const disciplines = [
-  ["Architectural Design","#009558"], ["Structural Design","#275bdf"],
-  ["Electrical Design","#f39a08"], ["Plumbing Design","#00acbe"],
-  ["Fire Safety Design","#cf2343"], ["Estimate & Costing","#844bcb"],
+  ["Architectural Design","#009558","#e1f4eb"], ["Structural Design","#275bdf","#e4eefa"],
+  ["Electrical Design","#f39a08","#fff2d9"], ["Plumbing Design","#00acbe","#dff5f7"],
+  ["Fire Safety Design","#cf2343","#fce7eb"], ["Estimate & Costing","#844bcb","#f1e9fc"],
 ] as const;
 const navy="#09192f", green="#046241", lime="#96d64a";
 const shell = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Design book</title>
 <style>
 @font-face{font-family:Bangla;src:url(/fonts/noto-sans-bengali-400.woff2)}
 @page{size:A4 landscape;margin:0}
-body{margin:0;background:#ddd;font:12px Arial,Bangla,sans-serif;color:${navy}}
+body{margin:0;background:#ddd;font:12px 'Times New Roman',Times,'Liberation Serif',Bangla,serif;color:${navy}}
 body>svg{display:block;width:100%;height:auto;background:white;break-inside:avoid}
 body>svg+svg{margin-top:10px}
 @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
@@ -42,7 +42,7 @@ function ProjectLine({x=42,y,value}:{x?:number;y:number;value:string}){
   }}>{value.trim()||"—"}</text>;
 }
 
-export function Cover({code,details:d,discipline:[title,color]}:{
+export function Cover({code,details:d,discipline:[title,color,tint]}:{
   code:string;details:Details;discipline:typeof disciplines[number]
 }){
 
@@ -50,8 +50,8 @@ export function Cover({code,details:d,discipline:[title,color]}:{
   // so the preview matches print even when multiple disciplines are selected.
   return <svg viewBox="0 0 2970 2100" role="img" aria-label={code+" "+title} fill={navy}>
     {/* The 0.4 mm stroke sits entirely inside the binding and trim margins. */}
-    <rect x="256" y="62" width="2652" height="1976" fill="none" stroke={navy} strokeWidth="4"/>
-    <svg x="286" y="84" width="2592" height="1932" viewBox="0 0 842 627.7" overflow="hidden">
+    <rect x="202" y="62" width="2706" height="1976" fill="none" stroke={navy} strokeWidth="4"/>
+    <svg x="259" y="84" width="2592" height="1932" viewBox="0 0 842 627.7" overflow="hidden">
     <image href="/land-view-logo-full-white-mode.svg" x="-32" y="3" width="285" height="149"/>
     <path d="M180 0H842V97L270 146Z" fill={green}/>
     <path d="M249 0H842V94L337 137Z" fill={navy}/>
@@ -64,14 +64,13 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     <text x="337" y="92" fill={lime} fontWeight="bold" fontSize="14" letterSpacing="2.05">ARCHITECTS &amp; ENGINEERS</text>
     <g transform="translate(0 10)">
       <g fontWeight="bold">
-      <path stroke={color} strokeWidth="3" d="M24 180h38M24 267h154"/>
-      <text x="75" y="184" fontSize="14" letterSpacing="3" fill={green}>DESIGN BOOK</text>
-      <text x="22" y="242" fontFamily="Georgia, 'Times New Roman', serif" fontSize="43"
-        textLength={Math.min(title.length*27,555)} lengthAdjust="spacingAndGlyphs">{title.toUpperCase()}</text>
-    </g>
-    <path d="M608 148v102" stroke="#c6d1d7" strokeWidth=".6"/>
-    <path d="M178 267H818" stroke={navy} strokeWidth=".7"/>
-    <g aria-label="File number">
+        <rect x="24" y="153" width="565" height="102" rx="6" fill={tint}/>
+        <path d="M51 181h30" stroke={color} strokeWidth="4"/>
+        <text x="94" y="186" fontSize="14" letterSpacing="3" fill={green}>DESIGN BOOK</text>
+        <text x="52" y="234" fontSize="43" textLength={Math.min(title.length*27,510)}
+          lengthAdjust="spacingAndGlyphs">{title.toUpperCase()}</text>
+      </g>
+      <g aria-label="File number">
       <text x="628" y="169" fontSize="13" fontWeight="bold" letterSpacing="1.4" fill={green}>FILE NO.</text>
       <Value x={720} y={169} width={98} size={26} value={code}/>
       <path d="M628 179H818" stroke={color} strokeWidth="1.5"/>
@@ -97,7 +96,7 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     </g>
     <text x="452" y="342" fontWeight="bold" fontSize="19">Engr. Jamal Ahmed Bhuiyan (Rony)</text>
     <text x="452" y="365" fontSize="15" fill={green}>Managing Director &amp; Chief Consultant</text>
-    <g fontSize="14.5" fill="#23384d">
+    <g fontSize="15.5" fill="#23384d">
       <text x="452" y="393">B.Sc. in Civil Engineering (FU)</text>
       <text x="452" y="412">M.Sc. in MESM (BUP) · M.Sc. in DEM Engg. (CUET)</text>
       <text x="452" y="435">Lecturer (Adjunct Faculty), Civil Engineering</text>
@@ -108,18 +107,22 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     <path fill={green} d="M0 477L842 464V596H0Z"/>
     <path fill={navy} d="M0 487L842 464V596H0Z"/>
     <path fill={color} d="M0 477L325 472L304 479L0 487Z"/>
-    <path stroke="#466073" d="M288 505v71M510 505v71"/>
-    <g fontSize="12" fontWeight="bold" fill={lime} letterSpacing="1.6">
-      <text x="138" y="521">VISIT WEBSITE</text><text x="307" y="521">CONTACT</text><text x="530" y="521">LAND VIEW</text>
-    </g>
-    <g fill="white" fontSize="14">
-      <a href={website} target="_blank" rel="noopener noreferrer"><image href={qr} x="24" y="493" width="97" height="97"/>
-      <text x="138" y="547" fontSize="16" fontWeight="bold">landview.com.bd</text>
-      <text x="138" y="567" fontSize="13">Scan to visit</text></a>
-      <a href="tel:+8801902500400"><text x="307" y="547">+88 01902 500 400</text></a>
-      <a href="mailto:landviewcivil@gmail.com"><text x="307" y="568">landviewcivil@gmail.com</text></a>
-      <text x="530" y="545">2nd Floor of F.Rahman AC Market, SSK Road,</text>
-      <text x="530" y="566">Feni Sadar, Feni-3900, Bangladesh</text>
+    <path stroke="#506880" d="M290 508v66M500 508v66"/>
+    <g textAnchor="middle" fontSize="15.5" fill="white">
+      <g fontSize="13" fontWeight="bold" fill={lime} letterSpacing="1.6">
+        <text x="205" y="521">WEBSITE</text>
+        <text x="395" y="521">CONTACT</text>
+        <text x="659" y="521">LAND VIEW</text>
+      </g>
+      <a href={website} target="_blank" rel="noopener noreferrer">
+        <image href={qr} x="24" y="493" width="97" height="97"/>
+        <text x="205" y="547">landview.com.bd</text>
+        <text x="205" y="568">Scan to visit</text>
+      </a>
+      <a href="tel:+8801902500400"><text x="395" y="547">+88 01902 500 400</text></a>
+      <a href="mailto:landviewcivil@gmail.com"><text x="395" y="568">landviewcivil@gmail.com</text></a>
+      <text fontSize="14.5" x="659" y="547">2nd Floor of F.Rahman AC Market, SSK Road,</text>
+      <text fontSize="14.5" x="659" y="568">Feni Sadar, Feni-3900, Bangladesh</text>
     </g>
     </g>
     </svg>
@@ -141,7 +144,7 @@ export default function DesignBooks({p}:{p:Project}){
   }
   return <section className="pr-box pr-pad">
     <h2>Design book covers</h2>
-    <p>Changes apply only to this preview. Print on A4 landscape at 100% scale. Margins are included (25.4 mm left, 6 mm on the other sides).</p>
+    <p>Changes apply only to this preview. Print on A4 landscape at 100% scale. Margins are included (20 mm left, 6 mm on the other sides).</p>
     <div className="pr-form">
       <label>Design book<select value={selection} onChange={e=>select(e.target.value)}>
         {disciplines.map(([name])=><option key={name}>{name}</option>)}<option value="all">All six covers</option>
