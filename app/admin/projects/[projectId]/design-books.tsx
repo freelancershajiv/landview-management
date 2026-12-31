@@ -18,10 +18,10 @@ const shell = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title
 @font-face{font-family:Bangla;src:url(/fonts/noto-sans-bengali-400.woff2)}
 @page{size:A4 landscape;margin:0}
 body{margin:0;background:#ddd;font:12px Arial,Bangla,sans-serif;color:${navy}}
-svg{display:block;width:100%;height:auto;background:white;break-inside:avoid}
-svg+svg{margin-top:10px}
+body>svg{display:block;width:100%;height:auto;background:white;break-inside:avoid}
+body>svg+svg{margin-top:10px}
 @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-svg{width:297mm;height:209.9mm}svg+svg{margin:0;break-before:page}}
+body>svg{width:297mm;height:210mm}body>svg+svg{margin:0;break-before:page}}
 </style></head><body></body></html>`;
 
 type Details={client:string;project:string;address:string;mobile:string;copy:string;date:string;revision:string};
@@ -36,7 +36,10 @@ export function Cover({code,details:d,discipline:[title,color]}:{
   code:string;details:Details;discipline:typeof disciplines[number]
 }){
   const rows=[["Project name",d.project],["Project address",d.address],["Mobile number",d.mobile]];
-  return <svg viewBox="0 0 842 595" role="img" aria-label={code+" "+title} fill={navy}>
+  // A4 in tenths of a millimetre. Keep binding and trim space inside each page,
+  // so the preview matches print even when multiple disciplines are selected.
+  return <svg viewBox="0 0 2970 2100" role="img" aria-label={code+" "+title} fill={navy}>
+    <svg x="254" y="60" width="2656" height="1980" viewBox="0 0 842 627.7" overflow="hidden">
     <image href="/land-view-logo-full-white-mode.svg" x="0" y="21" width="215" height="117"/>
     <path d="M180 0H842V97L270 146Z" fill={green}/>
     <path d="M249 0H842V94L337 137Z" fill={navy}/>
@@ -48,6 +51,9 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     <g fontWeight="bold">
       <text x="344" y="48" fill={lime} fontSize="9" letterSpacing="3">FILE ID</text>
       <g fill="white"><Value x={341} y={90} width={204} size={36} value={code}/></g>
+    </g>
+    <g transform="translate(0 15)">
+      <g fontWeight="bold">
       <path stroke={color} strokeWidth="3" d="M48 180h31M48 267h130"/>
       <text x="90" y="183" fontSize="10" letterSpacing="3" fill={green}>DESIGN BOOK</text>
       <text x="46" y="242" fontFamily="Georgia, 'Times New Roman', serif" fontSize="43"
@@ -73,6 +79,8 @@ export function Cover({code,details:d,discipline:[title,color]}:{
       <text x="490" y="424">Lecturer (Adjunct Faculty), Civil Engineering</text>
       <text x="490" y="441">Feni University</text>
     </g>
+    </g>
+    <g transform="translate(0 32.7)">
     <path fill={green} d="M0 477L842 464V596H0Z"/>
     <path fill={navy} d="M0 487L842 464V596H0Z"/>
     <path fill={color} d="M0 477L325 472L304 479L0 487Z"/>
@@ -91,6 +99,8 @@ export function Cover({code,details:d,discipline:[title,color]}:{
     </g>
     <g stroke={lime} fill="none"><path d="M323 557h11v8h-11z m0 0 5.5 5 5.5-5M536 548Q529 540 536 537Q543 540 536 548Z"/>
       <circle cx="536" cy="541" r="1"/><path fill={lime} d="M323 538l3-1 2 4-2 1 4 3 1-2 3 2-1 3q-9 0-10-10Z"/></g>
+    </g>
+    </svg>
   </svg>;
 }
 
@@ -109,7 +119,7 @@ export default function DesignBooks({p}:{p:Project}){
   }
   return <section className="pr-box pr-pad">
     <h2>Design book covers</h2>
-    <p>Changes apply only to this preview. Print on A4 landscape or choose Save as PDF.</p>
+    <p>Changes apply only to this preview. Print on A4 landscape at 100% scale. Margins are included (25.4 mm left, 6 mm on the other sides).</p>
     <div className="pr-form">
       <label>Design book<select value={selection} onChange={e=>select(e.target.value)}>
         {disciplines.map(([name])=><option key={name}>{name}</option>)}<option value="all">All six covers</option>
