@@ -24,6 +24,8 @@ test("all six covers render project fields safely, with a local website QR and n
   for(const discipline of disciplines){
     const html=renderToStaticMarkup(React.createElement(Cover,{code:"LV-999",details,discipline}));
     for(const value of ["LV-999","&lt;script&gt;","Office","Feni","0123456789","31/12/2026","Site",discipline[0].toUpperCase().replace("&","&amp;"),discipline[1],"https://www.landview.com.bd/","data:image/svg+xml","Chief Consultant"])assert.ok(html.includes(value),value);
+    assert.match(html,/viewBox="0 0 2970 2100"/);
+    assert.match(html,/<svg x="254" y="60" width="2656" height="1980"/);
     assert.doesNotMatch(html,/signature|<script>/i);
   }
 });
