@@ -32,76 +32,95 @@ function Value({x,y,width,value,size=12}:{x:number;y:number;width:number;value:s
     textLength={fit<10?width:undefined} lengthAdjust="spacingAndGlyphs">{text}</text>;
 }
 
+// Preserve the print size for ordinary values, fitting long project records to the panel.
+function ProjectLine({x=42,y,value}:{x?:number;y:number;value:string}){
+  return <text x={x} y={y} lengthAdjust="spacingAndGlyphs" ref={node=>{
+    if(!node)return;
+    node.removeAttribute("textLength");
+    const width=400-x;
+    if(node.getComputedTextLength()>width)node.setAttribute("textLength",String(width));
+  }}>{value.trim()||"—"}</text>;
+}
+
 export function Cover({code,details:d,discipline:[title,color]}:{
   code:string;details:Details;discipline:typeof disciplines[number]
 }){
-  const rows=[["Project name",d.project],["Project address",d.address],["Mobile number",d.mobile]];
+
   // A4 in tenths of a millimetre. Keep binding and trim space inside each page,
   // so the preview matches print even when multiple disciplines are selected.
   return <svg viewBox="0 0 2970 2100" role="img" aria-label={code+" "+title} fill={navy}>
     {/* The 0.4 mm stroke sits entirely inside the binding and trim margins. */}
     <rect x="256" y="62" width="2652" height="1976" fill="none" stroke={navy} strokeWidth="4"/>
     <svg x="286" y="84" width="2592" height="1932" viewBox="0 0 842 627.7" overflow="hidden">
-    <image href="/land-view-logo-full-white-mode.svg" x="0" y="21" width="215" height="117"/>
+    <image href="/land-view-logo-full-white-mode.svg" x="-32" y="3" width="285" height="149"/>
     <path d="M180 0H842V97L270 146Z" fill={green}/>
     <path d="M249 0H842V94L337 137Z" fill={navy}/>
     <path d="M180 0H213L292 141L270 144Z" fill={color}/>
-    <g strokeWidth=".5" fill="none">{Array.from({length:43},(_,i)=>{
-      const x=362+i*11.4,y=143-(x-269)*49/573;
-      return <path key={i} stroke="#478e88" d={`M${255+i*13} 0L${x} ${y}L${536+i*10} 0`}/>;
+    <g strokeWidth=".5" fill="none">{Array.from({length:22},(_,i)=>{
+      const x=628+i*10,y=143-(x-269)*49/573;
+      return <path key={i} stroke="#478e88" d={`M${590+i*12} 0L${x} ${y}L${750+i*10} 0`}/>;
     })}</g>
-    <g transform="translate(0 15)">
+    <text x="335" y="66" fill="white" fontWeight="bold" fontSize="40" letterSpacing="2.8">LAND VIEW</text>
+    <text x="337" y="92" fill={lime} fontWeight="bold" fontSize="14" letterSpacing="2.05">ARCHITECTS &amp; ENGINEERS</text>
+    <g transform="translate(0 10)">
       <g fontWeight="bold">
-      <path stroke={color} strokeWidth="3" d="M48 180h31M48 267h130"/>
-      <text x="90" y="183" fontSize="10" letterSpacing="3" fill={green}>DESIGN BOOK</text>
-      <text x="46" y="242" fontFamily="Georgia, 'Times New Roman', serif" fontSize="43"
+      <path stroke={color} strokeWidth="3" d="M24 180h38M24 267h154"/>
+      <text x="75" y="184" fontSize="14" letterSpacing="3" fill={green}>DESIGN BOOK</text>
+      <text x="22" y="242" fontFamily="Georgia, 'Times New Roman', serif" fontSize="43"
         textLength={Math.min(title.length*27,555)} lengthAdjust="spacingAndGlyphs">{title.toUpperCase()}</text>
     </g>
-    <path d="M623 148v102M459 291v158M48 379h381M48 412h381M48 445h381" stroke="#c6d1d7" strokeWidth=".6"/>
-    <path d="M178 267H795" stroke={navy} strokeWidth=".7"/>
+    <path d="M608 148v102" stroke="#c6d1d7" strokeWidth=".6"/>
+    <path d="M178 267H818" stroke={navy} strokeWidth=".7"/>
     <g aria-label="File number">
-      <text x="645" y="169" fontSize="10" fontWeight="bold" letterSpacing="1.4" fill={green}>FILE NO.</text>
-      <Value x={715} y={169} width={80} size={21} value={code}/>
-      <path d="M645 179H795" stroke={color} strokeWidth="1.5"/>
+      <text x="628" y="169" fontSize="13" fontWeight="bold" letterSpacing="1.4" fill={green}>FILE NO.</text>
+      <Value x={720} y={169} width={98} size={26} value={code}/>
+      <path d="M628 179H818" stroke={color} strokeWidth="1.5"/>
     </g>
     {[[ "Copy",d.copy],["Issue date",d.date.split("-").reverse().join("/")],["Revision",d.revision]].map(([key,value],i)=>
-      <g key={key} transform={`translate(645 ${198+i*23})`}><text fontSize="10">{key}</text>
-        {value?<Value x={70} y={0} width={82} value={value} size={11}/>:<path d="M70 1h80" stroke="#819198" strokeWidth=".6"/>}</g>)}
-    <g fill={green} fontSize="10" fontWeight="bold" letterSpacing="2.4">
-      <text x="48" y="298">PROJECT DETAILS</text><text x="490" y="298">CONSULTANT</text>
+      <g key={key} transform={`translate(628 ${198+i*23})`}><text fontSize="14">{key}</text>
+        {value?<Value x={92} y={0} width={100} value={value} size={15}/>:<path d="M92 1h98" stroke="#819198" strokeWidth=".6"/>}</g>)}
+    <g stroke="#a5b8be" strokeWidth="1" fill="none">
+      <rect x="24" y="286" width="394" height="181" rx="6"/>
+      <rect x="434" y="286" width="384" height="181" rx="6"/>
     </g>
-    <Value x={48} y={331} width={381} value={d.client} size={17}/>
-    {rows.map(([key,value],i)=><g key={key} transform={`translate(48 ${369+i*33})`}>
-      <text fontSize="10" fill="#4c6076">{key}</text><Value x={104} y={0} width={274} value={value}/>
-    </g>)}
-    <text x="490" y="331" fontWeight="bold" fontSize="15">Engr. Jamal Ahmed Bhuiyan (Rony)</text>
-    <text x="490" y="353" fill={green}>Managing Director &amp; Chief Consultant</text>
-    <g fontSize="11" fill="#40556b">
-      <text x="490" y="382">B.Sc. in Civil Engineering (FU)</text>
-      <text x="490" y="401">M.Sc. in MESM (BUP) · M.Sc. in DEM Engg. (CUET)</text>
-      <text x="490" y="424">Lecturer (Adjunct Faculty), Civil Engineering</text>
-      <text x="490" y="441">Feni University</text>
+    <g fontSize="13" fontWeight="bold" fill={green} letterSpacing="2">
+      <text x="42" y="311">PROJECT DETAILS</text>
+      <text x="452" y="311">CONSULTANT</text>
+    </g>
+    <g fontSize="22" fontWeight="bold"><ProjectLine y={342} value={d.client}/></g>
+    <g fontSize="15" fill="#23384d">
+      <ProjectLine y={369} value={d.project}/>
+      <path d="M42 382H400" stroke="#b9caca"/>
+      <ProjectLine y={406} value={d.address}/>
+      <text x="42" y="443" fill={green} fontWeight="bold">Mobile</text>
+      <ProjectLine x={113} y={443} value={d.mobile}/>
+    </g>
+    <text x="452" y="342" fontWeight="bold" fontSize="19">Engr. Jamal Ahmed Bhuiyan (Rony)</text>
+    <text x="452" y="365" fontSize="15" fill={green}>Managing Director &amp; Chief Consultant</text>
+    <g fontSize="14.5" fill="#23384d">
+      <text x="452" y="393">B.Sc. in Civil Engineering (FU)</text>
+      <text x="452" y="412">M.Sc. in MESM (BUP) · M.Sc. in DEM Engg. (CUET)</text>
+      <text x="452" y="435">Lecturer (Adjunct Faculty), Civil Engineering</text>
+      <text x="452" y="453">Feni University</text>
     </g>
     </g>
     <g transform="translate(0 32.7)">
     <path fill={green} d="M0 477L842 464V596H0Z"/>
     <path fill={navy} d="M0 487L842 464V596H0Z"/>
     <path fill={color} d="M0 477L325 472L304 479L0 487Z"/>
-    <path stroke="#486276" strokeWidth=".6" d="M300 515v51M509 515v51"/>
-    <g fill={lime} fontSize="9" fontWeight="bold" letterSpacing="2">
-      <text x="144" y="524">VISIT WEBSITE</text><text x="323" y="524">CONTACT</text><text x="532" y="524">LAND VIEW</text>
+    <path stroke="#466073" d="M288 505v71M510 505v71"/>
+    <g fontSize="12" fontWeight="bold" fill={lime} letterSpacing="1.6">
+      <text x="138" y="521">VISIT WEBSITE</text><text x="307" y="521">CONTACT</text><text x="530" y="521">LAND VIEW</text>
     </g>
-    <g fill="white" fontSize="11">
-      <a href={website} target="_blank" rel="noopener noreferrer"><image href={qr} x="48" y="500" width="78" height="78"/>
-        <text x="144" y="549" fontWeight="bold" fontSize="14">landview.com.bd</text>
-        <text x="144" y="565" fontSize="10">Scan or tap the QR code</text></a>
-      <a href="tel:+8801902500400"><text x="340" y="547">+88 01902 500 400</text></a>
-      <a href="mailto:landviewcivil@gmail.com"><text x="340" y="565">landviewcivil@gmail.com</text></a>
-      <text x="548" y="547">2nd Floor of F.Rahman AC Market, SSK Road,</text>
-      <text x="548" y="565">Feni Sadar, Feni-3900, Bangladesh</text>
+    <g fill="white" fontSize="14">
+      <a href={website} target="_blank" rel="noopener noreferrer"><image href={qr} x="24" y="493" width="97" height="97"/>
+      <text x="138" y="547" fontSize="16" fontWeight="bold">landview.com.bd</text>
+      <text x="138" y="567" fontSize="13">Scan to visit</text></a>
+      <a href="tel:+8801902500400"><text x="307" y="547">+88 01902 500 400</text></a>
+      <a href="mailto:landviewcivil@gmail.com"><text x="307" y="568">landviewcivil@gmail.com</text></a>
+      <text x="530" y="545">2nd Floor of F.Rahman AC Market, SSK Road,</text>
+      <text x="530" y="566">Feni Sadar, Feni-3900, Bangladesh</text>
     </g>
-    <g stroke={lime} fill="none"><path d="M323 557h11v8h-11z m0 0 5.5 5 5.5-5M536 548Q529 540 536 537Q543 540 536 548Z"/>
-      <circle cx="536" cy="541" r="1"/><path fill={lime} d="M323 538l3-1 2 4-2 1 4 3 1-2 3 2-1 3q-9 0-10-10Z"/></g>
     </g>
     </svg>
   </svg>;

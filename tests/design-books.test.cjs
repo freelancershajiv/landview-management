@@ -29,6 +29,10 @@ test("all six covers render project fields safely, with a local website QR and n
     assert.match(html,/<svg x="286" y="84" width="2592" height="1932"/);
     assert.match(html,/FILE NO\.<\/text>.*>LV-999<\/text>.*>Copy<\/text>/);
     assert.equal(html.split(">LV-999</text>").length,2);
+    assert.match(html,/LAND VIEW<\/text>.*ARCHITECTS &amp; ENGINEERS/);
+    assert.equal(html.match(/height="181" rx="6"/g)?.length,2);
+    assert.match(html,/width="97" height="97"/);
+    assert.ok(html.includes("mailto:landviewcivil@gmail.com") && html.includes("tel:+8801902500400"));
     assert.doesNotMatch(html,/signature|<script>/i);
   }
 });
