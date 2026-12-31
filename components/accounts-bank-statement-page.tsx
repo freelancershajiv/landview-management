@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { landViewApi } from "@/lib/api";
 
-type ViewMode = "statement" | "income" | "expenses" | "ledger" | "personal" | "reports";
+type ViewMode = "statement" | "income" | "ledger" | "personal" | "reports";
 type Row = {
   id: string;
   type: "Income" | "Expense";
@@ -502,7 +502,6 @@ export default function AccountsBankStatementPage() {
   const modeRows = useMemo(() => {
     if (mode === "statement") return monthStatementRows;
     if (mode === "income") return [...cashMonthChronological].filter((row) => row.credit > 0).sort((a, b) => compareRunningRows(a, b, true));
-    if (mode === "expenses") return [...cashMonthChronological].filter((row) => row.debit > 0).sort((a, b) => compareRunningRows(a, b, true));
     if (mode === "personal") return [...personalRows].sort((a, b) => compareRunningRows(a, b, true));
     return filteredLedger;
   }, [filteredLedger, mode, monthStatementRows, cashMonthChronological, personalRows]);
@@ -652,7 +651,6 @@ export default function AccountsBankStatementPage() {
         <nav className="bank-tabs" aria-label="Accounts views">
           <button type="button" className={mode === "statement" ? "active" : ""} onClick={() => { setMode("statement"); setQuery(""); }}>Current Month</button>
           <button type="button" className={mode === "income" ? "active" : ""} onClick={() => { setMode("income"); setQuery(""); }}>Income</button>
-          <button type="button" className={mode === "expenses" ? "active" : ""} onClick={() => { setMode("expenses"); setQuery(""); }}>Expenses</button>
           <button type="button" className={mode === "ledger" ? "active" : ""} onClick={() => setMode("ledger")}>Full Ledger</button>
           <button type="button" className={mode === "personal" ? "active" : ""} onClick={() => { setMode("personal"); setQuery(""); }}>Eng Rony Personal</button>
           <button type="button" className={mode === "reports" ? "active" : ""} onClick={() => { setMode("reports"); setQuery(""); }}>Reports</button>
@@ -683,7 +681,7 @@ export default function AccountsBankStatementPage() {
             openingBalance={mode === "personal" ? 0 : previousBalance}
             monthKey={monthKey}
             showOpening={mode !== "ledger" && mode !== "personal"}
-            emptyText={mode === "ledger" ? "No matching ledger transactions." : mode === "personal" ? "No Eng Rony personal transactions." : mode === "income" ? `No posted income in ${monthLabel}.` : mode === "expenses" ? `No posted expenses in ${monthLabel}.` : `No posted transactions in ${monthLabel}.`}
+            emptyText={mode === "ledger" ? "No matching ledger transactions." : mode === "personal" ? "No Eng Rony personal transactions." : mode === "income" ? `No posted income in ${monthLabel}.` : `No posted transactions in ${monthLabel}.`}
 
           />
         )}
