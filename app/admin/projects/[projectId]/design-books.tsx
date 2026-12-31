@@ -39,7 +39,9 @@ export function Cover({code,details:d,discipline:[title,color]}:{
   // A4 in tenths of a millimetre. Keep binding and trim space inside each page,
   // so the preview matches print even when multiple disciplines are selected.
   return <svg viewBox="0 0 2970 2100" role="img" aria-label={code+" "+title} fill={navy}>
-    <svg x="254" y="60" width="2656" height="1980" viewBox="0 0 842 627.7" overflow="hidden">
+    {/* The 0.4 mm stroke sits entirely inside the binding and trim margins. */}
+    <rect x="256" y="62" width="2652" height="1976" fill="none" stroke={navy} strokeWidth="4"/>
+    <svg x="286" y="84" width="2592" height="1932" viewBox="0 0 842 627.7" overflow="hidden">
     <image href="/land-view-logo-full-white-mode.svg" x="0" y="21" width="215" height="117"/>
     <path d="M180 0H842V97L270 146Z" fill={green}/>
     <path d="M249 0H842V94L337 137Z" fill={navy}/>
