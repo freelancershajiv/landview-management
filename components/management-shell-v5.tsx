@@ -39,6 +39,7 @@ const SIDEBAR: SidebarEntry[] = [
     icon: "▣",
     items: [
       { href: "/admin/projects", label: "Project List", icon: "▣", permission: "projects.view" },
+      { href: "/admin/office-registers", label: "Registers", icon: "▤", permission: "documents.view" },
       { href: "/projectmanagement", label: "Project Management", icon: "◈", permission: "project_management.view" },
       { href: "/admin/projects/new", label: "New Project", icon: "+", permission: "projects.edit" },
     ],
@@ -463,3 +464,4 @@ export default function ManagementShellV5({ children, initialUser = null }: { ch
     </main></div>
   </div>;
 }
+
