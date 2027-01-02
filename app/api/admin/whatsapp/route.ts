@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireLocalSession, roleOf } from "@/lib/local-session";
 import { selectRows } from "@/lib/supabase-data";
+import { hostRetryAfterMs, whatsappHostFetch } from "@/lib/whatsapp-host-backoff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,7 +82,7 @@ async function opsRequest(action: string, input: Row = {}) {
 async function wakeQueue(queue: string) {
   const { base, token } = botConfig();
   const path = queue === "finance" ? "/finance/wake" : queue === "client" ? "/client/wake" : "/wake";
-  await fetch(`${base}${path}`, {
+  await whatsappHostFetch(`${base}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-land-view-bot-token": token },
     body: "{}",
@@ -98,7 +99,7 @@ async function pairingState() {
   // A failed health check is NOT evidence that stored WhatsApp pairing is lost.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const response = await fetch(`${base}/health`, {
+      const response = await whatsappHostFetch(`${base}/health`, {
         method: "GET",
         headers: { "x-land-view-bot-token": token },
         cache: "no-store",
@@ -123,6 +124,11 @@ async function pairingState() {
         };
       }
 
+      if (response.status === 429) {
+        return { connection: "service_waking", paired: false, qrAvailable: false, qrDataUrl: null,
+          temporary: true, retryAfterMs: hostRetryAfterMs(response.headers.get("retry-after")),
+          lastError: "Render is temporarily rate limiting the WhatsApp service. Saved pairing has not been checked; wait before retrying." };
+      }
       lastMessage = String(json?.error || `WhatsApp bot returned HTTP ${response.status}.`);
       // Bad configuration is not a sleeping Render instance. Do not hide it behind endless retries.
       if (response.status === 401 || response.status === 403) {
@@ -158,7 +164,7 @@ async function groupsState() {
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const response = await fetch(`${base}/groups`, {
+      const response = await whatsappHostFetch(`${base}/groups`, {
         headers: { "x-land-view-bot-token": token },
         cache: "no-store",
         signal: AbortSignal.timeout(12_000),
@@ -167,7 +173,7 @@ async function groupsState() {
       if (!response.ok || !json?.ok) {
         const error = new Error(String(json?.error || `WhatsApp bot returned HTTP ${response.status}.`));
         (error as Error & { status?: number }).status = response.status;
-        if (retriableBotStatus(response.status) && attempt < 3) {
+        if (response.status !== 429 && retriableBotStatus(response.status) && attempt < 3) {
           lastError = error;
           await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
           continue;
@@ -178,7 +184,7 @@ async function groupsState() {
     } catch (error: any) {
       lastError = error;
       const status = Number(error?.status) || 0;
-      if ((!status || retriableBotStatus(status)) && attempt < 3) {
+      if (status !== 429 && (!status || retriableBotStatus(status)) && attempt < 3) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
         continue;
       }

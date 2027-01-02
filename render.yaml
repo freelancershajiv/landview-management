@@ -6,7 +6,7 @@ services:
     rootDir: whatsapp-service
     buildCommand: npm install --omit=dev
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /healthz
     envVars:
       - key: BOT_API_TOKEN
         sync: false

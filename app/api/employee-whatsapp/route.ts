@@ -6,6 +6,7 @@ import {
 } from "@/lib/local-session";
 import { employeeWhatsAppIdentity, normalizeWhatsAppPhone } from "@/lib/employee-whatsapp-identity";
 import { selectRows } from "@/lib/supabase-data";
+import { hostRetryAfterMs, whatsappHostFetch } from "@/lib/whatsapp-host-backoff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,7 +103,7 @@ function transientStatusData(message?: string, retryAfterMs = 30_000) {
     qrDataUrl: null,
     phoneNumber: null,
     temporary: true,
-    retryAfterMs: Math.max(30_000, Math.min(60_000, retryAfterMs || 30_000)),
+    retryAfterMs: Math.max(30_000, retryAfterMs || 30_000),
     lastError: clean(message || "WhatsApp service is reconnecting. Status will refresh automatically.", 500),
   };
 }
@@ -123,7 +124,7 @@ async function botRequest(path: string, init?: RequestInit) {
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const result = await fetch(`${base}${path}`, {
+      const result = await whatsappHostFetch(`${base}${path}`, {
         ...init,
         headers: requestHeaders,
         cache: "no-store",
@@ -132,10 +133,10 @@ async function botRequest(path: string, init?: RequestInit) {
       const json = await result.json().catch(() => null);
       if (!result.ok || !json?.ok) {
         const error = new Error(clean(json?.error || `WhatsApp service returned HTTP ${result.status}.`, 1000));
-        const retryAfterMs = retryAfterMsOf(result.headers.get("retry-after"));
+        const retryAfterMs = result.status === 429 ? hostRetryAfterMs(result.headers.get("retry-after")) : retryAfterMsOf(result.headers.get("retry-after"));
         (error as Error & { status?: number; retryAfterMs?: number }).status = result.status;
         (error as Error & { retryAfterMs?: number }).retryAfterMs = retryAfterMs;
-        if (attempt + 1 < attempts && retriableBotStatus(result.status)) {
+        if (attempt + 1 < attempts && result.status !== 429 && retriableBotStatus(result.status)) {
           lastError = error;
           await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt, retryAfterMs)));
           continue;
@@ -148,7 +149,7 @@ async function botRequest(path: string, init?: RequestInit) {
       const requestError = error as BotRequestError;
       const status = Number(requestError.status) || 0;
       const retryAfterMs = Number(requestError.retryAfterMs) || 0;
-      const mayRetry = !status || retriableBotStatus(status);
+      const mayRetry = status !== 429 && (!status || retriableBotStatus(status));
       if (attempt + 1 < attempts && mayRetry) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt, retryAfterMs)));
         continue;
@@ -202,7 +203,7 @@ export async function GET(request: NextRequest) {
           const status = Number(requestError.status) || 0;
           if (!status || retriableBotStatus(status)) {
             const data = transientStatusData(
-              clean(requestError.message || "WhatsApp service is reconnecting.", 500),
+              status === 429 ? "Render is temporarily rate limiting WhatsApp. Wait before checking again; do not reset your pairing." : clean(requestError.message || "WhatsApp service is reconnecting.", 500),
               Number(requestError.retryAfterMs) || 30_000,
             );
             if ((employeeStatusGeneration.get(employeeId) || 0) === generation) employeeStatusCache.set(employeeId, { data, expiresAt: Date.now() + 15_000 });

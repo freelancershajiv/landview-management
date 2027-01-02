@@ -1,5 +1,6 @@
 import "server-only";
 import {createHash} from "node:crypto";
+import {whatsappHostFetch} from "./whatsapp-host-backoff";
 const worker="https://landview-notifications.landview-management.workers.dev/admin";
 const service="https://landview-whatsapp-bot.onrender.com";
 const token=()=>String(process.env.WHATSAPP_BOT_API_TOKEN||process.env.BOT_API_TOKEN||"").trim();
@@ -7,7 +8,7 @@ const token=()=>String(process.env.WHATSAPP_BOT_API_TOKEN||process.env.BOT_API_T
 export async function wakeBot(){
  // Delivery is independent from the committed billing response.
  try{
-  const r=await fetch(service+"/client/wake",{method:"POST",headers:{"x-land-view-bot-token":token()},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(18000)});
+  const r=await whatsappHostFetch(service+"/client/wake",{method:"POST",headers:{"x-land-view-bot-token":token()},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(18000)});
   await r.body?.cancel();
  }catch{ /* The scheduled D1 worker wakes Render if a job is still pending. */ }
 }
@@ -35,9 +36,10 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
       return {error:"Review this employee before confirming."};
    const check=await request({action:"erpDeviceCheck",employeeId,command,confirmation:destructive?employeeId:undefined});
    if(!check?.number)return {error:check?.error||"Employee verification failed."};
-   const r=await fetch(service+"/ops/device",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(18000),
+   const r=await whatsappHostFetch(service+"/ops/device",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(18000),
     headers:{"content-type":"application/json","x-land-view-bot-token":token()},
     body:JSON.stringify({actor,employeeId,command,...(destructive?{ticket,confirmation}:{})})});
+   if(r.status===429){await r.body?.cancel();return {error:"Render is temporarily rate limiting the WhatsApp service. Wait before checking again; do not reset the linked device."};}
    const v=await r.json().catch(()=>null);
    if(!r.ok||!v?.ok||v.employeeId!==employeeId||v.shared!==(employeeId==="EMP-0002"))
      return {error:"Unable to confirm this session. Check its live status before retrying."};
@@ -55,8 +57,9 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const fields={action,projectCode,revision,confirmed,visits,billing,finance};
    if(action==="erpSaveRoute"&&visits===false&&billing===false&&finance===false)return request(fields);
    if(!token())return {error:"Sender configuration unavailable."};
-   const r=await fetch(service+"/groups",{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(19000),
+   const r=await whatsappHostFetch(service+"/groups",{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(19000),
     headers:{"x-land-view-bot-token":token()}});
+   if(r.status===429){await r.body?.cancel();return {error:"WhatsApp hosting is temporarily rate limited. No group settings changed."};}
    const data=await r.json().catch(()=>null);
    if(!r.ok||!data?.ok||!Array.isArray(data.groups))return {error:"EMP-0002 is unavailable. Try again after reconnecting."};
    type Choice={title:string;jid:string;members:number;fingerprint:string;shortId:string};
@@ -80,7 +83,7 @@ export async function notifyAdmin(input:Record<string,unknown>,actor:string){
    const current=await request({action:"status"});
    const number=current.projects?.find((p:{code:string})=>p.code===projectCode)?.number;
    if(!number||number!==input.number||confirmed!==true)return {error:"Verify the project number and consent first."};
-   const r=await fetch(service+"/client/check-number",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000),
+   const r=await whatsappHostFetch(service+"/client/check-number",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000),
      headers:{"content-type":"application/json","x-land-view-bot-token":token()},body:JSON.stringify({phoneNumber:number})});
    const j=await r.json().catch(()=>null);
    if(!r.ok||!j?.registered||j.jid!==number+"@s.whatsapp.net")return {error:"Could not verify this number on WhatsApp. No settings changed."};
