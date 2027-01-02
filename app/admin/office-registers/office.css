@@ -1,0 +1,14 @@
+.lv-office{max-width:1180px;margin:auto;padding:clamp(12px,3vw,32px);color:var(--lv-text-primary)}
+.lv-office h1{font-size:2rem;font-weight:750}
+.lv-office small{letter-spacing:.12em;color:var(--lv-brand-text)}
+.lv-office .or-tools,.lv-office article{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+.lv-office article,.lv-office fieldset{padding:18px;background:var(--lv-surface-panel);border:1px solid var(--lv-border-default);border-radius:14px;overflow-wrap:anywhere}
+.lv-office article div{flex:1 1 190px}
+.lv-office :is(button,input,select,textarea){background:var(--lv-surface-panel);color:inherit;border:1px solid var(--lv-border-default);border-radius:9px;padding:10px 13px;min-height:44px;max-width:100%}
+.lv-office button{cursor:pointer;font-weight:600}
+.lv-office button:is([aria-pressed=true],.or-primary){background:#075943;color:white}
+.lv-office button:disabled{opacity:.55}
+.lv-office input[type=search]{flex:1 1 260px}
+.lv-office fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:16px;min-width:0}
+.lv-office label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.lv-office label:last-child{grid-column:1/-1}
