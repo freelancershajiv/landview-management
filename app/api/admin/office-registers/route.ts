@@ -6,23 +6,35 @@ import {snapshotReader} from "@/lib/cloudflare-invoice-preview";
 import {documentPage,documentTable} from "@/lib/document-a4";
 import {verification,printable} from "@/lib/d1-documents";
 
-function slip(project:Fields,row:Fields,book:boolean,event?:EntryEvent){
+import {managementData} from "@/lib/d1-management";
+import {collectionAge,type OfficeRow} from "@/lib/office-register";
+import {printableBangla} from "@/lib/d1-documents";
+type Part={row:Fields;event?:EntryEvent};
+function slip(project:Fields,row:Fields,book:boolean,event?:EntryEvent,bn=false,parts?:Part[]){
+  const t=(en:string,bangla:string)=>bn?bangla:en;
   const hand=event?.action==="handover",v=event?.values||row;
-  const title=hand?(book?"Design Book Delivery Challan":"Document Return Receipt"):(book?"Design Book Printing Order":"Document Receiving Receipt");
+  const title=hand?(book?t("Design Book Delivery Challan","ডিজাইন বুক ডেলিভারি চালান"):t("Document Return Receipt","নথি ফেরতের রসিদ")):
+    (book?t("Design Book Printing Order","ডিজাইন বুক মুদ্রণের আদেশ"):t("Document Receiving Receipt","নথি গ্রহণের রসিদ"));
   const code=row.book_code||row.register_code;
-  const ref=code+(event?" / "+event.id.slice(0,8).toUpperCase():"");
-  const path="/api/admin/office-registers?"+new URLSearchParams({kind:book?"books":"documents",id:row.id,print:event?.id||"original"});
-  const details=book?[v.revision,v.paper,v.sheets&&v.sheets+" sheets",v.binding].filter(Boolean).join(" · "):[v.document_form,v.document_type,v.number,v.issued].filter(Boolean).join(" · ");
-  const body=documentTable(hand?"Handed over":book?"Printing instructions":"Received from client",[
-    {label:"Description",width:42},{label:"Details",width:43},{label:book?"Sets":"Quantity",width:15,align:"center"}
-  ],[[v.book_type||v.document_name,details||"—",String(event?.amount||v.copies||v.quantity)]]);
-  return printable(title,documentPage({title,ref,page:"Office register",subtitle:project.project_code,qrSrc:verification(path),
-    fields:[["File ID",project.project_code],["Date",event?.date||v.sent_to_print_date||v.received_date||"—"],
-      ["Client",project.client_name_snapshot||"—"],["Project",project.project_name||"—"],
-      [hand?"Recipient":book?"Printer":"Submitted by",(hand?event?.recipient:book?v.printer_name:v.submitted)||"—"],
-      [hand?"Released by":book?"Engineer":"Received by",(hand?event?.staff:book?v.engineer:v.received_by)||"—"],
-      ...(!hand&&book?[["Expected delivery",v.expected||"—"] as const]:[])],
-    bodyHtml:body+'<p style="margin-top:12mm">'+(hand?'I acknowledge receipt of the items listed above.':book?'Please print the specified revision and quantity.':'LAND VIEW acknowledges receipt of the items listed above.')+'</p><div style="display:flex;justify-content:space-between;margin-top:32mm"><span style="border-top:1px solid">LAND VIEW signature</span><span style="border-top:1px solid">'+(hand?'Recipient':book?'Printer':'Depositor')+' signature</span></div>'}));
+  const ref=event?.group?"DC-"+event.group.slice(0,12).toUpperCase():code+(event?" / "+event.id.slice(0,8).toUpperCase():"");
+  const path="/api/admin/office-registers?"+new URLSearchParams({kind:book?"books":"documents",id:row.id,print:event?.id||"original",lang:bn?"bn":"en"});
+  const rows=(parts||[{row,event}]).map(part=>{
+    const x=part.event?.values||part.row;
+    const details=book?[x.revision,x.paper,x.sheets&&x.sheets+t(" sheets"," পৃষ্ঠা"),x.binding]:[x.document_form,x.document_type,x.number,x.issued];
+    return [part.row.book_code||part.row.register_code,x.book_type||x.document_name,details.filter(Boolean).join(" · ")||"—",String(part.event?.amount||x.copies||x.quantity)];
+  });
+  const body=documentTable(hand?t("Handed over","হস্তান্তরিত সামগ্রী"):book?t("Printing instructions","মুদ্রণের বিবরণ"):t("Received from client","গ্রাহকের কাছ থেকে গৃহীত"),[
+    {label:t("Reference","রেফারেন্স"),width:27},{label:t("Description","বিবরণ"),width:31},{label:t("Details","বিস্তারিত"),width:28},{label:book?t("Sets","সেট"):t("Quantity","পরিমাণ"),width:14,align:"center"}
+  ],rows);
+  const sign=event?.signature&&/^M[ML0-9 ]+$/.test(event.signature)?'<svg style="display:block;width:48mm;height:16mm" viewBox="0 0 480 160"><path fill="none" stroke="#102944" stroke-width="3" d="'+event.signature+'"/></svg>':"";
+  const text=hand?t("I acknowledge receipt of the items listed above.","উপরোক্ত সামগ্রী বুঝিয়া পেলাম।"):book?t("Please print the specified revision and quantity.","নির্ধারিত সংস্করণ ও পরিমাণ অনুযায়ী মুদ্রণ করুন।"):t("LAND VIEW acknowledges receipt of the listed items.","ল্যান্ড ভিউ উপরোক্ত নথি গ্রহণ করেছে।");
+  return (bn?printableBangla:printable)(title,documentPage({title,ref,page:t("Office register","অফিস রেজিস্টার"),subtitle:project.project_code,qrSrc:verification(path),
+    fields:[[t("File ID","ফাইল নং"),project.project_code],[t("Date","তারিখ"),event?.date||v.sent_to_print_date||v.received_date||"—"],
+      [t("Client","গ্রাহক"),project.client_name_snapshot||"—"],[t("Project","প্রকল্প"),project.project_name||"—"],
+      [hand?t("Recipient","গ্রহীতা"):book?t("Printer","ছাপাখানা"):t("Submitted by","জমাদানকারী"),(hand?event?.recipient:book?v.printer_name:v.submitted)||"—"],
+      [hand?t("Released by","হস্তান্তরকারী"):book?t("Engineer","প্রকৌশলী"):t("Received by","গ্রহণকারী"),(hand?event?.staff:book?v.engineer:v.received_by)||"—"],
+      ...(!hand&&book?[[t("Expected delivery","প্রত্যাশিত সরবরাহ"),v.expected||"—"] as const]:[])],
+    bodyHtml:body+'<div style="break-inside:avoid"><p style="margin-top:8mm">'+text+'</p><div style="display:flex;justify-content:space-between;align-items:end;margin-top:12mm"><span style="border-top:1px solid">'+t("LAND VIEW signature","ল্যান্ড ভিউ এর স্বাক্ষর")+'</span><div>'+sign+'<div style="border-top:1px solid">'+(hand?t("Recipient signature","গ্রহীতার স্বাক্ষর"):book?t("Printer signature","ছাপাখানার স্বাক্ষর"):t("Depositor signature","জমাদানকারীর স্বাক্ষর"))+'</div></div></div></div>'}));
 }
 async function bookStatuses(actor:string):Promise<Map<string,string>|null>{
   try{
@@ -104,23 +116,43 @@ async function handle(req:NextRequest){
         const last=meta.history.slice(0,meta.history.indexOf(event)).filter(e=>e.action==="handover").at(-1);
         event={...event,action:"handover",amount:last?.amount||Number(v.copies),recipient:v.delivered_to,staff:v.delivered_by,date:v.delivered_date};
       }
-      return slip(project,row,book,event);
+      let parts:Part[]|undefined;
+      if(book&&event?.group&&event.members){
+        const group=event.group;
+        const saved=await selectRows(table,{filters:{project_id:row.project_id},inFilters:{id:event.members},limit:12});
+        parts=saved.map(r=>({row:r,event:unpack(r,true).history.find(e=>e.group===group)}));
+        if(parts.length!==event.members.length||parts.some(x=>!x.event))return reply("Incomplete challan.",409);
+        parts.sort((a,b)=>a.row.book_code.localeCompare(b.row.book_code));
+      }
+      return slip(project,row,book,event,params.get("lang")==="bn",parts);
+    }
+    if(book&&params.has("alerts")){
+      const alerts=await selectRows(table,{select:"ready_date,delivery_status",inFilters:{delivery_status:["Ready for Delivery","Partially delivered"]},limit:5000});
+      return reply({counts:[7,15,30].map(n=>alerts.filter(r=>collectionAge(r)===n).length)});
     }
     const [projects,rows]=await Promise.all([
       selectRows("projects",{select:"id,project_code,client_name_snapshot,project_name",order:"project_code:desc",limit:5001}),
       selectRows(table,{select:"*",order:"updated_at:desc",limit:5001})
     ]);
     if(projects.length>5000||rows.length>5000)return reply("Register exceeds the display limit.",503);
-    const records=rows.map(r=>display(r,book));
+    const presses=book&&role==="admin"?await managementData("registerPrinters",{}).catch(()=>null):[];
+    const archived=rows.filter(r=>r.delivery_status==="Archived duplicate").map(r=>({code:r.book_code,reason:unpack(r,true).details.notes}));
+    const records=rows.filter(r=>r.delivery_status!=="Archived duplicate").map(r=>display(r,book));
     const statuses=book&&records.some(r=>r.meta.noticeVersion===1&&r.meta.language)?await bookStatuses(key):null;
-    const mapped=records.map((r,i)=>({...r,wa:!book?"":r.meta.noticeVersion!==1?"Excluded":!r.meta.language?"Not ready":
-      statuses?statuses.get(rows[i].book_code)||"Not queued":"Unavailable"}));
-    return reply({projects,rows:mapped,edit:role==="admin",actor:String(user.name||user.Name||key)});
+    const mapped=records.map(r=>({...r,wa:!book?"":r.meta.noticeVersion!==1?"Excluded":!r.meta.language?"Not ready":
+      statuses?statuses.get((r as unknown as OfficeRow).book_code)||"Not queued":"Unavailable"}));
+    return reply({projects,presses,archived,rows:mapped,edit:role==="admin",actor:String(user.name||user.Name||key)});
   }
   if(req.headers.get("origin")!=="https://app.landview.com.bd"||!key)return reply("Invalid origin or account.",403);
   const type=req.headers.get("content-type")||"";
   const form=type.startsWith("multipart/form-data")?await req.formData():null;
   const data=form?Object.fromEntries(form):type.startsWith("application/json")?await req.json().catch(()=>null):null;
+  if(book&&data?.action==="press"){
+    const name=String(data.name||"").trim(),contact=String(data.contact||"").trim(),address=String(data.address||"").trim();
+    if(!name||[name,contact,address].some(x=>x.length>160)||typeof data.active!=="boolean")return reply("Check printer details.",400);
+    await managementData("registerPrinters",{name,contact,address,active:data.active});
+    return reply({message:"Printing press saved."});
+  }
   if(!data||typeof data.code!=="string"||!/^LV-\d{3,10}$/.test(data.code))return reply("Select a valid File ID.",400);
   const project=(await selectRows("projects",{select:"id",filters:{project_code:data.code},limit:1}))[0];
   if(!project)return reply("File ID not found.",404);
@@ -128,13 +160,15 @@ async function handle(req:NextRequest){
   const filters={project_id:project.id,id:data.id,updated_at:data.updated_at};
   if(data.id&&(typeof data.id!=="string"||typeof data.updated_at!=="string"||!data.updated_at))return conflict();
   const prior=data.id?(await selectRows(table,{filters,limit:1}))[0]:undefined;
-  if(data.id&&!prior)return conflict();
+  if(data.id&&!prior||prior?.delivery_status==="Archived duplicate")return conflict();
+  const bulk=book&&data.action==="bulk";
+  if(bulk&&(!Array.isArray(data.lines)||data.lines.length<2||data.lines.length>12||data.lines.some((line:Fields)=>!line||typeof line.id!=="string"||typeof line.version!=="string")))return reply("Select 2–12 books.",400);
   if(prior&&book&&data.action==="notify"&&prior.delivery_status==="Ready for Delivery"){
     const meta=unpack(prior,true);
     if(meta.noticeVersion!==1||meta.out!==0||!meta.language)return reply("Notifications are disabled for this entry.",409);
     return reply({message:await queueBook(data.code,prior.book_code,key,true)});
   }
-  if(book&&prior&&data.action==="handover"){
+  if(bulk||(book&&prior&&data.action==="handover")){
     const token=sessionToken(req);
     if(!token)return reply("Session expired.",401);
     const source=await d1("snapshot",{accessToken:token});
@@ -146,6 +180,28 @@ async function handle(req:NextRequest){
     if(!authority.complete||!source.projects.some((p:Fields)=>p.id===project.id)||review||(!empty&&(!balance||!Number.isFinite(balance.totalDue))))
       return reply("Billing clearance unavailable. Review the project in Invoice Center before handover.",409);
     if(balance&&balance.totalDue>0.009)return reply("Delivery blocked. Outstanding balance BDT "+balance.totalDue.toFixed(2)+".",409);
+  }
+  if(bulk){
+    const members:string[]=data.lines.map((l:Fields)=>l.id);
+    if(new Set(members).size!==members.length)return conflict();
+    const selected=await selectRows(table,{filters:{project_id:project.id},inFilters:{id:members},limit:12});
+    if(selected.length!==members.length)return conflict();
+    const group=crypto.randomUUID();
+    const items=[];
+    for(const row of selected){
+      const line=data.lines.find((l:Fields)=>l.id===row.id);
+      if(!line||line.version!==row.updated_at||!["Ready for Delivery","Partially delivered"].includes(row.delivery_status))return conflict();
+      try{
+        const values=prepare({...data,action:"handover",amount:line.amount},true,key,row);
+        const meta=unpack(values as Fields,true);
+        Object.assign(meta.history[meta.history.length-1],{group,members});
+        items.push({id:row.id,version:row.updated_at,...values,remarks:"LV-REGISTER-V2\n"+JSON.stringify(meta)});
+      }catch(e){return reply(e instanceof Error?e.message:"Invalid quantity.",400);}
+    }
+    if(JSON.stringify(items).length>500000)return reply("Select fewer books for this challan.",400);
+    const result=await managementData("registerHandover",{project:project.id,items});
+    if(result.count!==members.length)return conflict();
+    return reply({message:"Delivery saved · DC-"+group.slice(0,12).toUpperCase()+". Print the combined challan from Details on any selected book."});
   }
   if(prior){
     let file:string|undefined;
@@ -176,7 +232,7 @@ async function handle(req:NextRequest){
   if(data.action==="add"&&data.confirmDuplicate!=="yes"){
     const existing=await selectRows(table,{filters:{project_id:project.id},limit:5001});
     if(existing.length>5000)return reply("Too many records for duplicate check.",409);
-    const seen=new Set(existing.map(r=>duplicateKey({...r,...unpack(r,book).details},book)));
+    const seen=new Set(existing.filter(r=>r.delivery_status!=="Archived duplicate").map(r=>duplicateKey({...r,...unpack(r,book).details},book)));
     for(const item of items){
       const k=duplicateKey({...data,...item},book);
       if(seen.has(k))return reply("Possible duplicate. Check existing entries, then confirm only if this is a separate item.",409);

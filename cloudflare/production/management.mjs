@@ -175,7 +175,7 @@ export default {async fetch(req,env){
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
     const actor=await env.AUTH_DB.prepare("SELECT c.role,c.user_key,c.employee_code FROM auth_sessions s JOIN auth_credentials c ON s.user_key=c.user_key WHERE s.access_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND c.credential_version=s.credential_version AND c.active=1 AND c.confirmed=1 AND c.must_change_password=0").bind(hash,now).first();
     if(!actor||!["admin","manager","employee"].includes(actor.role))return reply(403);
-    if(!["selectRows","countRows","proposalPreview","siteVisitClientStatuses","siteVisitAnalytics"].includes(query.action)&&!(query.action==="siteVisitSchedule"&&query.operation==="read")){
+    if(!["selectRows","countRows","proposalPreview","siteVisitClientStatuses","siteVisitAnalytics"].includes(query.action)&&!(query.action==="registerPrinters"&&!query.name)&&!(query.action==="siteVisitSchedule"&&query.operation==="read")){
       if(!await env.AUTH_DB.prepare("INSERT INTO auth_request_nonces VALUES(?,?) ON CONFLICT DO NOTHING RETURNING nonce").bind(id,now+125).first())return reply(409);
     }
     if(["siteVisitClientClaim","siteVisitClientCheck","siteVisitClientFinish","siteVisitClientStatuses"].includes(query.action))return reply(200,await clientSiteVisitDelivery(env.DB,query,actor));
@@ -186,6 +186,37 @@ export default {async fetch(req,env){
     const identity={role:actor.role,userId:actor.user_key};
     // Explicit, signed domain commands; generic table gateway still cannot write financial tables.
     switch(query.action){
+      case "registerPrinters":{
+        if(actor.role!=="admin")return reply(403);
+        if(query.name){
+          const {name,contact,address,active}=query;
+          requireValid([name,contact,address].every(v=>typeof v==="string"&&v.length<=160)&&name.trim()&&typeof active==="boolean");
+          await env.DB.prepare("INSERT INTO register_printers(name,contact,address,active,updated_by,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET contact=excluded.contact,address=excluded.address,active=excluded.active,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+            .bind(name.trim(),contact,address,+active,actor.user_key,new Date().toISOString()).run();
+        }
+        return reply(200,(await env.DB.prepare("SELECT name,contact,address,active FROM register_printers ORDER BY name").all()).results);
+      }
+      case "registerHandover":{
+        if(actor.role!=="admin")return reply(403);
+        const {items,project}=query;
+        requireValid(typeof project==="string"&&project&&Array.isArray(items)&&items.length>=2&&items.length<=12&&new Set(items.map(r=>r.id)).size===items.length);
+        for(const r of items)requireValid(typeof r.id==="string"&&typeof r.version==="string"&&["Delivered","Partially delivered"].includes(r.delivery_status)&&typeof r.remarks==="string");
+        // Freeze the eligible IDs before writing. A stale version prevents every row from changing.
+        const result=await env.DB.prepare(`WITH incoming AS MATERIALIZED (
+          SELECT value AS v FROM json_each(?)
+        ), matched AS MATERIALIZED (
+          SELECT b.id AS id,i.v AS v FROM design_book_register b JOIN incoming i ON b.id=json_extract(i.v,'$.id')
+          WHERE b.project_id=? AND b.updated_at=json_extract(i.v,'$.version')
+          AND b.delivery_status IN ('Ready for Delivery','Partially delivered')
+        )
+        UPDATE design_book_register AS b SET
+          delivery_status=json_extract(m.v,'$.delivery_status'),
+          delivered_to=json_extract(m.v,'$.delivered_to'),delivered_by=json_extract(m.v,'$.delivered_by'),
+          delivered_date=json_extract(m.v,'$.delivered_date'),remarks=json_extract(m.v,'$.remarks'),updated_at=?
+        FROM matched m WHERE b.id=m.id AND (SELECT COUNT(*) FROM matched)=? RETURNING id`)
+          .bind(JSON.stringify(items),project,new Date().toISOString(),items.length).all();
+        return reply(200,{count:result.results.length});
+      }
       case "proposalPreview": return reply(200,await previewProposalConversion(env.DB,query.input,identity));
       case "proposalConvert": return reply(200,await convertProposal(env.DB,query.input,identity));
       case "proposalSave": return reply(200,await saveProposalTransaction(env.DB,query.input,identity));

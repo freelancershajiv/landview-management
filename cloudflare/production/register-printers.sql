@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS register_printers (
+  name TEXT PRIMARY KEY COLLATE NOCASE,
+  contact TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

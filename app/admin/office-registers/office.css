@@ -29,3 +29,10 @@ body:has(.lv-office) :is(nav,aside,header,footer,.or-tools,.or-actions,.or-count
 .lv-office{padding:0;color:black;font-size:10pt}
 .lv-office article{break-inside:avoid;margin:3mm 0;padding:3mm;display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr}
 }
+.lv-office .or-report{margin:16px 0;padding:16px;border-left:4px solid #168463;background:var(--lv-surface-panel);overflow-wrap:anywhere}
+.lv-office .or-sign{grid-column:1/-1}
+.lv-office .or-sign svg{background:white;display:block;border:1px dashed #527564;touch-action:none;width:min(100%,480px);aspect-ratio:3/1;margin:8px 0}
+.lv-office .or-select{flex-direction:row;align-items:center}
+.lv-office input[type=checkbox]{width:22px;min-height:22px;accent-color:#075943}
+.lv-office .or-tools>*{max-width:100%;overflow-wrap:anywhere}
+@media print{.lv-office .or-noprint{display:none!important}}
