@@ -3,7 +3,7 @@ import {Suspense,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
 import {request,useResource} from "../projects/register-ui";
-import {todayBD,stage,label,filtersFor,type Fields,type OfficeRow} from "@/lib/office-register";
+import {todayBD,stage,label,gaps,filtersFor,type Fields,type OfficeRow} from "@/lib/office-register";
 import "./office.css";
 
 type Data={projects:Fields[];rows:OfficeRow[];edit:boolean;actor:string};
@@ -11,8 +11,8 @@ type Selection={row?:OfficeRow;action:string;token:string};
 const titles:Fields={add:"New entry",ready:"Mark ready",handover:"Handover",correct:"Correct record",attach:"Upload evidence",view:"Record details",reprint:"Reprint",notify:"Retry notification"};
 const types=["Land Deed","Khatian","Mutation","DCR","Land Tax Receipt","Mouza Map","NID","Power of Attorney","Previous Approved Plan","Other"];
 const bookTypes=["Architectural Design","Structural Design","Electrical Design","Plumbing Design","Fire Safety","Combined Design Book","Other"];
-const docs=["Originals held","Copies held","Digital held","Pending return","Partially returned","Returned","Overdue"];
-const books=["In Printing","Ready for Delivery","Partially delivered","Delivered","Overdue"];
+const docs=["Originals held","Copies held","Digital held","Pending return","Partially returned","Returned","Overdue","Incomplete"];
+const books=["In Printing","Ready for Delivery","Partially delivered","Delivered","Overdue","Incomplete"];
 const reference=(r:OfficeRow)=>r.book_code||r.register_code;
 const left=(r:OfficeRow)=>Number(r.copies||r.quantity)-r.meta.out;
 const time=(d:string)=>new Date(d).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"});
@@ -47,6 +47,7 @@ function Register({book,file}:{book:boolean;file:string}){
   const {state,data,refresh}=useResource<Data>(url);
   const [query,search]=useState(""),[scope,scopeTo]=useState(file),[filter,choose]=useState("");
   const [entry,open]=useState<Selection|null>(null);
+  const [days,setDays]=useState(30);
   const [message,notify]=useState("");
   if(!data)return state;
   const projects=new Map(data.projects.map(p=>[p.id,p]));
@@ -54,7 +55,7 @@ function Register({book,file}:{book:boolean;file:string}){
     const p=projects.get(r.project_id);
     return (!scope||scope===p?.project_code)&&[...Object.values(r),p?.project_code,p?.project_name,p?.client_name_snapshot].join(" ").toLowerCase().includes(query.trim().toLowerCase());
   });
-  const visible=rows.filter(r=>!filter||filtersFor(r,book).includes(filter));
+  const visible=rows.filter(r=>!filter||filtersFor(r,book,days).includes(filter));
   const start=(action:string,row?:OfficeRow)=>open({action,row,token:crypto.randomUUID()});
   if(entry)return <Editor key={entry.token} {...{entry,book,url,data,start,scope}} close={result=>{
     open(null);notify(result);
@@ -67,8 +68,10 @@ function Register({book,file}:{book:boolean;file:string}){
       <button onClick={refresh}>Refresh</button>
       {data.edit&&<button className="or-primary" onClick={()=>start("add")}>+ {book?"Add design book":"Receive documents"}</button>}
     </div>
+    {book&&<label>Overdue after this many days if no expected date is set (from ready date or print order)
+      <select value={days} onChange={e=>setDays(Number(e.target.value))}>{[7,14,30,45,60,90].map(n=><option key={n}>{n}</option>)}</select></label>}
     <div className="or-counts">{["",...(book?books:docs)].map(s=>
-      <button key={s} aria-pressed={filter===s} onClick={()=>choose(s)}><b>{s?rows.filter(r=>filtersFor(r,book).includes(s)).length:rows.length}</b>{s||"All records"}</button>)}</div>
+      <button key={s} aria-pressed={filter===s} onClick={()=>choose(s)}><b>{s?rows.filter(r=>filtersFor(r,book,days).includes(s)).length:rows.length}</b>{s||"All records"}</button>)}</div>
     <div className="or-tools"><strong>{visible.length} records · {visible.reduce((n,r)=>n+left(r),0)} {book?"sets pending":"items held"}</strong>
       <button onClick={()=>download(visible,projects,book)}>Excel CSV</button><button onClick={()=>window.print()}>Print / PDF</button>
     </div>
@@ -79,8 +82,9 @@ function Register({book,file}:{book:boolean;file:string}){
       return <article key={r.id}>
         <div><Link href={"/admin/projects/"+p?.project_code}>{p?.project_code}</Link><br/>{p?.client_name_snapshot||p?.project_name}</div>
         <div><strong>{book?r.book_type:r.document_name}</strong> · {book?r.revision:r.document_form}<br/>{reference(r)}<br/>{pending} of {r.copies||r.quantity} remaining</div>
-        <div><strong>{label(r,book)}</strong><br/>{filtersFor(r,book).includes("Overdue")&&<b className="or-late">Overdue · </b>}
+        <div><strong>{label(r,book)}</strong><br/>{filtersFor(r,book,days).includes("Overdue")&&<b className="or-late">Overdue · </b>}
           {pending?(book?r.expected||r.ready_date||r.sent_to_print_date:r.return_due||r.received_date):r.delivered_date||r.returned_date}</div>
+        <div>{book&&<span>WhatsApp · {r.wa}</span>}{gaps(r,book).length>0&&<p className="or-late">Incomplete · {gaps(r,book).length} missing</p>}</div>
         <div className="or-actions"><button onClick={()=>start("view",r)}>Details</button>
           {data.edit&&pending>0&&<button className="or-primary" onClick={()=>start(printing?"ready":"handover",r)}>{printing?"Mark ready":book?"Deliver":"Return"}</button>}
           {book&&data.edit&&<button onClick={()=>start("reprint",r)}>Reprint</button>}</div>
@@ -127,8 +131,9 @@ function Editor({book,entry,data,url,close,start,scope}:{book:boolean;entry:Sele
         {!left(r)&&!r.meta.history.some(e=>e.action==="handover")&&<a href={api+"&print=legacy"} target="_blank" rel="noreferrer">{book?"Delivery challan":"Return receipt"}</a>}
         {data.edit&&<><button type="button" onClick={()=>start("correct",r)}>Correct record</button>
           <button type="button" onClick={()=>start("attach",r)}>Upload scan / proof</button>
-          {book&&r.delivery_status==="Ready for Delivery"&&<button type="button" onClick={()=>start("notify",r)}>Retry notification</button>}</>}
+          {book&&r.meta.noticeVersion===1&&r.delivery_status==="Ready for Delivery"&&["Not queued","failed","suppressed","Unavailable"].includes(r.wa)&&<button type="button" onClick={()=>start("notify",r)}>Retry notification</button>}</>}
       </div>
+      {gaps(r,book).length>0&&<p className="or-late">Missing · {gaps(r,book).join(", ")}</p>}
       <dl>{Object.entries(r).filter(([k,v])=>!["meta","remarks","id","project_id"].includes(k)&&v!=null&&v!=="").map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{String(v)}</dd></div>)}</dl>
       <h2>Activity · Bangladesh time</h2>
       <p>Created by {r.created_by_text||"Unknown"} · {time(r.created_at)}</p>
@@ -155,7 +160,7 @@ function Editor({book,entry,data,url,close,start,scope}:{book:boolean;entry:Sele
           {input("sent_to_print_date","Sent for printing","date",!edit||!!r?.sent_to_print_date,edit?"":today,today)}
           {input("expected","Expected delivery","date")}
         </>:<>
-          {input("received_date","Received on","date",true,today,today)}{input("received_by","Received by","text",true,data.actor)}
+          {input("received_date","Received on","date",true,today,today)}{input("received_by","Received by","text",true,edit?"":data.actor)}
           {input("submitted","Submitted by")}{input("contact","Contact number","tel")}{input("return_due","Expected return","date")}
           {input("cabinet","Cabinet")}{input("rack","Rack")}{input("folder","File / folder")}
           {Array.from({length:count},(_,i)=>{
@@ -170,6 +175,18 @@ function Editor({book,entry,data,url,close,start,scope}:{book:boolean;entry:Sele
           {add&&<div className="or-actions"><button type="button" disabled={count>=20} onClick={()=>setCount(count+1)}>+ Add document</button>
             {count>1&&<button type="button" onClick={()=>setCount(count-1)}>Remove last</button>}</div>}
         </>)}
+        {edit&&book&&r&&stage(r,true)!=="In Printing"&&<>
+          {input("printed_date","Printed on","date",false,"",today)}
+          {input("collected_from_printer_date","Collected from printer","date",false,"",today)}
+          {input("ready_date","Ready on","date",true,"",today)}
+          {r.delivery_status==="Delivered"&&<>
+            {input("delivered_date","Final delivery date","date",true,"",today)}
+            {input("delivered_to","Final recipient","text",true)}
+            {input("delivered_by","Released by","text",true)}
+          </>}
+        </>}
+        {action==="ready"&&input("printed_date","Printed on","date",true,today,today)}
+        {action==="ready"&&r?.meta.noticeVersion===1&&<label>WhatsApp language<select name="language" defaultValue="bn"><option value="bn">বাংলা</option><option value="en">English</option></select></label>}
         {(action==="ready"||action==="handover")&&<>
           {input("date",action==="ready"?"Collected / ready on":"Handover date","date",true,today,today)}
           {input("staff",action==="ready"?"Collected by":"Released by","text",true,data.actor)}
@@ -178,7 +195,9 @@ function Editor({book,entry,data,url,close,start,scope}:{book:boolean;entry:Sele
         </>}
         {action==="attach"&&<label>PDF, JPG or PNG · 3.5 MB maximum<input type="file" name="file" required accept="application/pdf,image/jpeg,image/png"/></label>}
         {(edit||copy||action==="attach")&&input("reason",action==="attach"?"Evidence description":"Reason","text",true)}
-        {(action==="ready"||action==="notify")&&<p>Saving requests one WhatsApp update using this project’s billing notification settings. Existing requests are deduplicated.</p>}
+        {add&&error.startsWith("Possible duplicate")&&<label><input type="checkbox" name="confirmDuplicate" value="yes" required/>I checked the register and this is a separate item.</label>}
+        {action==="ready"&&r?.meta.noticeVersion!==1&&<p>Existing book entry. No WhatsApp message will be sent.</p>}
+        {(action==="ready"||action==="notify")&&r?.meta.noticeVersion===1&&<p>Saving requests one WhatsApp update using this project’s billing notification settings. Existing requests are deduplicated.</p>}
         {(add||edit||copy)&&<label>Remarks<textarea name="notes" rows={3} maxLength={1200} defaultValue={r?.notes||""}/></label>}
       </fieldset>
       {error&&<p role="alert">{error}</p>}

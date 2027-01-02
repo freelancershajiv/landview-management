@@ -27,5 +27,5 @@
 @media print{
 body:has(.lv-office) :is(nav,aside,header,footer,.or-tools,.or-actions,.or-counts,button){display:none!important}
 .lv-office{padding:0;color:black;font-size:10pt}
-.lv-office article{break-inside:avoid;margin:3mm 0;padding:3mm;display:grid;grid-template-columns:1fr 1.5fr 1fr}
+.lv-office article{break-inside:avoid;margin:3mm 0;padding:3mm;display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr}
 }

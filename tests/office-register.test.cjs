@@ -55,7 +55,7 @@ test("A book order supports checked partial handovers and reprints",()=>{
  assert.throws(()=>save(movement,true,order));
  const ready=save({action:"ready",date:"2025-04-05",staff:"Staff"},true,order);
  const partial=save(movement,true,ready);
- assert.deepEqual(filtersFor(display(partial,true),true),["Partially delivered","Overdue"]);
+ assert.deepEqual(filtersFor(display(partial,true),true),["Partially delivered","Overdue","Incomplete"]);
  assert.throws(()=>save({...movement,amount:"2"},true,partial));
  assert.throws(()=>save({...movement,date:"2025-04-30"},true,partial));
  const final=save(movement,true,partial);
@@ -91,22 +91,38 @@ test("Legacy book handover preserves the previous record",()=>{
 });
 test("Book-ready WhatsApp checks recipient, group switch and current status",async()=>{
  const code=require("node:fs").readFileSync("cloudflare/production/notify.mjs","utf8").replace(/^import .*$/gm,"").replaceAll("export default","const worker =").replaceAll("export ","");
- const {submit,build}=new Function(code+"\nreturn {submit,build}")();
+ let balance=0;
+ const {submit,build}=new Function("balance",code+"\ndue=balance;return {submit,build}")(()=>Promise.resolve(balance));
  const p={id:"p",project_code:"LV-001",whatsapp_updates_enabled:1,whatsapp_number_status:"active",whatsapp_number_checked_at:"2025-01-10",phone_number_snapshot:"01700000000",whatsapp_checked_phone:"01700000000"};
+ const meta={noticeVersion:1,language:"bn",out:0,history:[{action:"add"},{action:"ready"}]};
+ let active=false;
  let group=null,status="Ready for Delivery",stored;
  const db={prepare:sql=>({bind:(...args)=>({first:async()=>{
    if(sql.includes("INSERT INTO wa_outbox")){stored=args;return {id:"job"};}
    if(sql.includes("SELECT g.*"))return group;
    if(sql.includes("FROM projects"))return p;
    if(sql.includes("FROM employees"))return {phone_number:"01800000000"};
-   if(sql.includes("design_book_register"))return {delivery_status:status};
+   if(sql.includes("design_book_register"))return {delivery_status:status,book_type:"Structural Design",copies:2,ready_date:"2026-12-31",remarks:active?"LV-REGISTER-V2\n"+JSON.stringify(meta):null};
    return {enabled:1};
  }})})};
- const input={action:"bookReady",confirmed:true,actor:"admin",book:"DB-0001",projectCode:p.project_code};
+ const input={action:"bookReady",confirmed:true,actor:"admin",book:"BK-LV-001-0123456789AB",projectCode:p.project_code};
+ assert.ok((await submit(db,{...input,retry:true})).error);
+ assert.equal(stored,undefined);
+ active=true;
  assert.equal((await submit(db,input)).queued,true);
  const job=()=>({kind:stored[1],project:stored[2],reference:stored[3],recipient:stored[4],payload:stored[7],created:Date.now()/1000});
  const direct=await build(db,job());
- assert.equal(direct.to,"8801700000000");assert.equal(direct.sender,"EMP-0002");assert.match(direct.message,/Design book ready/);
+ assert.equal(direct.to,"8801700000000");assert.equal(direct.sender,"EMP-0002");assert.match(direct.message,/স্ট্রাকচারাল ডিজাইন/);
+ assert.match(direct.message,/০২ সেট/);assert.match(direct.message,/৩১ ডিসেম্বর ২০২৬/);
+ assert.doesNotMatch(direct.message,/বকেয়া/);
+ balance=550;assert.match((await build(db,job())).message,/বকেয়া/);
+ meta.language="en";
+ const en=await build(db,job());assert.match(en.message,/Structural Design/);
+ assert.match(en.message,/02 Sets/);assert.match(en.message,/31 December 2026/);
+ assert.match(en.message,/outstanding dues/);
+ balance=0;assert.doesNotMatch((await build(db,job())).message,/outstanding dues/);
+ active=false;assert.equal(await build(db,job()),null);active=true;
+ meta.out=1;assert.equal(await build(db,job()),null);meta.out=0;
  p.whatsapp_updates_enabled=0;
  assert.equal(await build(db,job()),null);
  assert.ok((await submit(db,input)).error);
@@ -117,4 +133,29 @@ test("Book-ready WhatsApp checks recipient, group switch and current status",asy
  assert.equal((await build(db,job())).groupTarget,group.target);
  status="Delivered";
  assert.equal(await build(db,job()),null);
+});
+test("Legacy books cannot gain notification eligibility from ready, correction or attachment",()=>{
+ const old={...changes(print,true),book_code:"DB-0022",remarks:"file"};
+ const ready=save({action:"ready",staff:"Employee",date:"2025-04-01",noticeVersion:1},true,old);
+ const corrected=save({...print,action:"correct",reason:"Check",noticeVersion:1},true,ready);
+ const evidence=prepare({action:"attach",noticeVersion:1},true,"Admin",corrected,"test.pdf");
+ for(const r of [old,ready,corrected,evidence])assert.equal(display(r,true).meta.noticeVersion,undefined);
+ const newOrder=save({...print,action:"add"});
+ const fresh=save({action:"ready",staff:"Employee",date:"2025-04-01"},true,newOrder);
+ assert.equal(display(fresh,true).meta.noticeVersion,1);
+ assert.equal(display(fresh,true).meta.language,"bn");
+});
+test("Repair incomplete delivered records without changing prior evidence",()=>{
+ const old={...changes(delivered,true),delivered_to:null,delivered_by:null,sent_to_print_date:null};
+ const fixed=save({...delivered,action:"correct",reason:"Verified slip"},true,old);
+ assert.equal(fixed.delivered_to,"Owner");assert.equal(fixed.delivered_by,"Staff");
+ assert.equal(display(fixed,true).meta.history[0].values.delivered_by,null);
+ assert.equal(display(fixed,true).meta.noticeVersion,undefined);
+});
+test("Aging defaults, explicit deadlines and duplicate normalization",()=>{
+ const old=display(changes(ready,true),true);
+ assert.ok(filtersFor(old,true).includes("Overdue"));
+ assert.ok(!filtersFor({...old,expected:"2099-01-01"},true).includes("Overdue"));
+ assert.equal(rules.duplicateKey(print,true),rules.duplicateKey({...print,book_type:" STRUCTURAL "},true));
+ assert.notEqual(rules.duplicateKey(print,true),rules.duplicateKey({...print,revision:"R2"},true));
 });
