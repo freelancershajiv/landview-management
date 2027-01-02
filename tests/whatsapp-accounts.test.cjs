@@ -67,7 +67,7 @@ test("Active employee roster masks phones and rejects duplicates and in-flight r
  assert.ok((await submit(db,input)).error);
 });
 test("Server response strips raw phone, rejects cross-account or expired QR, flags mismatch",async()=>{
- const code=require("node:module").stripTypeScriptTypes(src("lib/d1-notifications.ts").replace('import "server-only";','')).replaceAll("process.env.","env.").replaceAll("await fetch(","await mock(");
+ const code=require("node:module").stripTypeScriptTypes(src("lib/d1-notifications.ts").replace('import "server-only";','')).replaceAll("process.env.","env.").replace('import {whatsappHostFetch} from "./whatsapp-host-backoff";','const whatsappHostFetch=(...args)=>mock(...args);').replaceAll("await fetch(","await mock(");
  const mod=await loadModule("const env={WHATSAPP_BOT_API_TOKEN:'fake',LANDVIEW_NOTIFY_ADMIN_KEY:'fake'};let mock;export function setup(fn){mock=fn}\n"+code);
  const value={ok:true,shared:false,employeeId,connection:"pairing",ownershipActive:true,qrDataUrl:"data:image/png;base64,AAAA",qrExpiresAt:new Date(Date.now()+10000).toISOString(),phoneNumber:"wrong"};
  mod.setup(async url=>Response.json(url.endsWith("/admin")?{success:true,data:{number:"expected"}}:value));
