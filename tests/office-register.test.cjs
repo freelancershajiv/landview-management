@@ -159,3 +159,33 @@ test("Aging defaults, explicit deadlines and duplicate normalization",()=>{
  assert.equal(rules.duplicateKey(print,true),rules.duplicateKey({...print,book_type:" STRUCTURAL "},true));
  assert.notEqual(rules.duplicateKey(print,true),rules.duplicateKey({...print,revision:"R2"},true));
 });
+
+test("Bulk delivery updates all eligible versions or none",()=>{
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ const worker=require("node:fs").readFileSync("cloudflare/production/management.mjs","utf8");
+ const sql=worker.split("case \"registerHandover\":")[1].split("env.DB.prepare(`")[1].split("`")[0];
+ db.exec("CREATE TABLE design_book_register(id TEXT PRIMARY KEY,project_id,delivery_status,delivered_to,delivered_by,delivered_date,remarks,updated_at); INSERT INTO design_book_register(id,project_id,delivery_status,updated_at) VALUES('a','p','Ready for Delivery','1'),('b','p','Partially delivered','2')");
+ const run=(v,project="p")=>db.prepare(sql).all(JSON.stringify(["a","b"].map((id,i)=>({id,version:i?v:"1",delivery_status:"Delivered",delivered_to:"Test",delivered_by:"Staff",delivered_date:"2026-10-01",remarks:"sample"}))),project,"3",2);
+ assert.equal(run("old").length,0);
+ assert.equal(run("2","wrong").length,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM design_book_register WHERE delivery_status='Delivered'").get().n,0);
+ assert.equal(run("2").length,2);
+ assert.equal(run("2").length,0);
+ db.close();
+});
+test("Collection alerts, signature validation and monthly filters",()=>{
+ const {todayBD,collectionAge,monthRecords,signaturePath}=rules;
+ const at=days=>new Date(Date.parse(todayBD())-days*86400000).toISOString().slice(0,10);
+ for(const [days,threshold] of [[6,0],[7,7],[14,7],[15,15],[29,15],[30,30]]){
+  assert.equal(collectionAge({ready_date:at(days),delivery_status:"Ready for Delivery"}),threshold);
+ }
+ assert.equal(collectionAge({ready_date:at(60),delivery_status:"Delivered"}),0);
+ assert.throws(()=>signaturePath('M0 0L1 1" onload="test'));
+ const record=save({...print,action:"add"});
+ const ready=save({action:"ready",date:"2025-04-05",staff:"A"},true,record);
+ const hand=display(save({...movement,signature:"M0 0L4 6"},true,ready),true);
+ assert.equal(hand.meta.history.at(-1).signature,"M0 0L4 6");
+ assert.equal(monthRecords([hand],"2025-05",true).length,1);
+ assert.equal(monthRecords([hand],"2025-06",true).length,0);
+});

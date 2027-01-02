@@ -12,7 +12,7 @@ function loadTs(file, dependencies = {}) {
   });
   vm.runInNewContext(outputText, {
     exports: module.exports,
-    require: (name) => dependencies[name] ?? require(name),
+    require: (name) => dependencies[name] ?? (name.startsWith(".") ? require("node:module").createRequire(require("node:path").resolve(file))(name) : require(name)),
     process: { env: {} },
     URL,
   });

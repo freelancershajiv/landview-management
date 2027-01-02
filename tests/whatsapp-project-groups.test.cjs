@@ -111,7 +111,7 @@ test("Admin selects one exact destination among duplicate names and must recheck
   writes.push(JSON.parse(opts.body));
   return Response.json({success:true,data:{revision:1}});
  };
- const code=src.replaceAll("process.env.","env.").replaceAll("await fetch(","await mock(");
+ const code=src.replaceAll("process.env.","env.").replace('import {whatsappHostFetch} from "./whatsapp-host-backoff";','const whatsappHostFetch=(...args)=>mock(...args);').replaceAll("await fetch(","await mock(");
  const mod=await import("data:text/javascript;base64,"+Buffer.from("const env={WHATSAPP_BOT_API_TOKEN:'test',LANDVIEW_NOTIFY_ADMIN_KEY:'test'};let mock;export function setup(fn){mock=fn}\n"+code).toString("base64"));
  mod.setup(mock);
  const {items}=await mod.notifyAdmin({action:"erpGroupChoices",projectCode:"LV-101"},"admin");

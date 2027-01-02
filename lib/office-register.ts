@@ -46,7 +46,7 @@ export function changes(data:Fields,book:boolean,prior?:Fields) {
 }
 
 export const todayBD=()=>new Date(Date.now()+21600000).toISOString().slice(0,10);
-export type EntryEvent={id:string;at:string;actor:string;action:string;values:Fields;amount:number;recipient:string;staff:string;date:string;reason:string;file?:string};
+export type EntryEvent={id:string;at:string;actor:string;action:string;values:Fields;amount:number;recipient:string;staff:string;date:string;reason:string;file?:string;signature?:string;group?:string;members?:string[]};
 export type RecordData={noticeVersion?:1;language?:"en"|"bn";details:Fields;history:EntryEvent[];out:number};
 export type OfficeRow=Fields & {meta:RecordData};
 const marker="LV-REGISTER-V2\n";
@@ -164,11 +164,27 @@ export function prepare(input:Fields,book:boolean,actor:string,old?:Fields,file?
     status=book?"Partially delivered":"Partially returned";
     values[book?"delivery_status":"return_status"]=status;
   }
-  const event={id:crypto.randomUUID(),at:now,actor,amount,recipient,staff,date:when,reason};
+  const event:EntryEvent={action,values:{},id:crypto.randomUUID(),at:now,actor,amount,recipient,staff,date:when,reason};
+  if(action==="handover")event.signature=signaturePath(input.signature);
   if(old&&!meta.history.length)meta.history.push({...event,id:crypto.randomUUID(),action:"Previous record",actor:old.created_by_text||"Unknown",values:initial,at:old.updated_at,amount:0,recipient:"",staff:"",reason:"",date:old.received_date||old.sent_to_print_date||""});
   delete fields.remarks;
   meta.history.push({...event,action,file,values:{...fields,...meta.details,status}});
   values.remarks=marker+JSON.stringify(meta);
   if(String(values.remarks).length>380000)throw Error("Record history needs archiving. No changes saved.");
   return values;
+}
+
+export function collectionAge(r:Fields){
+  if(!["Ready for Delivery","Partially delivered"].includes(r.delivery_status)||!r.ready_date)return 0;
+  const days=Math.floor((Date.parse(todayBD())-Date.parse(r.ready_date))/86400000);
+  return days>=30?30:days>=15?15:days>=7?7:0;
+}
+export function signaturePath(raw:unknown){
+  if(!raw)return "";
+  if(typeof raw!=="string"||raw.length>18000||!/^M\d{1,3} \d{1,3}(?:[ML]\d{1,3} \d{1,3})+$/.test(raw)||!raw.includes("L"))
+    throw Error("Please clear the signature and sign again.");
+  return raw;
+}
+export function monthRecords(rows:OfficeRow[],month:string,book:boolean){
+  return rows.filter(r=>[book?r.sent_to_print_date:r.received_date,r.ready_date,r.delivered_date,r.returned_date,...r.meta.history.filter(e=>e.action==="handover").map(e=>e.date)].some(d=>d?.startsWith(month+"-")));
 }

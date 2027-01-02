@@ -1,3 +1,4 @@
+import CollectionAlerts from "./office-registers/collection-alerts";
 import { LVButtonLink } from "@/components/lv-controls";
 import AdminCommandCenter from "@/components/admin-command-center-v3";
 import { requirePortalSession } from "@/lib/server-auth";
@@ -17,6 +18,7 @@ export default async function DashboardPage() {
       <LVButtonLink href="/admin/website" variant="soft" className="lv-ui-shortcut"><span aria-hidden="true">⌁</span>Website Content</LVButtonLink>
       {admin && <LVButtonLink href="/admin/system-control" variant="soft" className="lv-ui-shortcut"><span aria-hidden="true">⚙</span>System Control</LVButtonLink>}
     </div>}
+    {management&&<CollectionAlerts/>}
     <AdminCommandCenter />
   </>;
 }

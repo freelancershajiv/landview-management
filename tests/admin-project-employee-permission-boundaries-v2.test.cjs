@@ -54,6 +54,7 @@ test("employee WhatsApp control resolves employee identity from authenticated se
   let user=null;
   let identityCalls=0;
   const deps={
+    "@/lib/whatsapp-host-backoff":{whatsappHostFetch:async()=>{throw Error("Unexpected outbound call")}},
     "next/server":{NextRequest,NextResponse},
     "@/lib/local-session":{requireLocalSession:async()=>user,roleOf:u=>u.role,userIdOf:u=>u.userId},
     "@/lib/employee-whatsapp-identity":{employeeWhatsAppIdentity:async()=>{identityCalls++;return {active:false}},normalizeWhatsAppPhone:x=>x},

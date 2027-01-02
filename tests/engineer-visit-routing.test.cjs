@@ -9,6 +9,7 @@ test("Linked visits pin Issue As and block direct copies, historical sends and s
  CREATE TABLE projects(id TEXT PRIMARY KEY,project_code,project_name,client_name_snapshot,phone_number_snapshot,whatsapp_updates_enabled,whatsapp_number_status,whatsapp_checked_phone,whatsapp_number_checked_at,whatsapp_group_target);
  CREATE TABLE employees(id,employee_code,status,phone_number);
  CREATE TABLE site_visits(visit_code,project_id,employee_id,created_at);
+ CREATE TABLE site_visit_delivery_jobs(visit_code,destination,status,updated_at);
  CREATE TABLE wa_project_groups(project,visits,jid,title,members,revision);
  CREATE TABLE wa_site_visit_client (
  visit_code TEXT PRIMARY KEY NOT NULL,
