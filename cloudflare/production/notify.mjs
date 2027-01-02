@@ -141,7 +141,47 @@ async function erp(db,input){
  return {error:"Unsupported ERP action."};
 }
 
+// An immutable opt-in stamped only on creation by the Registers 2.1 server.
+async function readyOrder(db,id,ref){
+  const b=await first(db,"SELECT delivery_status,book_type,copies,ready_date,remarks FROM design_book_register WHERE project_id=? AND book_code=?",id,ref);
+  const marker="LV-REGISTER-V2\n";
+  if(b?.delivery_status!=="Ready for Delivery"||!b.remarks?.startsWith(marker))return null;
+  try{
+    const meta=JSON.parse(b.remarks.slice(marker.length));
+    if(meta.noticeVersion!==1||meta.out!==0||!["add","reprint"].includes(meta.history?.[0]?.action)||!meta.history.some(e=>e.action==="ready"))return null;
+    if(!b.book_type?.trim()||!Number.isSafeInteger(Number(b.copies))||Number(b.copies)<1||!/^\d{4}-\d{2}-\d{2}$/.test(b.ready_date)||!Number.isFinite(Date.parse(b.ready_date)))return null;
+    return {...b,english:meta.language==="en"};
+  }catch{return null;}
+}
+function readyMessage(code,b,hasDue){
+  const en=b.english;
+  const names={"Architectural Design":"আর্কিটেকচারাল ডিজাইন","Structural Design":"স্ট্রাকচারাল ডিজাইন","Electrical Design":"ইলেকট্রিক্যাল ডিজাইন","Plumbing Design":"প্লাম্বিং ডিজাইন","Fire Safety":"অগ্নিনিরাপত্তা","Combined Design Book":"সমন্বিত ডিজাইন বুক","Architectural & Structural Design Book":"আর্কিটেকচারাল ও স্ট্রাকচারাল ডিজাইন","Architectural & Structural Design":"আর্কিটেকচারাল ও স্ট্রাকচারাল ডিজাইন"};
+  const title=b.book_type.replace(/\s+/g," ").trim();
+  const type=!en&&Object.hasOwn(names,title)?names[title]:title;
+  const digits=s=>en?s:s.replace(/\d/g,n=>"০১২৩৪৫৬৭৮৯"[Number(n)]);
+  const sets=digits(String(b.copies).padStart(2,"0"));
+  const [year,month,date]=b.ready_date.split("-");
+  const months=en?"January February March April May June July August September October November December":"জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর";
+  const day=digits(date+" "+months.split(" ")[Number(month)-1]+" "+year);
+  return ["*LAND VIEW | Architects & Engineers*",
+    en?"📚 *Design Book Ready for Delivery*":"📚 *ডিজাইন বুক সংগ্রহের জন্য প্রস্তুত*","",
+    en?"Dear Sir/Madam,":"সম্মানিত গ্রাহক,",
+    en?"Your design book is ready for collection from our office.":"আপনার প্রকল্পের ডিজাইন বুক প্রস্তুত হয়েছে। অনুগ্রহ করে আমাদের অফিস থেকে সংগ্রহ করুন।","",
+    (en?"▫️ *File ID:* ":"▫️ *ফাইল নং:* ")+code,
+    (en?"▫️ *Book Type:* ":"▫️ *বইয়ের ধরন:* ")+type,
+    (en?"▫️ *Quantity:* ":"▫️ *পরিমাণ:* ")+sets+(en?(Number(b.copies)===1?" Set":" Sets"):" সেট"),
+    (en?"▫️ *Ready Date:* ":"▫️ *প্রস্তুতের তারিখ:* ")+day,"",
+    ...(hasDue?[en?"Kindly clear the outstanding dues before collection.":"ডিজাইন বুক সংগ্রহের পূর্বে বকেয়া পরিশোধ করার জন্য অনুরোধ করছি।",""]:[]),
+    en?"📍 2nd Floor, F. Rahman AC Market, SSK Road, Feni.":"📍 ২য় তলা, এফ. রহমান এসি মার্কেট, এসএসকে রোড, ফেনী।","",
+    en?"Thank you for choosing LAND VIEW.":"LAND VIEW-এর প্রতি আস্থা রাখার জন্য ধন্যবাদ।",
+    "🌐 www.landview.com.bd"].join("\n");
+}
+
 export async function submit(db,input){
+  if(input.action==="bookStatuses"&&input.actor){
+    const items=await rows(db,"SELECT reference,status FROM wa_outbox WHERE dedupe LIKE 'book-ready:%' AND kind='reminder' ORDER BY created DESC LIMIT 5000");
+    return {items};
+  }
   if(typeof input.action==='string'&&input.action.startsWith('erp'))return erp(db,input);
   const {action,projectCode,actor}=input;
   if(action==="status"){
@@ -175,8 +215,7 @@ export async function submit(db,input){
   if(action==="bookReady"){
     reference=input.book;
     if(typeof reference!=="string"||!/^(?:BK|DB)-[A-Za-z0-9-]{3,45}$/.test(reference))return {error:"Invalid book reference."};
-    const book=await first(db,"SELECT delivery_status FROM design_book_register WHERE project_id=? AND book_code=?",p.id,reference);
-    if(book?.delivery_status!=="Ready for Delivery")return {error:"Book is no longer ready."};
+    if(!await readyOrder(db,p.id,reference))return {error:"Existing, partial or unavailable book. No notification sent."};
     const route=await linkedGroup(db,p.id);
     if(route&&(!route.billing||!route.jid||route.target!=="jid:"+route.jid))return {error:"Project group billing updates are off or unverified."};
     if(!route&&!destination(p))return {error:"Direct updates are off or unverified."};
@@ -207,6 +246,10 @@ export async function submit(db,input){
   }else return {error:"Unsupported action."};
   const saved=await first(db,"INSERT INTO wa_outbox(dedupe,kind,project,reference,recipient,amount,created_by,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe) DO NOTHING RETURNING id",key,action==="bookReady"?"reminder":action,p.id,reference,recipient,amount,actor,payload);
   if(!saved){
+    if(action==="bookReady"&&input.retry===true){
+      const retried=await first(db,"UPDATE wa_outbox SET status='pending',attempts=0,created=unixepoch(),changed=unixepoch(),next_try=unixepoch(),claim=NULL,note=NULL,payload=?,recipient=?,created_by=? WHERE dedupe=? AND status IN ('failed','suppressed') AND provider IS NULL RETURNING id",payload,recipient,actor,key);
+      if(retried)return {queued:true};
+    }
     const existing=await first(db,"SELECT status FROM wa_outbox WHERE dedupe=?",key);
     if(!["sent","pending","reserved","sending"].includes(existing?.status))return {error:"Earlier delivery needs review. No duplicate was created."};
   }
@@ -305,9 +348,10 @@ async function build(db,row){
   }
   if(row.kind==="reminder"){
     if(row.payload&&JSON.parse(row.payload).type==="book-ready"){
-      const book=await first(db,"SELECT delivery_status FROM design_book_register WHERE project_id=? AND book_code=?",row.project,row.reference);
-      if(book?.delivery_status!=="Ready for Delivery")return null;
-      return {...output,message:base+"Design book ready\nYour design book is ready. Please contact our office to arrange collection. Any outstanding dues must be cleared before handover.\nRef. "+row.reference};
+      const book=await readyOrder(db,row.project,row.reference);
+      if(!book)return null;
+      const outstanding=await due(db,row.project);
+      return {...output,message:readyMessage(p.project_code,book,outstanding>0)};
     }
     const balance=await due(db,row.project);
     if(row.reference!==dhaka().slice(0,7)||balance<=0||balance!==cents(row.amount))return null;

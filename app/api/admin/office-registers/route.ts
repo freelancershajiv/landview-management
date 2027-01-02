@@ -1,4 +1,4 @@
-import {prepare,display,unpack,type Fields,type EntryEvent} from "@/lib/office-register";
+import {duplicateKey,prepare,display,unpack,type Fields,type EntryEvent} from "@/lib/office-register";
 import {deleteR2Object,storeRegisterEvidence,readSiteVisitMediaFromR2} from "@/lib/cloudflare-r2";
 import {d1,sessionToken} from "@/lib/d1-server";
 import {loadReceivableAuthority} from "@/lib/billing-receivable-authority";
@@ -24,13 +24,25 @@ function slip(project:Fields,row:Fields,book:boolean,event?:EntryEvent){
       ...(!hand&&book?[["Expected delivery",v.expected||"—"] as const]:[])],
     bodyHtml:body+'<p style="margin-top:12mm">'+(hand?'I acknowledge receipt of the items listed above.':book?'Please print the specified revision and quantity.':'LAND VIEW acknowledges receipt of the items listed above.')+'</p><div style="display:flex;justify-content:space-between;margin-top:32mm"><span style="border-top:1px solid">LAND VIEW signature</span><span style="border-top:1px solid">'+(hand?'Recipient':book?'Printer':'Depositor')+' signature</span></div>'}));
 }
-async function queueBook(code:string,book:string,actor:string){
+async function bookStatuses(actor:string):Promise<Map<string,string>|null>{
+  try{
+    const token=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
+    if(!token)return null;
+    const res=await fetch("https://landview-notifications.landview-management.workers.dev/admin",{
+      method:"POST",headers:{"Content-Type":"application/json",authorization:"Bearer "+token},
+      body:JSON.stringify({action:"bookStatuses",actor}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+    const j=await res.json();
+    if(!j.success||!Array.isArray(j.data.items))return null;
+    return new Map(j.data.items.map((r:Fields)=>[r.reference,r.status] as [string,string]));
+  }catch{return null;}
+}
+async function queueBook(code:string,book:string,actor:string,retry=false){
   try{
     const secret=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
     if(!secret)throw Error();
     const response=await fetch("https://landview-notifications.landview-management.workers.dev/admin",{
       method:"POST",headers:{"Content-Type":"application/json",authorization:"Bearer "+secret},
-      body:JSON.stringify({action:"bookReady",projectCode:code,book,actor,confirmed:true}),
+      body:JSON.stringify({action:"bookReady",projectCode:code,book,actor,retry,confirmed:true}),
       signal:AbortSignal.timeout(16000),cache:"no-store",redirect:"error"});
     const result=await response.json();
     return result.success?(result.data.queued?"WhatsApp queued.":"Already queued or sent."):result.error||"Check WhatsApp settings.";
@@ -87,6 +99,11 @@ async function handle(req:NextRequest){
       if(ref!=="original"&&(!event||!["add","reprint","Previous record","handover","correct"].includes(event.action)))return reply("Slip unavailable.",404);
       const project=(await selectRows("projects",{filters:{id:row.project_id},select:"project_code,client_name_snapshot,project_name",limit:1}))[0];
       if(!project)return reply("Project unavailable.",404);
+      if(event?.action==="correct"&&book&&event.values.status==="Delivered"){
+        const v=event.values;
+        const last=meta.history.slice(0,meta.history.indexOf(event)).filter(e=>e.action==="handover").at(-1);
+        event={...event,action:"handover",amount:last?.amount||Number(v.copies),recipient:v.delivered_to,staff:v.delivered_by,date:v.delivered_date};
+      }
       return slip(project,row,book,event);
     }
     const [projects,rows]=await Promise.all([
@@ -94,7 +111,11 @@ async function handle(req:NextRequest){
       selectRows(table,{select:"*",order:"updated_at:desc",limit:5001})
     ]);
     if(projects.length>5000||rows.length>5000)return reply("Register exceeds the display limit.",503);
-    return reply({projects,rows:rows.map(r=>display(r,book)),edit:role==="admin",actor:String(user.name||user.Name||key)});
+    const records=rows.map(r=>display(r,book));
+    const statuses=book&&records.some(r=>r.meta.noticeVersion===1&&r.meta.language)?await bookStatuses(key):null;
+    const mapped=records.map((r,i)=>({...r,wa:!book?"":r.meta.noticeVersion!==1?"Excluded":!r.meta.language?"Not ready":
+      statuses?statuses.get(rows[i].book_code)||"Not queued":"Unavailable"}));
+    return reply({projects,rows:mapped,edit:role==="admin",actor:String(user.name||user.Name||key)});
   }
   if(req.headers.get("origin")!=="https://app.landview.com.bd"||!key)return reply("Invalid origin or account.",403);
   const type=req.headers.get("content-type")||"";
@@ -109,7 +130,9 @@ async function handle(req:NextRequest){
   const prior=data.id?(await selectRows(table,{filters,limit:1}))[0]:undefined;
   if(data.id&&!prior)return conflict();
   if(prior&&book&&data.action==="notify"&&prior.delivery_status==="Ready for Delivery"){
-    return reply({message:await queueBook(data.code,prior.book_code,key)});
+    const meta=unpack(prior,true);
+    if(meta.noticeVersion!==1||meta.out!==0||!meta.language)return reply("Notifications are disabled for this entry.",409);
+    return reply({message:await queueBook(data.code,prior.book_code,key,true)});
   }
   if(book&&prior&&data.action==="handover"){
     const token=sessionToken(req);
@@ -118,9 +141,11 @@ async function handle(req:NextRequest){
     const authority=await loadReceivableAuthority({},snapshotReader(source));
     const balance=authority.projects.get(project.id);
     const review=authority.bills.some(b=>b.projectId===project.id&&b.settled&&b.allocated+0.01<b.effectiveAmount);
-    if(!authority.complete||!source.projects.some((p:Fields)=>p.id===project.id)||review||!balance||!Number.isFinite(balance.totalDue))
+    const empty=!balance&&[source.bills,source.invoices,source.payments,source.billing_adjustments,source.billing_writeoff_log,source.payment_invoice_allocations]
+      .every(rows=>Array.isArray(rows)&&!rows.some(r=>r.project_id===project.id));
+    if(!authority.complete||!source.projects.some((p:Fields)=>p.id===project.id)||review||(!empty&&(!balance||!Number.isFinite(balance.totalDue))))
       return reply("Billing clearance unavailable. Review the project in Invoice Center before handover.",409);
-    if(balance.totalDue>0.009)return reply("Delivery blocked. Outstanding balance BDT "+balance.totalDue.toFixed(2)+".",409);
+    if(balance&&balance.totalDue>0.009)return reply("Delivery blocked. Outstanding balance BDT "+balance.totalDue.toFixed(2)+".",409);
   }
   if(prior){
     let file:string|undefined;
@@ -134,7 +159,7 @@ async function handle(req:NextRequest){
     catch(e){if(file)await deleteR2Object(file);return reply(e instanceof Error?e.message:"Invalid entry.",400);}
     const updated=await updateRows(table,filters,values);
     if(!updated.length){if(file)await deleteR2Object(file);return conflict();}
-    const message=data.action==="ready"?await queueBook(data.code,prior.book_code,key):"";
+    const message=data.action==="ready"?(unpack(prior,true).noticeVersion===1?await queueBook(data.code,prior.book_code,key):"Existing entry. WhatsApp disabled."):"";
     return reply({message:"Record saved. "+message});
   }
   if(typeof data.token!=="string"||!/^\w{8}(-\w{4}){3}-\w{12}$/.test(data.token))return reply("Invalid entry reference.",400);
@@ -148,6 +173,16 @@ async function handle(req:NextRequest){
     batch=items.map((item,i)=>({...prepare({...data,...item,action:data.action},book,key),project_id:project.id,created_by_text:key,
       [book?"book_code":"register_code"]:reference+(book?"":"-"+(i+1))}));
   }catch(e){return reply(e instanceof Error?e.message:"Invalid entry.",400);}
+  if(data.action==="add"&&data.confirmDuplicate!=="yes"){
+    const existing=await selectRows(table,{filters:{project_id:project.id},limit:5001});
+    if(existing.length>5000)return reply("Too many records for duplicate check.",409);
+    const seen=new Set(existing.map(r=>duplicateKey({...r,...unpack(r,book).details},book)));
+    for(const item of items){
+      const k=duplicateKey({...data,...item},book);
+      if(seen.has(k))return reply("Possible duplicate. Check existing entries, then confirm only if this is a separate item.",409);
+      seen.add(k);
+    }
+  }
   await insertRows(table,batch);
   return reply({message:"Saved "+batch.length+" record(s) · "+reference});
 }
