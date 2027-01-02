@@ -119,6 +119,9 @@ jobs:
       - name: WhatsApp ERP read-only and theme regression gate
         run: node --test tests/whatsapp-dashboard.test.cjs tests/staff-session-release.test.cjs tests/erp-phase07-visual.test.cjs tests/erp-phase08-performance.test.cjs tests/erp-phase09-final.test.cjs
 
+      - name: WhatsApp hosting backoff regression
+        run: node --experimental-strip-types --test tests/whatsapp-host-backoff.test.cjs
+
       - name: WhatsApp service syntax
         run: node --check whatsapp-service/server.mjs
 

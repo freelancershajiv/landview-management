@@ -780,6 +780,12 @@ app.get('/', (_req, res) => {
   res.set('cache-control', 'no-store')
   return res.json({ ok: true, service: 'land-view-whatsapp', sendingPaused: sendingPaused() })
 })
+// Render readiness is independent of WhatsApp pairing and external services.
+app.get('/healthz', (_req, res) => {
+  res.set('cache-control', 'no-store')
+  const ready = !shuttingDown && !!legacyProcess && legacyProcess.exitCode === null
+  return res.status(ready ? 200 : 503).json({ ok: ready, service: 'land-view-whatsapp' })
+})
 const employeeJson = express.json({ limit: '64kb' })
 
 app.post('/ops/device', employeeJson, async (req,res)=>{
