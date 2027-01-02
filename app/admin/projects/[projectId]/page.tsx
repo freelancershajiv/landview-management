@@ -118,7 +118,7 @@ function Dashboard({code}:{code:string}){
     {state}
     {p&&rights&&<>
       <header><div><small>{p.project_code}</small><h1>{p.project_name||p.client_name_snapshot||code}</h1><p>{p.client_name_snapshot} · {p.location}</p></div>
-        <div className="pr-tools"><Stage value={p.lifecycle_phase}/>{rights.billing&&<Link className="pr-main" data-lv-button="primary" href={billingPath(code,"invoice-center")}>Generate invoice</Link>}</div>
+        <div className="pr-tools"><Stage value={p.lifecycle_phase}/>{rights.documents&&<><Link href={"/admin/office-registers?file="+code}>Client documents</Link><Link href={"/admin/office-registers?kind=books&file="+code}>Book register</Link></>}{rights.billing&&<Link className="pr-main" data-lv-button="primary" href={billingPath(code,"invoice-center")}>Generate invoice</Link>}</div>
       </header>
       <nav className="pr-switch" aria-label="Project tabs">{tabs.map(([k,name])=><Link key={k} href={"?tab="+k} prefetch={false} scroll={false} data-lv-button={tab===k?"primary":"secondary"} aria-current={tab===k?"page":undefined} onClick={e=>{if(busy)e.preventDefault();else{setNotice("");setError("");}}}>{name}</Link>)}</nav>
       {error&&<p role="alert" className="pr-alert">{error} <button onClick={()=>{setError("");refresh();}}>Refresh</button></p>}

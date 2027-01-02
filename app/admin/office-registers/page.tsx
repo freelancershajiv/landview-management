@@ -1,114 +1,188 @@
 "use client";
-import {useState} from "react";
+import {Suspense,useState} from "react";
+import {useSearchParams} from "next/navigation";
+import Link from "next/link";
 import {request,useResource} from "../projects/register-ui";
-import {bookStages,documentStages,stage,type Fields} from "@/lib/office-register";
+import {todayBD,stage,label,filtersFor,type Fields,type OfficeRow} from "@/lib/office-register";
 import "./office.css";
 
-type Data={projects:Fields[];rows:Fields[];edit:boolean};
-export default function Registers(){
-  const [book,toggle]=useState(false);
+type Data={projects:Fields[];rows:OfficeRow[];edit:boolean;actor:string};
+type Selection={row?:OfficeRow;action:string;token:string};
+const titles:Fields={add:"New entry",ready:"Mark ready",handover:"Handover",correct:"Correct record",attach:"Upload evidence",view:"Record details",reprint:"Reprint",notify:"Retry notification"};
+const types=["Land Deed","Khatian","Mutation","DCR","Land Tax Receipt","Mouza Map","NID","Power of Attorney","Previous Approved Plan","Other"];
+const bookTypes=["Architectural Design","Structural Design","Electrical Design","Plumbing Design","Fire Safety","Combined Design Book","Other"];
+const docs=["Originals held","Copies held","Digital held","Pending return","Partially returned","Returned","Overdue"];
+const books=["In Printing","Ready for Delivery","Partially delivered","Delivered","Overdue"];
+const reference=(r:OfficeRow)=>r.book_code||r.register_code;
+const left=(r:OfficeRow)=>Number(r.copies||r.quantity)-r.meta.out;
+const time=(d:string)=>new Date(d).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"});
+function download(rows:OfficeRow[],projects:Map<string,Fields>,book:boolean){
+  const columns=book?["revision","sent_to_print_date","printer_name","paper","binding","sheets","cost","engineer","expected","collected","ready_date","delivered_date","delivered_to","delivered_by","source"]:["document_type","number","issued","document_form","submitted","contact","received_date","received_by","cabinet","rack","folder","return_due","returned_date","returned_to"];
+  const table=[["File ID","Client","Reference","Item","Status","Total","Released","Remaining",...columns,"Notes","Updated","Movement history"],
+    ...rows.map(r=>{
+      const p=projects.get(r.project_id);
+      return [p?.project_code,p?.client_name_snapshot,reference(r),r.book_type||r.document_name,label(r,book),r.copies||r.quantity,r.meta.out,left(r),...columns.map(k=>r[k]),r.notes,r.updated_at,
+        r.meta.history.map(e=>[e.at,e.actor,e.action,e.amount,e.recipient,e.staff,e.reason].join(" · ")).join("\n")];
+    })];
+  const csv=table.map(row=>row.map(v=>'"'+String(v??"").replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));
+  link.download=(book?"Books-":"Documents-")+todayBD()+".csv";link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+export default function Registers(){return <Suspense fallback={<p>Opening registers…</p>}><Workspace/></Suspense>;}
+function Workspace(){
+  const params=useSearchParams(),file=params.get("file")||"";
+  const [book,toggle]=useState(params.get("kind")==="books");
   return <section className="lv-office">
-    <small>PROJECTS / OFFICE RECORDS</small>
-    <h1>Registers</h1>
-    <div className="or-tools">{["Client Documents","Design Books"].map((name,i)=>
+    <small>LAND VIEW / PROJECTS</small>
+    <h1>{book?"Design Book Register":"Client Document Register"}</h1>
+    <div className="or-tools">{["Client documents","Design books"].map((name,i)=>
       <button key={name} aria-pressed={book===!!i} onClick={()=>toggle(!!i)}>{name}</button>)}</div>
-    <Register key={String(book)} book={book}/>
+    <Register key={String(book)+file} book={book} file={file}/>
   </section>;
 }
-function Register({book}:{book:boolean}){
+function Register({book,file}:{book:boolean;file:string}){
   const url="/api/admin/office-registers?kind="+(book?"books":"documents");
   const {state,data,refresh}=useResource<Data>(url);
-  const [query,search]=useState(""),[filter,choose]=useState("");
-  const [entry,open]=useState<Fields|null>(null);
+  const [query,search]=useState(""),[scope,scopeTo]=useState(file),[filter,choose]=useState("");
+  const [entry,open]=useState<Selection|null>(null);
   const [message,notify]=useState("");
   if(!data)return state;
   const projects=new Map(data.projects.map(p=>[p.id,p]));
-  const rows=data.rows.filter(r=>[...Object.values(r),...Object.values(projects.get(r.project_id)||{})]
-    .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const visible=rows.filter(r=>!filter||stage(r,book)===filter);
-  if(entry)return <Editor {...{entry,book,url,data}} close={saved=>{
-    open(null);
-    if(saved){notify("Record saved.");search("");choose("");refresh();}
+  const rows=data.rows.filter(r=>{
+    const p=projects.get(r.project_id);
+    return (!scope||scope===p?.project_code)&&[...Object.values(r),p?.project_code,p?.project_name,p?.client_name_snapshot].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+  });
+  const visible=rows.filter(r=>!filter||filtersFor(r,book).includes(filter));
+  const start=(action:string,row?:OfficeRow)=>open({action,row,token:crypto.randomUUID()});
+  if(entry)return <Editor key={entry.token} {...{entry,book,url,data,start,scope}} close={result=>{
+    open(null);notify(result);
+    if(result){search("");choose("");refresh();}
   }}/>;
   return <>
     <div className="or-tools">
       <input type="search" aria-label="Search register" placeholder="File ID, client, reference or item" value={query} onChange={e=>search(e.target.value)}/>
+      {scope&&<button onClick={()=>scopeTo("")}>{scope} ×</button>}
       <button onClick={refresh}>Refresh</button>
-      {data.edit&&<button className="or-primary" onClick={()=>{notify("");open({token:crypto.randomUUID()});}}>
-        + {book?"Add design book":"Receive document"}</button>}
+      {data.edit&&<button className="or-primary" onClick={()=>start("add")}>+ {book?"Add design book":"Receive documents"}</button>}
     </div>
-    <div className="or-tools">{["",...(book?bookStages:documentStages)].map(s=>
-      <button key={s} aria-pressed={filter===s} onClick={()=>choose(s)}>{s||"All"} · {s?rows.filter(r=>stage(r,book)===s).length:rows.length}</button>)}</div>
+    <div className="or-counts">{["",...(book?books:docs)].map(s=>
+      <button key={s} aria-pressed={filter===s} onClick={()=>choose(s)}><b>{s?rows.filter(r=>filtersFor(r,book).includes(s)).length:rows.length}</b>{s||"All records"}</button>)}</div>
+    <div className="or-tools"><strong>{visible.length} records · {visible.reduce((n,r)=>n+left(r),0)} {book?"sets pending":"items held"}</strong>
+      <button onClick={()=>download(visible,projects,book)}>Excel CSV</button><button onClick={()=>window.print()}>Print / PDF</button>
+    </div>
     <div role="status">{message}</div>
     {!visible.length&&<p>No matching records.</p>}
     {visible.map(r=>{
-      const project=projects.get(r.project_id);
+      const p=projects.get(r.project_id),pending=left(r),printing=book&&stage(r,true)==="In Printing";
       return <article key={r.id}>
-        <div><strong>{project?.project_code||"Unlinked"}</strong><br/>{project?.client_name_snapshot||project?.project_name}</div>
-        <div><strong>{book?r.book_type:r.document_name}</strong> × {book?r.copies:r.quantity}
-          <br/>{book?r.revision:r.document_form} · {r.book_code||r.register_code}</div>
-        <div><strong>{stage(r,book)}</strong><br/>{book?r.delivered_date||r.ready_date||r.sent_to_print_date:r.returned_date||r.received_date}</div>
-        <button onClick={()=>{notify("");open(r);}}>{data.edit?"View / Edit":"View"}</button>
+        <div><Link href={"/admin/projects/"+p?.project_code}>{p?.project_code}</Link><br/>{p?.client_name_snapshot||p?.project_name}</div>
+        <div><strong>{book?r.book_type:r.document_name}</strong> · {book?r.revision:r.document_form}<br/>{reference(r)}<br/>{pending} of {r.copies||r.quantity} remaining</div>
+        <div><strong>{label(r,book)}</strong><br/>{filtersFor(r,book).includes("Overdue")&&<b className="or-late">Overdue · </b>}
+          {pending?(book?r.expected||r.ready_date||r.sent_to_print_date:r.return_due||r.received_date):r.delivered_date||r.returned_date}</div>
+        <div className="or-actions"><button onClick={()=>start("view",r)}>Details</button>
+          {data.edit&&pending>0&&<button className="or-primary" onClick={()=>start(printing?"ready":"handover",r)}>{printing?"Mark ready":book?"Deliver":"Return"}</button>}
+          {book&&data.edit&&<button onClick={()=>start("reprint",r)}>Reprint</button>}</div>
       </article>;
     })}
   </>;
 }
-function Editor({book,entry,data,url,close}:{book:boolean;entry:Fields;data:Data;url:string;close:(saved:boolean)=>void}){
-  const stages=book?bookStages:documentStages;
-  const initial=entry.id?stage(entry,book):stages[0];
-  const [status,setStatus]=useState(initial);
-  const [code,setCode]=useState(data.projects.find(p=>p.id===entry.project_id)?.project_code||"");
-  const [busy,setBusy]=useState(false),[error,setError]=useState("");
-  const today=new Date(Date.now()+21600000).toISOString().slice(0,10);
-  const input=(key:string,label:string,type="text",required=true,fallback="")=>
-    <label>{label}{required?" *":""}<input name={key} type={type} required={required} maxLength={200}
-      min={type==="number"?1:undefined} max={type==="date"?today:type==="number"?9999:undefined}
-      defaultValue={entry[key]||(type==="date"&&!entry.id?today:fallback)}/></label>;
+
+function Editor({book,entry,data,url,close,start,scope}:{book:boolean;entry:Selection;data:Data;url:string;close:(message:string)=>void;start:(action:string,row:OfficeRow)=>void;scope:string}){
+  const {row:r,action,token}=entry;
+  const add=action==="add",copy=action==="reprint",details=action==="view",edit=action==="correct";
+  const [code,setCode]=useState(data.projects.find(p=>p.id===r?.project_id)?.project_code||scope);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[count,setCount]=useState(1);
   const project=data.projects.find(p=>p.project_code===code);
-  return <form onSubmit={async e=>{
-    e.preventDefault();
-    if(busy||!data.edit)return;
-    const body={...Object.fromEntries(new FormData(e.currentTarget)),code,status,id:entry.id,updated_at:entry.updated_at,token:entry.token};
+  const today=todayBD();
+  const input=(key:string,name:string,type="text",required=false,fallback="",max?:string|number)=>
+    <label>{name}{required?" *":""}<input name={key} type={type} required={required} maxLength={160} list={key==="book_type"?"or-books":key.startsWith("document_type")?"or-types":undefined}
+      min={type==="number"?(key==="cost"?0:1):undefined} step={key==="cost"?".01":undefined} max={max}
+      defaultValue={copy&&["expected","sent_to_print_date","cost"].includes(key)?fallback:r?.[key]??fallback}/></label>;
+  const api=url+"&id="+encodeURIComponent(r?.id||"");
+  const back=()=>r&&!details?start("view",r):close("");
+  async function save(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();if(busy||!data.edit||details)return;
+    const form=new FormData(e.currentTarget);
+    const body={...Object.fromEntries(form),action,token,code,id:copy?undefined:r?.id,updated_at:r?.updated_at,source:r?.book_code,
+      items:!book&&add?Array.from({length:count},(_,i)=>Object.fromEntries(["document_name","document_type","document_form","number","issued","quantity"].map(k=>[k,form.get(k+i)]))):undefined};
     setBusy(true);setError("");
-    try{await request(url,body);close(true);}
-    catch(err){setError(err instanceof Error?err.message:"Save failed.");setBusy(false);}
-  }}>
-    <h2>{entry.book_code||entry.register_code||(book?"New design book":"Receive document")}</h2>
-    <fieldset disabled={busy||!data.edit}>
-      <label>File ID *<input required list="or-projects" value={code} readOnly={!!entry.id} placeholder="LV-…" onChange={e=>setCode(e.target.value.toUpperCase())}/>
-        <datalist id="or-projects">{data.projects.map(p=><option key={p.id} value={p.project_code}>{p.client_name_snapshot}</option>)}</datalist>
-        {project?.client_name_snapshot} {project?.project_name}</label>
-      <label>Status *<select value={status} onChange={e=>setStatus(e.target.value)}>
-        {stages.map((s,i)=><option disabled={i<stages.indexOf(initial)} key={s}>{s}</option>)}</select></label>
-      {book?<>
-        {input("book_type","Book type or title")}
-        {input("revision","Revision","text",false)}
-        {input("copies","Copies","number",true,"1")}
-        {input("printer_name","Printing press","text",false)}
-        {input("sent_to_print_date","Sent for printing","date",!entry.id||!!entry.sent_to_print_date)}
-        {status!==stages[0]&&input("ready_date","Ready for delivery on","date")}
-        {status==="Delivered"&&<>
-          {input("delivered_date","Delivery date","date")}
-          {input("delivered_to","Delivered to")}
-          {input("delivered_by","Delivered by")}
+    try{
+      if(action==="attach"){
+        for(const [k,v] of Object.entries(body))if(typeof v==="string")form.set(k,v);
+        const response=await fetch(url,{method:"POST",body:form,credentials:"same-origin"});
+        const result=await response.json();
+        if(!response.ok||!result.success)throw Error(result.error||"Upload failed.");
+        close(result.data.message);
+      }else close((await request(url,body)).message);
+    }catch(err){setError(err instanceof Error?err.message:"Save failed.");setBusy(false);}
+  }
+  return <form onSubmit={save}>
+    <div className="or-tools"><button type="button" disabled={busy} onClick={back}>← Back</button><h2>{titles[action]} {r&&" · "+reference(r)}</h2></div>
+    {r&&<p><strong>{code} · {project?.client_name_snapshot}</strong> · {r.book_type||r.document_name} · {label(r,book)} · {left(r)} remaining</p>}
+    {details&&r?<div className="or-detail">
+      <div className="or-tools">
+        <a href={api+"&print=original"} target="_blank" rel="noreferrer">{book?"Printing order":"Receiving receipt"}</a>
+        {!left(r)&&!r.meta.history.some(e=>e.action==="handover")&&<a href={api+"&print=legacy"} target="_blank" rel="noreferrer">{book?"Delivery challan":"Return receipt"}</a>}
+        {data.edit&&<><button type="button" onClick={()=>start("correct",r)}>Correct record</button>
+          <button type="button" onClick={()=>start("attach",r)}>Upload scan / proof</button>
+          {book&&r.delivery_status==="Ready for Delivery"&&<button type="button" onClick={()=>start("notify",r)}>Retry notification</button>}</>}
+      </div>
+      <dl>{Object.entries(r).filter(([k,v])=>!["meta","remarks","id","project_id"].includes(k)&&v!=null&&v!=="").map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{String(v)}</dd></div>)}</dl>
+      <h2>Activity · Bangladesh time</h2>
+      <p>Created by {r.created_by_text||"Unknown"} · {time(r.created_at)}</p>
+      {[...r.meta.history].reverse().map(e=><details key={e.id}>
+        <summary>{time(e.at)} · {e.actor} · {titles[e.action]||e.action} {e.amount?e.amount+" to "+e.recipient:""}</summary>
+        {e.reason&&<p>{e.reason}</p>}
+        {e.file&&<a href={api+"&file="+e.id}>Download evidence</a>}
+        {["handover","correct"].includes(e.action)&&<a href={api+"&print="+e.id} target="_blank" rel="noreferrer">{e.action==="correct"?"Corrected slip":book?"Delivery challan":"Return receipt"} · Print / PDF</a>}
+        <p>{e.date} · {e.staff} {e.recipient}</p>
+        <dl>{Object.entries(e.values).filter(([k,v])=>v&&!["id","project_id"].includes(k)).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{String(v)}</dd></div>)}</dl>
+      </details>)}
+    </div>:<>
+      <datalist id="or-types">{types.map(t=><option key={t}>{t}</option>)}</datalist>
+      <datalist id="or-books">{bookTypes.map(t=><option key={t}>{t}</option>)}</datalist>
+      <fieldset disabled={busy}>
+        {add&&<label>File ID *<input required list="or-projects" value={code} placeholder="LV-…" onChange={e=>setCode(e.target.value.toUpperCase())}/>
+          <datalist id="or-projects">{data.projects.map(p=><option key={p.id} value={p.project_code}>{p.client_name_snapshot}</option>)}</datalist>{project?.client_name_snapshot} {project?.project_name}</label>}
+        {(add||copy||edit)&&(book?<>
+          {input("book_type","Book type or title","text",true)}
+          {input("revision","Revision")}{input("copies","Sets","number",true,"1",9999)}
+          {input("paper","Paper size","text",false,"A3")}{input("sheets","Sheets per set","number")}
+          {input("binding","Binding")}{input("printer_name","Printing press")}
+          {input("cost","Printing cost (BDT)","number")}{input("engineer","Responsible engineer")}
+          {input("sent_to_print_date","Sent for printing","date",!edit||!!r?.sent_to_print_date,edit?"":today,today)}
+          {input("expected","Expected delivery","date")}
+        </>:<>
+          {input("received_date","Received on","date",true,today,today)}{input("received_by","Received by","text",true,data.actor)}
+          {input("submitted","Submitted by")}{input("contact","Contact number","tel")}{input("return_due","Expected return","date")}
+          {input("cabinet","Cabinet")}{input("rack","Rack")}{input("folder","File / folder")}
+          {Array.from({length:count},(_,i)=>{
+            const k=edit?"":String(i);
+            return <fieldset key={i}><legend>Document {i+1}</legend>
+              {input("document_type"+k,"Type or custom category")}{input("document_name"+k,"Document name","text",true)}
+              {input("number"+k,"Document number")}{input("issued"+k,"Issue date","date",false,"",today)}
+              <label>Form *<select name={"document_form"+k} defaultValue={r?.document_form||"Copy"}>{["Original","Copy","Certified Copy","Digital"].map(s=><option key={s}>{s}</option>)}</select></label>
+              {input("quantity"+k,"Quantity","number",true,"1",9999)}
+            </fieldset>;
+          })}
+          {add&&<div className="or-actions"><button type="button" disabled={count>=20} onClick={()=>setCount(count+1)}>+ Add document</button>
+            {count>1&&<button type="button" onClick={()=>setCount(count-1)}>Remove last</button>}</div>}
+        </>)}
+        {(action==="ready"||action==="handover")&&<>
+          {input("date",action==="ready"?"Collected / ready on":"Handover date","date",true,today,today)}
+          {input("staff",action==="ready"?"Collected by":"Released by","text",true,data.actor)}
+          {action==="handover"&&r&&<>{input("amount",book?"Sets to deliver":"Quantity to return","number",true,String(left(r)),left(r))}{input("recipient",book?"Delivered to":"Returned to","text",true)}</>}
+          {action==="handover"&&book&&<p>Billing clearance is checked on save. <Link href={"/admin/billing/invoice-center?fileId="+code}>Review billing</Link></p>}
         </>}
-      </>:<>
-        {input("document_name","Document name or number")}
-        {input("document_type","Document type","text",false)}
-        <label>Form *<select name="document_form" defaultValue={entry.document_form||"Copy"}>
-          {["Original","Copy","Certified Copy","Digital"].map(s=><option key={s}>{s}</option>)}</select></label>
-        {input("quantity","Quantity","number",true,"1")}
-        {input("received_date","Received on","date")}
-        {input("received_by","Received by")}
-        {status==="Returned"&&<>
-          {input("returned_date","Returned on","date")}
-          {input("returned_to","Returned to")}
-        </>}
-      </>}
-      <label>Remarks<textarea name="remarks" maxLength={1200} rows={3} placeholder={book?"Paper size, binding or delivery notes":"Submitted by, storage location or notes"} defaultValue={entry.remarks||""}/></label>
-    </fieldset>
-    {error&&<p role="alert">{error}</p>}
-    <div className="or-tools"><button type="button" disabled={busy} onClick={()=>close(false)}>Back to list</button>
-      {data.edit&&<button className="or-primary" disabled={busy||!project}>{busy?"Saving…":"Save record"}</button>}</div>
+        {action==="attach"&&<label>PDF, JPG or PNG · 3.5 MB maximum<input type="file" name="file" required accept="application/pdf,image/jpeg,image/png"/></label>}
+        {(edit||copy||action==="attach")&&input("reason",action==="attach"?"Evidence description":"Reason","text",true)}
+        {(action==="ready"||action==="notify")&&<p>Saving requests one WhatsApp update using this project’s billing notification settings. Existing requests are deduplicated.</p>}
+        {(add||edit||copy)&&<label>Remarks<textarea name="notes" rows={3} maxLength={1200} defaultValue={r?.notes||""}/></label>}
+      </fieldset>
+      {error&&<p role="alert">{error}</p>}
+      <div className="or-tools"><button className="or-primary" disabled={busy||!project}>{busy?"Saving…":add?"Save entry":titles[action]}</button></div>
+    </>}
   </form>;
 }

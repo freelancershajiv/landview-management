@@ -42,3 +42,99 @@ export function changes(data:Fields,book:boolean,prior?:Fields) {
     delivery_status:index?status:"Pending",delivered_date:index===2?date("delivered_date",ready!):null,
     delivered_to:index===2?field("delivered_to"):null,delivered_by:index===2?field("delivered_by"):null,remarks};
 }
+
+export const todayBD=()=>new Date(Date.now()+21600000).toISOString().slice(0,10);
+export type EntryEvent={id:string;at:string;actor:string;action:string;values:Fields;amount:number;recipient:string;staff:string;date:string;reason:string;file?:string};
+export type RecordData={details:Fields;history:EntryEvent[];out:number};
+export type OfficeRow=Fields & {meta:RecordData};
+const marker="LV-REGISTER-V2\n";
+// Persist metadata and movement history in the same version-checked D1 write.
+export function unpack(row:Fields,book:boolean):RecordData{
+  if(row.remarks?.startsWith(marker))return JSON.parse(row.remarks.slice(marker.length));
+  const done=stage(row,book)===(book?"Delivered":"Returned");
+  return {details:{notes:row.remarks||""},history:[],out:done?Number(row.copies||row.quantity):0};
+}
+export function display(row:Fields,book:boolean){
+  const meta=unpack(row,book);
+  return {...row,remarks:meta.details.notes,...meta.details,meta};
+}
+export function label(row:OfficeRow,book:boolean){
+  return row.meta.out>0 && row.meta.out<Number(row.copies||row.quantity)
+    ?(book?"Partially delivered":"Partially returned"):stage(row,book);
+}
+export function filtersFor(row:OfficeRow,book:boolean){
+  const tags=[label(row,book)];
+  const open=Number(row.copies||row.quantity)>row.meta.out;
+  if(book&&open&&row.expected&&row.expected<todayBD())tags.push("Overdue");
+  if(!book&&open){
+    tags.push(row.document_form==="Original"?"Originals held":row.document_form==="Digital"?"Digital held":"Copies held");
+    if(row.return_due)tags.push("Pending return");
+    if(row.return_due&&row.return_due<todayBD())tags.push("Overdue");
+  }
+  return tags;
+}
+export function prepare(input:Fields,book:boolean,actor:string,old?:Fields,file?:string){
+  const action=input.action;
+  const now=new Date().toISOString(),today=todayBD();
+  const meta:RecordData=old?unpack(old,book):{details:{},history:[],out:0};
+  const start=book?bookStages[0]:documentStages[0];
+  const current=old?stage(old,book):start;
+  const initial:Fields=old?{...old,...meta.details,remarks:meta.details.notes||""}:{};
+  if(!old?!(action==="add"||book&&action==="reprint"):!["ready","handover","correct","attach"].includes(action))throw Error("Unknown register action.");
+  function value(k:string,required=false,max=160){
+    const v=typeof input[k]==="string"?input[k].trim():"";
+    if((required&&!v)||v.length>max)throw Error("Check "+k.replaceAll("_"," "));
+    return v;
+  }
+  function date(d:string,min="",max="9999-12-31"){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||d<min||d>max)throw Error("Check dates and their order.");
+    return d;
+  }
+  let status=current,amount=0,recipient="",staff="",when=today;
+  let fields:Fields={...initial};
+  const reason=value("reason",action==="correct"||action==="reprint");
+  if(!old||action==="correct"){
+    const keys=book?["book_type","revision","copies","printer_name","sent_to_print_date"]:["document_name","document_type","document_form","quantity","received_date","received_by"];
+    for(const k of keys)fields[k]=value(k);
+    const extras=book?["paper","sheets","cost","expected","engineer","binding"]:["number","issued","submitted","contact","cabinet","rack","folder","return_due"];
+    for(const k of extras)meta.details[k]=value(k);
+    const m=meta.details;
+    if(m.expected)date(m.expected,fields.sent_to_print_date);
+    if(m.issued)date(m.issued,"",fields.received_date);
+    if(m.return_due)date(m.return_due,fields.received_date);
+    if(m.cost&&!/^\d{1,9}(\.\d{1,2})?$/.test(m.cost)||m.sheets&&!/^[1-9]\d{0,4}$/.test(m.sheets))throw Error("Check printing cost and sheet count.");
+    if(action==="reprint")m.source=value("source",true);
+    m.notes=value("notes",false,1200);
+    if(old&&meta.out&&Number(fields.copies||fields.quantity)!==Number(old.copies||old.quantity))throw Error("Quantity is locked after handover.");
+    if(old&&meta.out&&(!book&&fields.received_date!==old.received_date||book&&fields.sent_to_print_date!==old.sent_to_print_date))throw Error("Original date is locked after handover.");
+    when=fields.sent_to_print_date||fields.received_date||today;
+  }else if(action==="ready"){
+    if(!book||current!==start)throw Error("Only books in printing can be marked ready.");
+    fields.ready_date=when=date(value("date",true),fields.sent_to_print_date||"",today);
+    meta.details.collected=value("staff",true);
+    status=bookStages[1];
+  }else if(action==="handover"){
+    if(current!==(book?bookStages[1]:start))throw Error("This item cannot be handed over.");
+    const total=Number(fields.copies||fields.quantity);
+    amount=Number(value("amount",true));
+    if(!Number.isSafeInteger(amount)||amount<1||amount>total-meta.out)throw Error("Check the remaining quantity.");
+    const last=meta.history.filter(e=>e.action==="handover").at(-1);
+    when=date(value("date",true),last?.date||fields.ready_date||fields.received_date,today);
+    recipient=value("recipient",true);staff=value("staff",true);
+    meta.out+=amount;
+    if(meta.out===total){
+      status=book?"Delivered":"Returned";
+      if(book)Object.assign(fields,{delivered_date:when,delivered_to:recipient,delivered_by:staff});
+      else Object.assign(fields,{returned_date:when,returned_to:recipient});
+    }
+  }else if(!file)throw Error("Select evidence to upload.");
+  const values:Record<string,unknown>=action==="attach"?{}:changes({...fields,status,remarks:meta.details.notes||"",copies:String(fields.copies||""),quantity:String(fields.quantity||"")},book,old);
+  if(action==="ready")Object.assign(values,{printing_status:"Collected from Printer",collected_from_printer_date:when});
+  const event={id:crypto.randomUUID(),at:now,actor,amount,recipient,staff,date:when,reason};
+  if(old&&!meta.history.length)meta.history.push({...event,id:crypto.randomUUID(),action:"Previous record",actor:old.created_by_text||"Unknown",values:initial,at:old.updated_at,amount:0,recipient:"",staff:"",reason:"",date:old.received_date||old.sent_to_print_date||""});
+  delete fields.remarks;
+  meta.history.push({...event,action,file,values:{...fields,...meta.details,status}});
+  values.remarks=marker+JSON.stringify(meta);
+  if(String(values.remarks).length>380000)throw Error("Record history needs archiving. No changes saved.");
+  return values;
+}

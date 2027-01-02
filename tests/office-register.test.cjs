@@ -46,3 +46,75 @@ test("Register routes limited to management host and GET/POST",async()=>{
   }
   assert.equal(managementRoute(url,"DELETE",true),"");
 });
+
+const {prepare,display,filtersFor}=rules;
+const save=(body,book=true,row)=>({...row,...prepare(body,book,"EMP-0002",row)});
+const movement={action:"handover",date:"2025-05-01",staff:"Staff",recipient:"Owner",amount:"1"};
+test("A book order supports checked partial handovers and reprints",()=>{
+ const order=save({...print,action:"add",expected:"2025-04-20",cost:"800.00"});
+ assert.throws(()=>save(movement,true,order));
+ const ready=save({action:"ready",date:"2025-04-05",staff:"Staff"},true,order);
+ const partial=save(movement,true,ready);
+ assert.deepEqual(filtersFor(display(partial,true),true),["Partially delivered","Overdue"]);
+ assert.throws(()=>save({...movement,amount:"2"},true,partial));
+ assert.throws(()=>save({...movement,date:"2025-04-30"},true,partial));
+ const final=save(movement,true,partial);
+ assert.equal(final.delivery_status,"Delivered");
+ assert.equal(display(final,true).meta.history.length,4);
+ assert.throws(()=>save(movement,true,final));
+ const reprint=save({...print,action:"reprint",source:"DB-0001",reason:"Replacement"});
+ assert.equal(display(reprint,true).source,"DB-0001");
+ assert.equal(display(reprint,true).meta.out,0);
+});
+test("Document custody, immutable snapshots, corrections and evidence",()=>{
+ const data={action:"add",document_name:"Deed",received_by:"Staff",document_form:"Original",received_date:"2025-01-01",quantity:"2",return_due:"2025-01-20",cabinet:"A"};
+ const first=save(data,false);
+ const second=save(movement,false,first);
+ assert.deepEqual(filtersFor(display(second,false),false),["Partially returned","Originals held","Pending return","Overdue"]);
+ assert.throws(()=>save({...data,action:"correct",reason:"count",quantity:"1"},false,second));
+ const third=save({...data,action:"correct",reason:"Location",cabinet:"B"},false,second);
+ assert.equal(display(third,false).meta.history[0].values.cabinet,"A");
+ assert.equal(display(third,false).cabinet,"B");
+ const last=save(movement,false,third);
+ assert.equal(last.return_status,"Returned");
+ assert.throws(()=>save(movement,false,last));
+ const file=prepare({action:"attach"},false,"Admin",last,"office-registers/test/test.pdf");
+ assert.equal(display(file,false).meta.history.at(-1).file,"office-registers/test/test.pdf");
+});
+test("Legacy book handover preserves the previous record",()=>{
+ const old={...changes(ready,true),sent_to_print_date:null,remarks:"Archive",copies:2};
+ const updated=save(movement,true,old);
+ const record=display(updated,true);
+ assert.equal(record.meta.history[0].values.remarks,"Archive");
+ assert.equal(record.meta.out,1);
+ assert.equal(record.sent_to_print_date,null);
+});
+test("Book-ready WhatsApp checks recipient, group switch and current status",async()=>{
+ const code=require("node:fs").readFileSync("cloudflare/production/notify.mjs","utf8").replace(/^import .*$/gm,"").replaceAll("export default","const worker =").replaceAll("export ","");
+ const {submit,build}=new Function(code+"\nreturn {submit,build}")();
+ const p={id:"p",project_code:"LV-001",whatsapp_updates_enabled:1,whatsapp_number_status:"active",whatsapp_number_checked_at:"2025-01-10",phone_number_snapshot:"01700000000",whatsapp_checked_phone:"01700000000"};
+ let group=null,status="Ready for Delivery",stored;
+ const db={prepare:sql=>({bind:(...args)=>({first:async()=>{
+   if(sql.includes("INSERT INTO wa_outbox")){stored=args;return {id:"job"};}
+   if(sql.includes("SELECT g.*"))return group;
+   if(sql.includes("FROM projects"))return p;
+   if(sql.includes("FROM employees"))return {phone_number:"01800000000"};
+   if(sql.includes("design_book_register"))return {delivery_status:status};
+   return {enabled:1};
+ }})})};
+ const input={action:"bookReady",confirmed:true,actor:"admin",book:"DB-0001",projectCode:p.project_code};
+ assert.equal((await submit(db,input)).queued,true);
+ const job=()=>({kind:stored[1],project:stored[2],reference:stored[3],recipient:stored[4],payload:stored[7],created:Date.now()/1000});
+ const direct=await build(db,job());
+ assert.equal(direct.to,"8801700000000");assert.equal(direct.sender,"EMP-0002");assert.match(direct.message,/Design book ready/);
+ p.whatsapp_updates_enabled=0;
+ assert.equal(await build(db,job()),null);
+ assert.ok((await submit(db,input)).error);
+ group={project:"p",jid:"123@g.us",target:"jid:123@g.us",billing:0};
+ assert.ok((await submit(db,input)).error);
+ group.billing=1;
+ assert.equal((await submit(db,input)).queued,true);
+ assert.equal((await build(db,job())).groupTarget,group.target);
+ status="Delivered";
+ assert.equal(await build(db,job()),null);
+});

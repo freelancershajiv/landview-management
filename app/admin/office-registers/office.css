@@ -12,3 +12,20 @@
 .lv-office fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:16px;min-width:0}
 .lv-office label{display:flex;flex-direction:column;gap:6px;min-width:0}
 .lv-office label:last-child{grid-column:1/-1}
+.lv-office .or-counts,.lv-office dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;margin:18px 0}
+.lv-office .or-counts button{text-align:left;font-size:.85rem}
+.lv-office .or-counts b{display:block;font-size:1.6rem}
+.lv-office .or-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lv-office fieldset fieldset,.lv-office fieldset p{grid-column:1/-1}
+.lv-office h2{font-size:1.15rem;font-weight:700}
+.lv-office :is(a,summary){text-decoration:underline;cursor:pointer;font-weight:600}
+.lv-office dl div,.lv-office details{padding:12px;border:1px solid var(--lv-border-default);border-radius:10px;overflow-wrap:anywhere}
+.lv-office dt{text-transform:capitalize;font-size:.8rem;opacity:.8}
+.lv-office details{margin-top:10px}
+.lv-office .or-late,.lv-office [role=alert]{color:#c74f26;font-weight:bold}
+@media(max-width:650px){.lv-office article div{flex-basis:100%}.lv-office h1{font-size:1.45rem}.lv-office fieldset{padding:10px}}
+@media print{
+body:has(.lv-office) :is(nav,aside,header,footer,.or-tools,.or-actions,.or-counts,button){display:none!important}
+.lv-office{padding:0;color:black;font-size:10pt}
+.lv-office article{break-inside:avoid;margin:3mm 0;padding:3mm;display:grid;grid-template-columns:1fr 1.5fr 1fr}
+}
