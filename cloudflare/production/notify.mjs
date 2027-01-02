@@ -45,7 +45,7 @@ export async function due(db,id){
 }
 
 // ERP reads are bounded and never expose invite codes, media blobs or session secrets.
-const erpEvent="CASE WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' OR w.dedupe LIKE 'pg:visit:%' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
+const erpEvent="CASE WHEN w.dedupe LIKE 'book-ready:%' THEN 'billing' WHEN w.dedupe LIKE 'pm:%' THEN 'project-management' WHEN w.kind='visit' OR w.dedupe LIKE 'pg:visit:%' THEN 'site-visit' WHEN w.kind='reminder' THEN 'manual-reminder' ELSE 'billing' END";
 const safeGroup=v=>/^name\s*:/i.test(String(v||""))?String(v).replace(/^name\s*:/i,"").trim():v?"Configured invite (hidden)":"Not configured";
 const cleanTarget=(job)=>job.groupTitle?job.groupTitle:job.groupTarget?safeGroup(job.groupTarget):job.group|| (job.kind==="visit"?"Site visit group":job.to?"Verified client":"Unknown");
 async function erp(db,input){
@@ -172,7 +172,19 @@ export async function submit(db,input){
   }
   if(!await first(db,"SELECT 1 FROM wa_controls WHERE singleton=1 AND enabled=1"))return {error:"Delivery is paused."};
   let key,reference,recipient=null,amount=null,payload=null;
-  if(action==="reminder"){
+  if(action==="bookReady"){
+    reference=input.book;
+    if(typeof reference!=="string"||!/^(?:BK|DB)-[A-Za-z0-9-]{3,45}$/.test(reference))return {error:"Invalid book reference."};
+    const book=await first(db,"SELECT delivery_status FROM design_book_register WHERE project_id=? AND book_code=?",p.id,reference);
+    if(book?.delivery_status!=="Ready for Delivery")return {error:"Book is no longer ready."};
+    const route=await linkedGroup(db,p.id);
+    if(route&&(!route.billing||!route.jid||route.target!=="jid:"+route.jid))return {error:"Project group billing updates are off or unverified."};
+    if(!route&&!destination(p))return {error:"Direct updates are off or unverified."};
+    recipient=route?route.target:p.phone_number_snapshot;
+    key="book-ready:"+p.id+":"+reference;
+    // The existing reminder transport revalidates opted-in recipients and linked groups before dispatch.
+    payload=JSON.stringify({type:"book-ready"});
+  }else if(action==="reminder"){
     const route=await linkedGroup(db,p.id);
     if(route&&(!route.billing||!route.jid||route.target!=="jid:"+route.jid))return {error:"Verify the project group and enable billing first."};
     if(!route&&!destination(p))return {error:"Check the client's WhatsApp permission and verified number."};
@@ -193,7 +205,7 @@ export async function submit(db,input){
     key="visit:"+await hash(JSON.stringify([p.id,date,summary.trim()]));
     payload=JSON.stringify({summary:summary.trim(),image:image||null,groupHash});
   }else return {error:"Unsupported action."};
-  const saved=await first(db,"INSERT INTO wa_outbox(dedupe,kind,project,reference,recipient,amount,created_by,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe) DO NOTHING RETURNING id",key,action,p.id,reference,recipient,amount,actor,payload);
+  const saved=await first(db,"INSERT INTO wa_outbox(dedupe,kind,project,reference,recipient,amount,created_by,payload) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe) DO NOTHING RETURNING id",key,action==="bookReady"?"reminder":action,p.id,reference,recipient,amount,actor,payload);
   if(!saved){
     const existing=await first(db,"SELECT status FROM wa_outbox WHERE dedupe=?",key);
     if(!["sent","pending","reserved","sending"].includes(existing?.status))return {error:"Earlier delivery needs review. No duplicate was created."};
@@ -292,6 +304,11 @@ async function build(db,row){
     }
   }
   if(row.kind==="reminder"){
+    if(row.payload&&JSON.parse(row.payload).type==="book-ready"){
+      const book=await first(db,"SELECT delivery_status FROM design_book_register WHERE project_id=? AND book_code=?",row.project,row.reference);
+      if(book?.delivery_status!=="Ready for Delivery")return null;
+      return {...output,message:base+"Design book ready\nYour design book is ready. Please contact our office to arrange collection. Any outstanding dues must be cleared before handover.\nRef. "+row.reference};
+    }
     const balance=await due(db,row.project);
     if(row.reference!==dhaka().slice(0,7)||balance<=0||balance!==cents(row.amount))return null;
     return {...output,message:base+"Payment reminder\nOutstanding project balance on "+dhaka()+" is "+money(row.amount)+".\nPlease contact our office if you have already paid or need a statement."};

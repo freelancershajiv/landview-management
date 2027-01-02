@@ -1,8 +1,45 @@
+import {prepare,display,unpack,type Fields,type EntryEvent} from "@/lib/office-register";
+import {deleteR2Object,storeRegisterEvidence,readSiteVisitMediaFromR2} from "@/lib/cloudflare-r2";
+import {d1,sessionToken} from "@/lib/d1-server";
+import {loadReceivableAuthority} from "@/lib/billing-receivable-authority";
+import {snapshotReader} from "@/lib/cloudflare-invoice-preview";
+import {documentPage,documentTable} from "@/lib/document-a4";
+import {verification,printable} from "@/lib/d1-documents";
+
+function slip(project:Fields,row:Fields,book:boolean,event?:EntryEvent){
+  const hand=event?.action==="handover",v=event?.values||row;
+  const title=hand?(book?"Design Book Delivery Challan":"Document Return Receipt"):(book?"Design Book Printing Order":"Document Receiving Receipt");
+  const code=row.book_code||row.register_code;
+  const ref=code+(event?" / "+event.id.slice(0,8).toUpperCase():"");
+  const path="/api/admin/office-registers?"+new URLSearchParams({kind:book?"books":"documents",id:row.id,print:event?.id||"original"});
+  const details=book?[v.revision,v.paper,v.sheets&&v.sheets+" sheets",v.binding].filter(Boolean).join(" · "):[v.document_form,v.document_type,v.number,v.issued].filter(Boolean).join(" · ");
+  const body=documentTable(hand?"Handed over":book?"Printing instructions":"Received from client",[
+    {label:"Description",width:42},{label:"Details",width:43},{label:book?"Sets":"Quantity",width:15,align:"center"}
+  ],[[v.book_type||v.document_name,details||"—",String(event?.amount||v.copies||v.quantity)]]);
+  return printable(title,documentPage({title,ref,page:"Office register",subtitle:project.project_code,qrSrc:verification(path),
+    fields:[["File ID",project.project_code],["Date",event?.date||v.sent_to_print_date||v.received_date||"—"],
+      ["Client",project.client_name_snapshot||"—"],["Project",project.project_name||"—"],
+      [hand?"Recipient":book?"Printer":"Submitted by",(hand?event?.recipient:book?v.printer_name:v.submitted)||"—"],
+      [hand?"Released by":book?"Engineer":"Received by",(hand?event?.staff:book?v.engineer:v.received_by)||"—"],
+      ...(!hand&&book?[["Expected delivery",v.expected||"—"] as const]:[])],
+    bodyHtml:body+'<p style="margin-top:12mm">'+(hand?'I acknowledge receipt of the items listed above.':book?'Please print the specified revision and quantity.':'LAND VIEW acknowledges receipt of the items listed above.')+'</p><div style="display:flex;justify-content:space-between;margin-top:32mm"><span style="border-top:1px solid">LAND VIEW signature</span><span style="border-top:1px solid">'+(hand?'Recipient':book?'Printer':'Depositor')+' signature</span></div>'}));
+}
+async function queueBook(code:string,book:string,actor:string){
+  try{
+    const secret=process.env.LANDVIEW_NOTIFY_ADMIN_KEY;
+    if(!secret)throw Error();
+    const response=await fetch("https://landview-notifications.landview-management.workers.dev/admin",{
+      method:"POST",headers:{"Content-Type":"application/json",authorization:"Bearer "+secret},
+      body:JSON.stringify({action:"bookReady",projectCode:code,book,actor,confirmed:true}),
+      signal:AbortSignal.timeout(16000),cache:"no-store",redirect:"error"});
+    const result=await response.json();
+    return result.success?(result.data.queued?"WhatsApp queued.":"Already queued or sent."):result.error||"Check WhatsApp settings.";
+  }catch{return "WhatsApp queue unconfirmed. Use Retry notification.";}
+}
 import {NextRequest,NextResponse} from "next/server";
 import {requireLocalSession,roleOf} from "@/lib/local-session";
 import {selectRows,insertRows,updateRows} from "@/lib/supabase-data";
 import {mergeRolePermissions} from "@/lib/role-permissions";
-import {changes} from "@/lib/office-register";
 
 function reply(data:unknown,status=200){
   return NextResponse.json(status===200?{success:true,data}:{success:false,error:data},
@@ -24,40 +61,98 @@ async function handle(req:NextRequest){
     const rights=mergeRolePermissions("manager",overrides);
     if(!rights["projects.view"]||!rights["documents.view"])return reply("Access denied.",403);
   }
+  const params=req.nextUrl.searchParams;
   if(req.method==="GET"){
+    const id=params.get("id");
+    if(id){
+      const row=(await selectRows(table,{filters:{id},limit:1}))[0] as Fields;
+      if(!row)return reply("Record not found.",404);
+      const meta=unpack(row,book);
+      const file=params.get("file");
+      if(file){
+        const path=meta.history.find(e=>e.id===file)?.file;
+        if(!path?.startsWith("office-registers/"+id+"/"))return reply("Evidence unavailable.",404);
+        const media=await readSiteVisitMediaFromR2("r2:"+path);
+        return new NextResponse(new Uint8Array(media.bytes),{headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="evidence.'+path.split(".").pop()+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+      }
+      const ref=params.get("print");
+      let event=ref==="original"?meta.history[0]:meta.history.find(e=>e.id===ref);
+      const original=meta.history[0]?.values||row;
+      if(ref==="legacy"&&(!meta.history.length||meta.history[0].action==="Previous record")&&
+        (book?original.delivery_status==="Delivered":original.return_status==="Returned")){
+        event={id:"legacy",actor:"",at:"",action:"handover",values:original,reason:"",
+          date:original.delivered_date||original.returned_date||"—",recipient:original.delivered_to||original.returned_to||"—",
+          amount:Number(original.copies||original.quantity),staff:original.delivered_by||"—"};
+      }
+      if(ref!=="original"&&(!event||!["add","reprint","Previous record","handover","correct"].includes(event.action)))return reply("Slip unavailable.",404);
+      const project=(await selectRows("projects",{filters:{id:row.project_id},select:"project_code,client_name_snapshot,project_name",limit:1}))[0];
+      if(!project)return reply("Project unavailable.",404);
+      return slip(project,row,book,event);
+    }
     const [projects,rows]=await Promise.all([
       selectRows("projects",{select:"id,project_code,client_name_snapshot,project_name",order:"project_code:desc",limit:5001}),
       selectRows(table,{select:"*",order:"updated_at:desc",limit:5001})
     ]);
     if(projects.length>5000||rows.length>5000)return reply("Register exceeds the display limit.",503);
-    return reply({projects,rows,edit:role==="admin"});
+    return reply({projects,rows:rows.map(r=>display(r,book)),edit:role==="admin",actor:String(user.name||user.Name||key)});
   }
-  if(req.headers.get("origin")!=="https://app.landview.com.bd"||!req.headers.get("content-type")?.startsWith("application/json"))
-    return reply("Invalid request origin.",403);
-  const data=await req.json().catch(()=>null);
+  if(req.headers.get("origin")!=="https://app.landview.com.bd"||!key)return reply("Invalid origin or account.",403);
+  const type=req.headers.get("content-type")||"";
+  const form=type.startsWith("multipart/form-data")?await req.formData():null;
+  const data=form?Object.fromEntries(form):type.startsWith("application/json")?await req.json().catch(()=>null):null;
   if(!data||typeof data.code!=="string"||!/^LV-\d{3,10}$/.test(data.code))return reply("Select a valid File ID.",400);
   const project=(await selectRows("projects",{select:"id",filters:{project_code:data.code},limit:1}))[0];
   if(!project)return reply("File ID not found.",404);
-  const conflict=()=>reply("Record changed. Close the form and refresh before editing.",409);
+  const conflict=()=>reply("Record changed. Refresh before editing.",409);
   const filters={project_id:project.id,id:data.id,updated_at:data.updated_at};
   if(data.id&&(typeof data.id!=="string"||typeof data.updated_at!=="string"||!data.updated_at))return conflict();
   const prior=data.id?(await selectRows(table,{filters,limit:1}))[0]:undefined;
   if(data.id&&!prior)return conflict();
-  let values;
-  try{values=changes(data,book,prior);}
-  catch(e){return reply(e instanceof Error?e.message:"Invalid entry.",400);}
+  if(prior&&book&&data.action==="notify"&&prior.delivery_status==="Ready for Delivery"){
+    return reply({message:await queueBook(data.code,prior.book_code,key)});
+  }
+  if(book&&prior&&data.action==="handover"){
+    const token=sessionToken(req);
+    if(!token)return reply("Session expired.",401);
+    const source=await d1("snapshot",{accessToken:token});
+    const authority=await loadReceivableAuthority({},snapshotReader(source));
+    const balance=authority.projects.get(project.id);
+    const review=authority.bills.some(b=>b.projectId===project.id&&b.settled&&b.allocated+0.01<b.effectiveAmount);
+    if(!authority.complete||!source.projects.some((p:Fields)=>p.id===project.id)||review||!balance||!Number.isFinite(balance.totalDue))
+      return reply("Billing clearance unavailable. Review the project in Invoice Center before handover.",409);
+    if(balance.totalDue>0.009)return reply("Delivery blocked. Outstanding balance BDT "+balance.totalDue.toFixed(2)+".",409);
+  }
   if(prior){
-    const rows=await updateRows(table,filters,values);
-    return rows.length?reply({saved:true}):conflict();
+    let file:string|undefined;
+    if(data.action==="attach"){
+      if(!(data.file instanceof File)||data.file.size>3500000)return reply("Choose a PDF, JPG or PNG up to 3.5 MB.",400);
+      try{file=await storeRegisterEvidence(prior.id,Buffer.from(await data.file.arrayBuffer()));}
+      catch{return reply("Upload failed. Check file format and R2 availability.",400);}
+    }
+    let values;
+    try{values=prepare(data,book,key,prior,file);}
+    catch(e){if(file)await deleteR2Object(file);return reply(e instanceof Error?e.message:"Invalid entry.",400);}
+    const updated=await updateRows(table,filters,values);
+    if(!updated.length){if(file)await deleteR2Object(file);return conflict();}
+    const message=data.action==="ready"?await queueBook(data.code,prior.book_code,key):"";
+    return reply({message:"Record saved. "+message});
   }
   if(typeof data.token!=="string"||!/^\w{8}(-\w{4}){3}-\w{12}$/.test(data.token))return reply("Invalid entry reference.",400);
-  const reference=(book?"BK-":"DOC-")+data.token.replaceAll("-","").slice(0,16).toUpperCase();
-  await insertRows(table,{...values,project_id:project.id,created_by_text:key,
-    [book?"book_code":"register_code"]:reference});
-  return reply({saved:true});
+  if(data.action==="reprint"&&(!book||typeof data.source!=="string"||!(await selectRows(table,{filters:{project_id:project.id,book_code:data.source},limit:1})).length))
+    return reply("Original book not found.",400);
+  const items=book?[{}]:data.items;
+  if(!Array.isArray(items)||items.length<1||items.length>20)return reply("Add 1–20 documents.",400);
+  const reference=(book?"BK-":"DOC-")+data.code+"-"+data.token.replaceAll("-","").slice(0,12).toUpperCase();
+  let batch;
+  try{
+    batch=items.map((item,i)=>({...prepare({...data,...item,action:data.action},book,key),project_id:project.id,created_by_text:key,
+      [book?"book_code":"register_code"]:reference+(book?"":"-"+(i+1))}));
+  }catch(e){return reply(e instanceof Error?e.message:"Invalid entry.",400);}
+  await insertRows(table,batch);
+  return reply({message:"Saved "+batch.length+" record(s) · "+reference});
 }
 async function controller(req:NextRequest){
   try{return await handle(req);}
-  catch{return reply("Could not confirm the register request. Refresh and check the list before retrying.",503);}
+  catch{return reply("Could not confirm the request. Refresh and check the register before retrying.",503);}
 }
 export {controller as GET,controller as POST};

@@ -289,3 +289,14 @@ export async function deleteR2Object(key: string) {
   }
   await signedR2Request({ method: "DELETE", key: safeKey });
 }
+
+export async function storeRegisterEvidence(id:string,bytes:Buffer) {
+  if(!/^[a-z0-9-]+$/i.test(id)||!bytes.length||bytes.length>3500000)throw Error("Invalid evidence");
+  const type=bytes.subarray(0,5).toString()==="%PDF-"?"pdf":
+    bytes.subarray(0,3).toString("hex")==="ffd8ff"?"jpg":
+    bytes.subarray(0,8).toString("hex")==="89504e470d0a1a0a"?"png":"";
+  if(!type)throw Error("Invalid evidence");
+  const key="office-registers/"+id+"/"+randomUUID()+"."+type;
+  await signedR2Request({method:"PUT",key,body:bytes,contentType:"application/octet-stream"});
+  return key;
+}
