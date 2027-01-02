@@ -91,7 +91,7 @@ export function prepare(input:Fields,book:boolean,actor:string,old?:Fields,file?
     return d;
   }
   let status=current,amount=0,recipient="",staff="",when=today;
-  let fields:Fields={...initial};
+  const fields:Fields={...initial};
   const reason=value("reason",action==="correct"||action==="reprint");
   if(!old||action==="correct"){
     const keys=book?["book_type","revision","copies","printer_name","sent_to_print_date"]:["document_name","document_type","document_form","quantity","received_date","received_by"];
